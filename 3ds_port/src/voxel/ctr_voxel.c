@@ -74,7 +74,7 @@
  * 400x240. The 2D compositor reaches that sub-rectangle through its ortho
  * projection; a 3D pass has to fold the same mapping into its own matrix,
  * because the viewport covers the whole texture. */
-#define VOXEL_SURFACE_W 512.0f
+#define VOXEL_SURFACE_W ((float)CTR_SURFACE_W) /* 1024 for a view past 512 */
 #define VOXEL_SURFACE_H 256.0f
 
 /* â”€â”€ GPU vertex format â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -656,7 +656,13 @@ static void PackRange(VoxelVertex *vertices, unsigned first, unsigned count, Pac
  * at all - see the world epoch below.
  */
 #define VOXEL_CHUNK 8
+#ifdef PLATFORM_ANDROID
+/* A phone's memory: the view and a ring twice as deep held at once, built
+ * ahead (VOXEL_PREFETCH). At most 255: the index's links are bytes. */
+#define VOXEL_CHUNK_SLOTS 240u
+#else
 #define VOXEL_CHUNK_SLOTS 128u
+#endif
 /*
  * The meshes' own block of VRAM, claimed whole at start-up and cut by
  * voxel_arena.c: taken piece by piece from the console's allocator, a few
@@ -664,7 +670,11 @@ static void PackRange(VoxelVertex *vertices, unsigned first, unsigned count, Pac
  * atlas could be placed in. 96K vertices: Rustboro's view alone draws 54K, and
  * the prefetch ring around it has to fit as well.
  */
+#ifdef PLATFORM_ANDROID
+#define VOXEL_CHUNK_VRAM_BUDGET (4096u * 1024u)
+#else
 #define VOXEL_CHUNK_VRAM_BUDGET (1536u * 1024u)
+#endif
 
 typedef struct
 {
@@ -780,7 +790,13 @@ static float sLeadX, sLeadZ;
  * frame has to spare, so that by the time a step brings them in they are
  * already there. One chunk: the player never outwalks it.
  */
+#ifdef PLATFORM_ANDROID
+/* Two chunks on Android, where memory allows: towns came into a wide view
+ * with their houses a moment late (VOXEL_WORLD_REACH grows to match). */
+#define VOXEL_PREFETCH (2 * VOXEL_CHUNK)
+#else
 #define VOXEL_PREFETCH VOXEL_CHUNK
+#endif
 /* Every map the view or the ring around it can reach from the current map is
  * one of the instances (voxel_world.c): a map left out is the belt, or black,
  * wherever it lies on screen. */
@@ -1152,7 +1168,13 @@ static int sDynamicX, sDynamicZ; /* the billboards' origin this frame */
  * only while the game is waiting for the display - and a read spends almost
  * all of its time waiting for the card anyway.
  */
+#ifdef PLATFORM_ANDROID
+/* A phone keeps the pages of every map around (the 3DS's VRAM held four):
+ * a page let go for another came back late, the houses missing meanwhile. */
+#define VOXEL_BUILDING_PAGES 12
+#else
 #define VOXEL_BUILDING_PAGES 4
+#endif
 #define VOXEL_PAGE_SLICE (64u * 1024u) /* texels per read: 128 KiB */
 /* Pages take their whole power-of-two texture (PageBytes): the Battle
  * Frontier's two halves, in view together, are 512 KiB each. 64 KiB more
@@ -1161,7 +1183,11 @@ static int sDynamicX, sDynamicZ; /* the billboards' origin this frame */
  * one are all on screen, and with 1 MiB Slateport's buildings waited for the
  * small one to leave the view. Paid for by the top screens' depth buffers
  * (TopScreenTarget, 375 KiB). */
+#ifdef PLATFORM_ANDROID
+#define VOXEL_PAGE_VRAM_BUDGET (6u * 1024u * 1024u)
+#else
 #define VOXEL_PAGE_VRAM_BUDGET (1088u * 1024u)
+#endif
 /* Atlas pages that may borrow a gap of the pages' arena (AtlasPageBorrow). */
 #define VOXEL_ATLAS_BORROW_MAX 2u
 /* The arena's pieces: a page's texture and its window mask, and the

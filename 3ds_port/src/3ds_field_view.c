@@ -8,6 +8,13 @@
 #ifndef CTR_FIELD_VIEW_HOST
 #include "3ds_platform.h"
 #endif
+#if defined(PLATFORM_ANDROID) && !defined(CTR_FIELD_VIEW_HOST)
+#include "3ds_video.h"
+/* The picture's width, chosen at launch (400 to 640). */
+#define VIEW_WIDTH ((float)CTR_GAME_WIDTH)
+#else
+#define VIEW_WIDTH 400.0f
+#endif
 
 #define DEG_TO_RAD (3.14159265358979323846f / 180.0f)
 
@@ -20,7 +27,10 @@
  */
 #define FLAT_NORTH 6.0f
 #define FLAT_SOUTH 9.0f
-#define FLAT_HALF_WIDTH 13.0f
+/* 13 at 400; wider pictures as many more metatiles as they show (on
+ * Android the player may stand up to 8px left of the middle: half a
+ * metatile more). */
+#define FLAT_HALF_WIDTH (VIEW_WIDTH / 32.0f + 0.5f + (VIEW_WIDTH > 400.0f ? 0.5f : 0.0f))
 
 /*
  * The voxel camera (voxel_camera.c): a 35-degree vertical field of view on
@@ -29,7 +39,7 @@
  * The largest is taken: further out, the camera sees further.
  */
 #define VOXEL_FOV 35.0f
-#define VOXEL_ASPECT (400.0f / 240.0f)
+#define VOXEL_ASPECT (VIEW_WIDTH / 240.0f)
 #define VOXEL_DISTANCE 13.0f
 /* Ground this far below the player's is seen further off (a terrace down
  * the slope, the beach under a cliff). */

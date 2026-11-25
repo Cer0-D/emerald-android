@@ -108,7 +108,7 @@ typedef struct
     uint8_t flags;    /* 1 = semi-transparent OBJ */
 } Pixel;
 
-#define MAX_LINE 512
+#define MAX_LINE 1024
 static Pixel sBgLine[4][MAX_LINE];
 static Pixel sObjLine[MAX_LINE];
 static Pixel sObjClassLine[OBJ_CLASSES][MAX_LINE];
@@ -217,7 +217,12 @@ static uint16_t CornerBackdrop(int x, int y, uint16_t backdrop);
 static const uint8_t sBayer4[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 #define sWide (sBattleWide || sStageWide)
 #define STAGE_ZOOM ((float)TOP_H / GBA_H)
-#define STAGE_MARGIN_X ((int)((TOP_W / STAGE_ZOOM - GBA_W) / 2.0f + 0.999f))
+/* A stage (the intro, the title, the credits) is laid out as on the Thor,
+ * 432 wide, and centred between black bars on a wider picture: its art was
+ * made for no more. The centred screens (sStageMenu) take the whole width. */
+#define STAGE_THOR_W 432
+#define STAGE_W (!sStageMenu && TOP_W > STAGE_THOR_W ? STAGE_THOR_W : TOP_W)
+#define STAGE_MARGIN_X ((int)((STAGE_W / STAGE_ZOOM - GBA_W) / 2.0f + 0.999f))
 #define STAGE_VIEW_W (GBA_W + 2 * STAGE_MARGIN_X)
 
 /*
@@ -306,6 +311,56 @@ static bool TileShown(unsigned chars, unsigned entry, bool color256)
     return false;
 }
 
+/*
+ * The 2D field's tilemaps on Android (CtrVideo_SetWideFieldMaps): BG1-3's
+ * ring is 128 columns for views up to 640 wide, more than a GBA background
+ * holds, so its entries are read from the game's buffers - a copy taken
+ * when the game copies them to VRAM, as the GBA would show them - and its
+ * scroll in 1024 pixels. Only while the layer is still the field's: its
+ * control register as it was then.
+ */
+#define WIDE_MAP_COLUMNS 128
+static const void *sWideMapSrc[3];
+static unsigned sWideColumns;
+static uint16_t sWideMap[3][WIDE_MAP_COLUMNS * 32];
+static bool sWideHave[3];
+static uint16_t sWideControl[3];
+
+void CtrVideo_SetWideFieldMaps(const void *const maps[3], unsigned columns)
+{
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        sWideMapSrc[i] = maps && columns <= WIDE_MAP_COLUMNS ? maps[i] : NULL;
+        sWideHave[i] = false;
+    }
+    sWideColumns = maps && columns <= WIDE_MAP_COLUMNS ? columns : 0;
+}
+
+void CtrVideo_TilemapCopied(unsigned bg, const void *buffer, unsigned mapBits)
+{
+    if (bg < 1 || bg > 3 || !sWideColumns || buffer != sWideMapSrc[bg - 1])
+        return;
+    memcpy(sWideMap[bg - 1], buffer, sWideColumns * 32 * sizeof(uint16_t));
+    /* As the game set the layer up, not the register: a map being loaded
+     * copies its tilemaps before its control values reach the registers
+     * (gpu_regs.c buffers them to the blank), and the field showed the
+     * VRAM's 64 columns, a black block, until the first step. */
+    sWideControl[bg - 1] = (uint16_t)mapBits;
+    sWideHave[bg - 1] = true;
+}
+
+/* BG `bg`'s wide field map, or NULL: drawn as the GBA reads its VRAM. */
+static const uint16_t *WideFieldMap(int bg)
+{
+    if (bg < 1 || bg > 3 || !sWideHave[bg - 1] || sBattle || sStage)
+        return NULL;
+    /* Its map's place and size; the priority may change (the field's
+     * effects move the layers). */
+    if ((Reg(0x08 + 2 * bg) ^ sWideControl[bg - 1]) & 0xDF00)
+        return NULL;
+    return sWideMap[bg - 1];
+}
+
 static unsigned BgMapEntry(unsigned map, unsigned size, unsigned column, unsigned row)
 {
     unsigned at;
@@ -379,6 +434,13 @@ static void TextLine(int bg, int y, int width)
     unsigned size = (cnt >> 14) & 3;
     unsigned mapW = (size & 1) ? 512 : 256, mapH = (size & 2) ? 512 : 256;
     unsigned hofs = LReg(0x10 + 4 * bg) & 0x1FF, vofs = LReg(0x12 + 4 * bg) & 0x1FF;
+    const uint16_t *wide = WideFieldMap(bg);
+    if (wide)
+    {
+        mapW = sWideColumns * 8;
+        mapH = 256;
+        hofs = LReg(0x10 + 4 * bg) & (mapW - 1);
+    }
     int srcY = y;
     bool inside = true;     /* only the GBA picture's columns */
     bool picture = sBattleWide && sBattleScene && sBattlePicture[bg];
@@ -522,9 +584,11 @@ static void TextLine(int bg, int y, int width)
         Pixel *out = &sBgLine[bg][x];
 
         out->prio = 4;
-        if (!fixedEntry && entryAt + 1 >= 0x10000)
+        if (!fixedEntry && !wide && entryAt + 1 >= 0x10000)
             continue;
-        uint16_t e = fixedEntry ? sStageFill.tileEntry : (uint16_t)(vram[entryAt] | (vram[entryAt + 1] << 8));
+        uint16_t e = fixedEntry ? sStageFill.tileEntry
+                   : wide ? wide[(tx >> 5) * 1024 + (rowTy & 31) * 32 + (tx & 31)]
+                   : (uint16_t)(vram[entryAt] | (vram[entryAt + 1] << 8));
         unsigned tile = e & 0x3FF;
         unsigned fx = (e & 0x400) ? 7 - px : px, fy = (e & 0x800) ? 7 - py : py;
         unsigned idx;
@@ -612,6 +676,9 @@ static void AffineLine(int bg, int width)
 
 static uint32_t sOamAnchored[4];
 static int16_t sOamAnchor[128];
+/* And x (CtrVideo_SetOamAnchorX), for a view wider than 512. */
+static uint32_t sOamAnchoredX[4];
+static int16_t sOamAnchorX[128];
 
 /* The game's tags on OAM entries (3ds_video.h), as 3ds_video.c keeps them. */
 static uint32_t sVoxelWeatherOam[4], sVoxelCloudOam[4];
@@ -652,6 +719,17 @@ static int OverlayClass(unsigned i)
     if (screen)
         return OBJ_SCREEN;
     return sOverlayFieldObjs ? OBJ_FIELD : -1;
+}
+
+/* A 9-bit x read near its sprite's true one: the pieces of a sprite are
+ * within 256 pixels of it. */
+static int OamUnwrapX(unsigned index, int x)
+{
+    int anchor = sOamAnchorX[index];
+
+    while (x - anchor > 256) x -= 512;
+    while (anchor - x > 256) x += 512;
+    return x;
 }
 
 static int OamUnwrapY(unsigned index, int y)
@@ -708,6 +786,10 @@ static void ObjLine(int line, int width, int height)
         bool dbl = affine && ((a0 >> 9) & 1);
         int bw = dbl ? w * 2 : w, bh = dbl ? h * 2 : h;
         int y = a0 & 255, x = a1 & 511;
+        /* Weather laid over the screen and wrapping round it (the fog, the
+         * ash, rain): past 512 across it is drawn again 512 further on, as
+         * the GBA's wrap would carry it. */
+        int copies = 1;
 
         if (height == GBA_H || sWide)
         {
@@ -727,7 +809,17 @@ static void ObjLine(int line, int width, int height)
             /* The wide field: the 8-bit y is ambiguous on a 240-line view (a
              * sprite leaving the top at -20 reads 236), so it is placed by
              * its sprite's true y (sprite.c's anchors), as 3ds_video.c does. */
-            if (x >= width)
+            bool tiled = width > 512 && (Tagged(sLatticeOam, (unsigned)n) || Tagged(sParticleOam, (unsigned)n)
+                                         || Tagged(sFogOam, (unsigned)n));
+
+            if (tiled)
+                copies = 2;
+            /* Far off (the clouds drifting west for ever), the GBA's own
+             * wrap is how the game shows it. */
+            if (!tiled && width > 512 && (sOamAnchoredX[n >> 5] & (1u << (n & 31)))
+                && sOamAnchorX[n] >= -512 && sOamAnchorX[n] < width + 512)
+                x = OamUnwrapX((unsigned)n, x);
+            else if (x >= width || (width > 512 && x + bw > 512))
                 x -= 512;
             /* A sprite of a window (the item the PC shows, the mon shown for
              * a move) sits where its window does: the text layer is moved
@@ -755,9 +847,10 @@ static void ObjLine(int line, int width, int height)
             pc = (int16_t)oam[g * 16 + 11];
             pd = (int16_t)oam[g * 16 + 15];
         }
-        for (int lx = 0; lx < bw; lx++)
+        for (int k = 0; k < bw * copies; k++)
         {
-            int sx = x + lx - (sWide ? sOrgX : 0);
+            int lx = k % bw;
+            int sx = x + (k / bw) * 512 + lx - (sWide ? sOrgX : 0);
             if (sx < 0 || sx >= width)
                 continue;
             int tx, ty;
@@ -1375,7 +1468,21 @@ void CtrVideo_SetFieldLight(bool on, int x, int y, int radius)
     if (radius > sFieldLight.shown - 0.5f && radius < sFieldLight.shown + 0.5f) sFieldLight.shown = (float)radius;
     sFieldLight.burst *= 0.955f;
 }
-void CtrVideo_ClearOamAnchors(void) { memset(sOamAnchored, 0, sizeof(sOamAnchored)); }
+void CtrVideo_ClearOamAnchors(void)
+{
+    memset(sOamAnchored, 0, sizeof(sOamAnchored));
+    memset(sOamAnchoredX, 0, sizeof(sOamAnchoredX));
+}
+void CtrVideo_SetOamAnchorX(unsigned first, unsigned end, int x)
+{
+    if (end > 128)
+        end = 128;
+    for (unsigned i = first; i < end; ++i)
+    {
+        sOamAnchoredX[i >> 5] |= 1u << (i & 31);
+        sOamAnchorX[i] = (int16_t)x;
+    }
+}
 void CtrVideo_SetOamAnchor(unsigned first, unsigned end, int y)
 {
     if (end > 128)
@@ -1826,8 +1933,8 @@ void AndroidVideo_PanelRect(int w, int h, int *x, int *y, int *vw, int *vh)
  * Where the top picture goes in a w x h view: covering it when that cuts no
  * more than a tile of the picture's rows or columns (the Thor's 432x240 is a
  * few columns wider than 16:9), otherwise whole, centred, with black bars -
- * the width stops at CTR_GAME_WIDTH_MAX, and nothing of the game's text
- * boxes and menus may be cut.
+ * only past CTR_GAME_WIDTH_MAX (24:9) or narrower than 5:3, and nothing of
+ * the game's text boxes and menus may be cut.
  */
 static void PlaceTop(int w, int h, int *x, int *y, int *vw, int *vh)
 {
@@ -2145,18 +2252,18 @@ static void LateLog(void)
 /* ── The voxel world (3ds_video.c RenderVoxel and what it calls) ─────── */
 /*
  * The world is drawn by ctr_voxel.c through the Citro3D shim into the
- * logical surface - a 512x256 texture of which the top-left 432x240 is the
+ * logical surface - a 512x256 texture (1024 past 512 wide) of which the top-left 432x240 is the
  * picture, v = 1 its top, as on the 3DS - and composed from it into the top
  * screen's picture (sComposite, row 0 its top) with the 3DS's passes: the
  * tilt-shift, the bloom, the dark of a cave, its circle of light, the 2D
  * field under the swoop's crossfade, the game's overlay and the swoop's
  * light.
  */
-#define SURFACE_W 512
+#define SURFACE_W CTR_SURFACE_W
 #define SURFACE_H 256
 #define BLOOM_W (TOP_W / 4)
 #define BLOOM_H (TOP_H / 4)
-#define BLOOM_TEX_W 128
+#define BLOOM_TEX_W 256
 #define BLOOM_TEX_H 64
 #define BLOOM_THRESHOLD 0.85f
 #define DIORAMA_TOP 100
@@ -3660,7 +3767,7 @@ static bool StageLetterbox(void)
     if (bottom > GBA_H || top > bottom) bottom = GBA_H;
     if (top == 0 && bottom == GBA_H)
         return false; /* a window over all of it: no bars */
-    sStageScale = (float)TOP_W / GBA_W;
+    sStageScale = (float)STAGE_W / GBA_W;
     sStageY0 = 0;
     sStageY1 = GBA_H;
     if ((top == 0) != (bottom == GBA_H) && bottom - top >= 16)
@@ -3685,7 +3792,7 @@ static void StageRender(void)
         if (leaves)
         {
             /* The width filled, a few rows of leaves and grass cut off. */
-            sStageScale = (float)TOP_W / GBA_W;
+            sStageScale = (float)STAGE_W / GBA_W;
             sStageY0 = 0;
             sStageY1 = GBA_H;
         }

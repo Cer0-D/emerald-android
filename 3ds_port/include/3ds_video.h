@@ -17,13 +17,22 @@ void CtrVideo_CopiesEnd(void);
 
 #ifdef PLATFORM_ANDROID
 /* gba/defines.h DISPLAY_WIDTH: chosen at launch from the top display's shape
- * (AndroidVideo_ChooseWidth), a whole number of tiles in [MIN, MAX]. */
+ * (AndroidVideo_ChooseWidth), a whole number of tiles in [MIN, MAX]: the
+ * picture's 240 lines fill the display's height and its columns its width,
+ * the pixels as large as on the Thor - a wider display shows more of the
+ * field, not a larger one. 640 is 24:9; the field's tilemap ring is 128
+ * columns (field_camera.c), past 512 the sprites are placed by their true x
+ * (CtrVideo_SetOamAnchorX). */
 extern unsigned short gDisplayWidth;
 #define CTR_GAME_WIDTH ((int)gDisplayWidth)
 #define CTR_GAME_WIDTH_MIN 400
-#define CTR_GAME_WIDTH_MAX 448
+#define CTR_GAME_WIDTH_MAX 640
+/* The voxel world's logical surface (ctr_voxel.c, android_video.c): the
+ * picture in its top-left corner. */
+#define CTR_SURFACE_W (CTR_GAME_WIDTH > 512 ? 1024 : 512)
 #else
 #define CTR_GAME_WIDTH 400
+#define CTR_SURFACE_W 512
 #endif
 /* No second display (Android, a phone): the bottom screen is a window over
  * the top one (CtrBottom_PanelShown), and the PC's boxes are on the top
@@ -126,6 +135,21 @@ bool CtrVideo_TopHeld(void);
  */
 void CtrVideo_ClearOamAnchors(void);
 void CtrVideo_SetOamAnchor(unsigned first, unsigned end, int y);
+#ifdef PLATFORM_ANDROID
+/* The same for x, of which OAM keeps 9 bits: a view wider than 512 cannot
+ * tell a sprite at its right from one leaving on the left. */
+void CtrVideo_SetOamAnchorX(unsigned first, unsigned end, int x);
+/* The 2D field's three tilemaps (BG1-3, field_camera.c), `columns` wide in
+ * blocks of 32x32 entries side by side, which no GBA background can be: the
+ * renderer reads them as the game copies them to VRAM
+ * (CtrVideo_TilemapCopied), and their scroll in that many columns' pixels.
+ * NULL: the field's are gone. */
+void CtrVideo_SetWideFieldMaps(const void *const maps[3], unsigned columns);
+/* bg.c CopyBgTilemapBufferToVram: `bg`'s buffer went to VRAM, for a layer
+ * whose control register has (or is about to have) these map bits (the
+ * base, bits 8-12, and the size, 14-15). */
+void CtrVideo_TilemapCopied(unsigned bg, const void *buffer, unsigned mapBits);
+#endif
 void CtrVideo_ClearVoxelWeatherOam(void);
 void CtrVideo_MarkVoxelWeatherOam(unsigned first, unsigned end);
 /* OAM entries of the clouds of WEATHER_SUNNY_CLOUDS: the GBA shows them only

@@ -26,7 +26,7 @@
 /* Budgets far above the 3DS's (6 MiB of VRAM): the voxel module sizes its
  * caches by what is free, and on the Thor memory is not what limits it. */
 #define LINEAR_BUDGET (96u << 20)
-#define VRAM_BUDGET (48u << 20)
+#define VRAM_BUDGET (64u << 20) /* + the voxel caches' Android sizes */
 #define POOL_HEADER 128u
 #define POOL_MAGIC 0xC3D0A110u
 

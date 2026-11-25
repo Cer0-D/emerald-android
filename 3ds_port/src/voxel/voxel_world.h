@@ -41,7 +41,12 @@ typedef enum
  * farthest the camera's view reaches past the player, and the chunk of
  * prefetch ring round it (ctr_voxel.c checks it against both).
  */
+#ifdef PLATFORM_ANDROID
+/* The view's reach and its deeper prefetch ring (ctr_voxel.c). */
+#define VOXEL_WORLD_REACH 64
+#else
 #define VOXEL_WORLD_REACH 56
+#endif
 
 typedef struct
 {
