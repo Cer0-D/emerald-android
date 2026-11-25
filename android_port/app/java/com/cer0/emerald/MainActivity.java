@@ -63,13 +63,64 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private void updateControls() {
-        if (mControls == null) return;
-        boolean show = !controllerConnected();
+    /*
+     * The on-screen controls follow what the player uses. A controller
+     * connected or disconnected decides first (shown while there is none);
+     * then a touch on the top screen shows them, and a controller's button,
+     * d-pad or stick hides them, whatever was detected. Some phones list a
+     * part of their own as a gamepad (a fingerprint reader, a key-mapping
+     * service's virtual pad), so only the standard buttons count, from a
+     * device that calls itself a controller.
+     */
+    private boolean mControlsShown;
+
+    private void setControlsShown(boolean show, String why) {
+        if (mControls == null || show == mControlsShown) return;
+        mControlsShown = show;
         if (!show) mControls.releaseAll();
         mControls.setVisibility(show ? View.VISIBLE : View.GONE);
-        Log.i(TAG, "on-screen controls " + (show ? "shown" : "hidden"));
+        Log.i(TAG, "on-screen controls " + (show ? "shown" : "hidden") + " (" + why + ")");
     }
+
+    private void updateControls() {
+        boolean pad = controllerConnected();
+        setControlsShown(!pad, pad ? "controller connected" : "no controller");
+    }
+
+    /* Every input device, for a report from a phone we do not have. */
+    static void logInputDevices() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null) continue;
+            Log.i(TAG, "input device " + id + " '" + d.getName() + "' sources 0x"
+                    + Integer.toHexString(d.getSources()) + (d.isVirtual() ? " virtual" : "")
+                    + (d.isExternal() ? " external" : ""));
+        }
+    }
+
+    private static boolean fromController(InputDevice d, int source) {
+        if (d == null || d.isVirtual()) return false;
+        int s = d.getSources() | source;
+        return (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    }
+
+    private static boolean standardButton(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_BUTTON_B:
+            case KeyEvent.KEYCODE_BUTTON_X: case KeyEvent.KEYCODE_BUTTON_Y:
+            case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_R1:
+            case KeyEvent.KEYCODE_BUTTON_L2: case KeyEvent.KEYCODE_BUTTON_R2:
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: case KeyEvent.KEYCODE_BUTTON_THUMBR:
+            case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_BUTTON_SELECT:
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+                return true;
+        }
+        return false;
+    }
+
     /* The game runs (nativeInit): until then the first-boot setup has the
      * screen (Setup), and nothing native is touched but the library. */
     private boolean mStarted;
@@ -205,6 +256,7 @@ public class MainActivity extends Activity {
         // Touches the on-screen controls do not take (or all of them, with a
         // controller connected): the bottom screen's window's, if it is up.
         top.setOnTouchListener((view, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) setControlsShown(true, "screen touched");
             nativeTouchTop(e.getActionMasked(), e.getX(), e.getY(), view.getWidth(), view.getHeight());
             return true;
         });
@@ -219,8 +271,12 @@ public class MainActivity extends Activity {
         im.registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { updateControls(); }
             @Override public void onInputDeviceRemoved(int id) { updateControls(); }
-            @Override public void onInputDeviceChanged(int id) { updateControls(); }
+            // A device's details changing (a battery level, a key layout)
+            // is no reason to undo what the player chose by touch.
+            @Override public void onInputDeviceChanged(int id) {}
         }, null);
+        logInputDevices();
+        mControlsShown = true; // as the view starts
         updateControls();
         hideBars(getWindow().getDecorView());
         if (mResumed) {
@@ -305,6 +361,9 @@ public class MainActivity extends Activity {
             // keep the system back from closing the app; map to B
             k = KeyEvent.KEYCODE_BUTTON_B;
         }
+        if (a == KeyEvent.ACTION_DOWN && standardButton(e.getKeyCode())
+                && fromController(e.getDevice(), e.getSource()))
+            setControlsShown(false, "controller used");
         if (e.getRepeatCount() == 0) nativeKey(k, a == KeyEvent.ACTION_DOWN);
         return true;
     }
@@ -317,6 +376,9 @@ public class MainActivity extends Activity {
         float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         if (Math.abs(hx) > Math.abs(x)) x = hx;
         if (Math.abs(hy) > Math.abs(y)) y = hy;
+        // A stick pushed well over, or the d-pad as a hat: the player's.
+        if ((Math.abs(x) > 0.5f || Math.abs(y) > 0.5f) && fromController(e.getDevice(), e.getSource()))
+            setControlsShown(false, "controller used");
         nativeAxis(x, y);
         return true;
     }
