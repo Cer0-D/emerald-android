@@ -11,6 +11,9 @@
 #include "3ds_nuzlocke_ui.h"
 #include "3ds_platform.h"
 #include "3ds_daynight.h"
+#include "3ds_locale_text.h"
+#include "3ds_net_presence.h"
+#include <stdio.h>
 #include "event_data.h"
 #include "pokedex.h"
 #include "pokemon.h"
@@ -191,6 +194,55 @@ static void SpeedStep(int direction)
     CtrSettings_StepSpeed(direction, true);
 }
 
+#ifdef PLATFORM_ANDROID
+/* MULTIPLAYER (3ds_net_presence.h): seeing the players nearby on the map.
+ * Its button says how it is going and turns it on or off; not kept in
+ * settings.txt, the app always starts with it off. */
+static void MultiplayerToggle(void)
+{
+    if (NetPresence_Wanted())
+    {
+        NetPresence_Stop();
+        PlaySE(SE_PC_OFF);
+    }
+    else
+    {
+        NetPresence_Start();
+        PlaySE(SE_PC_LOGIN);
+    }
+}
+
+static const u8 *MultiplayerText(void)
+{
+    static u8 text[40];
+    char ascii[40];
+    int players = NetPresence_Players();
+
+    switch (NetPresence_Status())
+    {
+    case NET_PRESENCE_LOOKING:
+        snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("LOOKING...", "BUSCANDO...", "RECHERCHE...", "RICERCA...", "BUSCANDO...", "SUCHE...", "さがしちゅう"));
+        break;
+    case NET_PRESENCE_IN:
+        /* The players in it, of the most there can be (no parentheses in the font's table). */
+        snprintf(ascii, sizeof(ascii), "%s %d/%d", CTR_TEXT("LEAVE", "SALIR", "QUITTER", "ESCI", "SAIR", "VERLASSEN", "ぬける"),
+                 players, NET_PRESENCE_MAX_PEERS + 1);
+        break;
+    case NET_PRESENCE_FAILED:
+        snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("NO WIRELESS", "SIN CONEXIÓN", "PAS DE LIAISON", "NESSUN SEGNALE", "SEM CONEXÃO", "KEINE VERBIND.", "つうしん できない"));
+        break;
+    case NET_PRESENCE_OTHER_BUILD:
+        snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("OTHER VERSION", "OTRA VERSIÓN", "AUTRE VERSION", "ALTRA VERSIONE", "OUTRA VERSÃO", "ANDERE VERSION", "ちがう バージョン"));
+        break;
+    default:
+        snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("JOIN", "UNIRSE", "REJOINDRE", "UNISCITI", "ENTRAR", "BEITRETEN", "さんか"));
+        break;
+    }
+    CtrLocale_ToGame(text, sizeof(text), ascii);
+    return text;
+}
+#endif
+
 static const u8 *SpeedText(void)
 {
     static u8 text[6];
@@ -261,6 +313,9 @@ const CtrExtra gCtrExtras[] =
      * screen's own (3ds_bottom_game.inc). */
     {CTR_EXTRAS_SCREEN(CTR_EXTRAS_ENHANCEMENTS, 1), CTR_TEXT("CLASSIC MENUS", "MENÚS CLÁSICOS", "MENUS CLASSIQ.", "MENU CLASSICI", "MENUS CLÁSSICOS", "KLASS. MENÜS", "むかしの メニュー"), "classic_menus", 2, 0, gCtrExtrasOffOn, NULL, NULL, NULL},
     {CTR_EXTRAS_SCREEN(CTR_EXTRAS_ENHANCEMENTS, 1), CTR_TEXT("FOLLOWER", "ACOMPAÑANTE", "COMPAGNON", "COMPAGNO", "COMPANHEIRO", "BEGLEITER", "つれあるき"), "follower", 2, 0, gCtrExtrasOffOn, NULL, NULL, NULL},
+#ifdef PLATFORM_ANDROID
+    {CTR_EXTRAS_OPTIONS, CTR_TEXT("MULTIPLAYER", "MULTIJUGADOR", "MULTIJOUEUR", "MULTIGIOCATORE", "MULTIJOGADOR", "MEHRSPIELER", "みんなで あそぶ"), "multiplayer", 0, 0, NULL, MultiplayerToggle, NULL, MultiplayerText},
+#endif
 #include "3ds_nuzlocke_extras.inc"
 #include "3ds_randomizer_extras.inc"
     #include "3ds_field_qol_extras.inc"

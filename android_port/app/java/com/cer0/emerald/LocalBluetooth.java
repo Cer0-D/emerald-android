@@ -63,6 +63,9 @@ public final class LocalBluetooth {
     private static final int STATUS_IDLE = 3, STATUS_HOST = 6, STATUS_CLIENT = 9;
     /* Heard this recently: still there (scans run on, see scan). */
     private static final long SEEN_MS = 2500;
+    /* A join that hasn't connected by then: the host is gone (connect). A
+     * good one takes well under 2 s. */
+    private static final long CONNECT_TIMEOUT_MS = 5000;
     private static final int REQUEST_PERMISSIONS = 4242;
 
     private static Activity sActivity;
@@ -415,7 +418,26 @@ public final class LocalBluetooth {
         try {
             BluetoothDevice device = a.getRemoteDevice(address);
             s = device.createInsecureL2capChannel(psm);
-            s.connect();
+            // connect() has no timeout of its own: to a host that just went
+            // (its session left, its address changed) it waited ~30 s, the
+            // whole search stuck on it. Closed from aside, it gives up.
+            final BluetoothSocket pending = s;
+            final boolean[] done = {false};
+            Thread watchdog = new Thread(() -> {
+                SystemClock.sleep(CONNECT_TIMEOUT_MS);
+                synchronized (done) {
+                    if (!done[0]) closeQuietly(pending);
+                }
+            }, "local-connect-timeout");
+            watchdog.setDaemon(true);
+            watchdog.start();
+            try {
+                s.connect();
+            } finally {
+                synchronized (done) {
+                    done[0] = true;
+                }
+            }
             Conn c = new Conn(s, 1);
             synchronized (sLock) {
                 sHost = c;

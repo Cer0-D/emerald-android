@@ -25,6 +25,7 @@
 #include "voxel_relief.h"
 #include "voxel_tree.h"
 #include "voxel_world.h"
+#include "3ds_coop_battle.h"
 
 #define DEG_TO_RAD (3.14159265358979323846f / 180.0f)
 
@@ -35,7 +36,8 @@ bool VoxelBattle_GameInBattle(void)
 
 bool VoxelBattle_IsLink(void)
 {
-    return (gBattleTypeFlags & BATTLE_TYPE_LINK) != 0;
+    /* A co-op battle is fought where the trainer stood (3ds_coop_battle.h). */
+    return (gBattleTypeFlags & BATTLE_TYPE_LINK) != 0 && !COOP_BATTLE();
 }
 
 /* ── The battle camera, as the stage search sees it ─────────────────────── */

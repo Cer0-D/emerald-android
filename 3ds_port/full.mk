@@ -82,6 +82,11 @@ BACKEND_SRCS += src/3ds_nuzlocke_game.c
 # Local wireless play: the emulated Wireless Adapter the game's link code
 # talks to (its radio is src/3ds_local.c).
 BACKEND_SRCS += src/3ds_rfu_adapter.c
+# Multiplayer mode: the other players on the map (include/3ds_overworld_link.h),
+# their session (include/3ds_net_presence.h).
+BACKEND_SRCS += src/3ds_overworld_link.c src/3ds_net_presence.c src/3ds_overworld_activity.c
+# Co-op battles against trainers (include/3ds_coop_battle.h).
+BACKEND_SRCS += src/3ds_coop_battle.c
 BACKEND_SRCS += src/3ds_encounter_tables.c
 # The seeded species randomizer, off by default (include/3ds_randomizer.h).
 BACKEND_SRCS += src/3ds_randomizer.c src/3ds_randomizer_core.c

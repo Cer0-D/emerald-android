@@ -36,6 +36,7 @@
 #include <stdio.h>
 #include "global.h"
 #include "3ds_local.h"
+#include "3ds_net_presence.h"
 #include "local_link.h"
 #include "3ds_log.h"
 #include "librfu.h"
@@ -1245,8 +1246,17 @@ void PortRfu_Frame(void)
     sA.frame++;
     CheckGeneration();
 
-    while (LocalLink_PollEvent(&ev))
+    // gSTWIStatus stays set from the first adapter check at boot
+    // (IsWirelessAdapterConnected), so this ran in every session: in
+    // multiplayer mode's, the players' own messages (3ds_net_presence.h) are
+    // read there, and the adapter has them only while the game's link runs
+    // over it (a trade or battle, NetPresence_HoldEvents). Both reading, the
+    // first to look after a message came took it.
+    while (!NetPresence_EventsForGame() && LocalLink_PollEvent(&ev))
     {
+        if (LocalLink_GetSessionKind() == 7 /* LOCAL_KIND_OVERWORLD */)
+            CtrLog_Write(CTR_LOG_GAME, "rfu: took a multiplayer session's event (type %u from %u, %u bytes, first %u)",
+                         ev.type, ev.id, ev.len, ev.len ? ev.data[0] : 0);
         if (ev.type == LOCAL_EV_RECV)
             HandlePeerMessage(ev.id, ev.data, ev.len);
         else if (ev.type == LOCAL_EV_LEFT)

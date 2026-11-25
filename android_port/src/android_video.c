@@ -247,6 +247,30 @@ unsigned char CtrBattleIntro_Sliding(void);
 /* This frame's battle intro slides the terrain in on BG1 and BG2 (read once
  * a render, BattleRender). */
 static bool sBattleSliding;
+/*
+ * BG1/BG2 with a 512-wide map whose right half holds nothing: one value all
+ * through (read once a render, BattleRender). A move's animation draws in the
+ * left half and loads its tiles from the start of the layer's char block, so
+ * an untouched right half (zeros: tile 0, the animation's first tile) was
+ * carried into the margins as coloured stripes in the move's palette. A
+ * really wide one (Sandstorm, Surf) fills both halves.
+ */
+static bool sBattleHalfEmpty[4];
+
+static bool MapRightHalfEmpty(unsigned bg)
+{
+    uint16_t cnt = Reg(0x08 + 2 * bg);
+    unsigned screenBase = ((cnt >> 8) & 31) * 0x800;
+    const uint16_t *half;
+
+    if (!((cnt >> 14) & 1))
+        return false;   /* 256 wide: nothing to the right */
+    half = (const uint16_t *)(sMem.vram + screenBase + 0x800);
+    for (unsigned i = 1; i < 0x400; ++i)
+        if (half[i] != half[0])
+            return false;
+    return true;
+}
 
 /*
  * A move's background that is one picture for the GBA's screen - Psychic,
@@ -379,7 +403,7 @@ static void TextLine(int bg, int y, int width)
         /* The terrain, and its pieces sliding in on BG1/BG2 through the
          * intro, carry on across the view; the rest stays in the picture
          * unless its map wraps. */
-        inside = bg == 0 || (bg != 3 && mapW != 512 && !(sBattleSliding && (bg == 1 || bg == 2)));
+        inside = bg == 0 || (bg != 3 && (mapW != 512 || sBattleHalfEmpty[bg]) && !(sBattleSliding && (bg == 1 || bg == 2)));
         if (bg == 0 && sBattleScene && gy >= 112)
         {
             for (int x = 0; x < width; x++)
@@ -3317,7 +3341,10 @@ static void BattleRender(void)
 {
     sBattleSliding = CtrBattleIntro_Sliding() != 0;
     for (unsigned bg = 0; bg < 4; ++bg)
+    {
         sBattlePicture[bg] = BattlePictureLayer(bg);
+        sBattleHalfEmpty[bg] = (bg == 1 || bg == 2) && !sBattleSliding && MapRightHalfEmpty(bg);
+    }
     sBattleWide = true;
     /* The scene, all of the view, the text box left out ... */
     sBattleScene = true;

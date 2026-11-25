@@ -57,6 +57,13 @@ int LocalLink_GetPeers(struct LocalPeer *out, int max);
 void LocalLink_Send(uint16_t dest, const void *data, uint32_t len);
 uint8_t LocalLink_PollEvent(struct LocalEvent *ev);
 uint32_t LocalLink_Milliseconds(void);
+/* Latest state: a small block each system shares with the others in the
+ * session, a newer one replacing the last (overworld presence). Not queued,
+ * not in the events; cleared when the session ends. GetPeerState gives that
+ * peer's last one (its length, 0 if none yet) and how long ago it came. */
+#define LOCAL_STATE_MAX 48
+void LocalLink_SetState(const void *data, uint32_t len);
+uint32_t LocalLink_GetPeerState(uint16_t id, void *out, uint32_t max, uint32_t *ageMs);
 
 /* Sessions. LocalLink_StartSession leaves the current one and joins the
  * nearby session of that kind (LOCAL_KIND_*), or hosts one if there is none;

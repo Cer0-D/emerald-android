@@ -56,7 +56,7 @@
 #define SHAREDMEM_SIZE 0x3000
 #define MAX_NODES 5 /* a session: the host and four others, as the Union Room */
 /* Sessions of other versions of this protocol are not joined. */
-#define PROTOCOL_VERSION 1
+#define PROTOCOL_VERSION 2 /* 2: MSG_STATE */
 static const char kMagic[4] = {'E', 'M', '3', 'L'};
 
 /* How long to look for a session before hosting one: a second and a half,
@@ -107,6 +107,9 @@ enum
 {
     MSG_DATA = 1,   /* the adapter's data, for LOCAL_EV_RECV */
     MSG_ADVERT = 2, /* u8 hosting, u8 nextSlot, u8 hasAdvert, advert */
+    /* The sender's latest state (LocalLink_SetState): not numbered, not
+     * acknowledged, never queued; a newer one replaces it. Its seq is 0. */
+    MSG_STATE = 3,
 };
 
 /* A UDS frame: this header, then messages (u16 seq, u8 type, u8 0, u16 len,
@@ -170,6 +173,11 @@ struct Node
     uint16_t expect;
     bool ackDue;
     uint32_t ackDueMs; /* since when */
+    /* Latest states: the version of ours it was last sent, and its own. */
+    uint32_t stateSent;
+    uint8_t stateIn[LOCAL_STATE_MAX];
+    uint8_t stateInLen;
+    uint32_t stateInMs; /* when it came; 0: none yet */
 };
 
 static struct
@@ -202,6 +210,12 @@ static struct
     /* Our adapter's broadcast. */
     uint8_t advertHosting, advertNextSlot, hasAdvert;
     uint8_t advert[LOCAL_ADVERT_SIZE];
+
+    /* Our latest state, for every node (LocalLink_SetState); stateVersion
+     * counts its changes, 0 for none. */
+    uint8_t ourState[LOCAL_STATE_MAX];
+    uint8_t ourStateLen;
+    uint32_t stateVersion;
 
     struct LocalEvent events[EVENT_QUEUE];
     uint16_t eventHead, eventCount;
@@ -365,6 +379,16 @@ static void HandleFrame(uint16_t from, const uint8_t *frame, size_t size)
         pos += MSG_HEADER;
         if (pos + len > end)
             break;
+        if (type == MSG_STATE)
+        {
+            uint16_t keep = len > LOCAL_STATE_MAX ? LOCAL_STATE_MAX : len;
+
+            memcpy(n->stateIn, frame + pos, keep);
+            n->stateInLen = (uint8_t)keep;
+            n->stateInMs = LocalLink_Milliseconds();
+            pos += len;
+            continue;
+        }
         if (!n->ackDue)
             n->ackDueMs = LocalLink_Milliseconds();
         n->ackDue = true;
@@ -431,6 +455,19 @@ static void FlushNode(uint16_t id, uint32_t now)
         uint32_t body = 0;
         uint8_t *p = sFrame + sizeof(struct FrameHeader);
 
+        /* Our latest state, if this node hasn't had this one. */
+        if (sL.stateVersion && n->stateSent != sL.stateVersion)
+        {
+            p[0] = p[1] = 0;
+            p[2] = MSG_STATE;
+            p[3] = 0;
+            p[4] = sL.ourStateLen;
+            p[5] = 0;
+            memcpy(p + MSG_HEADER, sL.ourState, sL.ourStateLen);
+            p += MSG_HEADER + sL.ourStateLen;
+            body += MSG_HEADER + sL.ourStateLen;
+            n->stateSent = sL.stateVersion;
+        }
         for (; i < n->outCount; i++)
         {
             struct OutMessage *m = &n->out[(n->outHead + i) % OUT_QUEUE];
@@ -502,6 +539,8 @@ static void EndSession(uint8_t state)
         NodeLeft(id);
     sL.nodeMask = 0;
     sL.myId = 0;
+    sL.ourStateLen = 0;
+    sL.stateVersion = 0;
     sL.generation++;
     sL.state = state;
     LightLock_Unlock(&sL.lock);
@@ -580,6 +619,10 @@ static bool StartUds(void)
         {
             if (tries)
                 CtrLog_Write(CTR_LOG_GAME, "local: udsInit worked on try %d", tries + 1);
+            /* Started afresh after a sleep: nothing of before it is left to
+             * close. Kept, the wake closed the session this start went on
+             * to make (Android: the permission prompt pauses the app). */
+            sL.woke = false;
             sL.udsReady = true;
             return true;
         }
@@ -1262,6 +1305,42 @@ void LocalLink_Send(uint16_t dest, const void *data, uint32_t len)
         QueueMessage(dest, MSG_DATA, data, len);
     LightLock_Unlock(&sL.lock);
     Wake();
+}
+
+void LocalLink_SetState(const void *data, uint32_t len)
+{
+    if (!sL.ready)
+        return;
+    if (len > LOCAL_STATE_MAX)
+        len = LOCAL_STATE_MAX;
+    LightLock_Lock(&sL.lock);
+    if (sL.state == LOCAL_SESSION_IN)
+    {
+        memcpy(sL.ourState, data, len);
+        sL.ourStateLen = (uint8_t)len;
+        if (++sL.stateVersion == 0)
+            sL.stateVersion = 1;
+    }
+    LightLock_Unlock(&sL.lock);
+    Wake();
+}
+
+uint32_t LocalLink_GetPeerState(uint16_t id, void *out, uint32_t max, uint32_t *ageMs)
+{
+    uint32_t len = 0;
+
+    if (!sL.ready || id == 0 || id >= NODE_SLOTS)
+        return 0;
+    LightLock_Lock(&sL.lock);
+    if (sL.state == LOCAL_SESSION_IN && sL.nodes[id].present && sL.nodes[id].stateInMs)
+    {
+        len = sL.nodes[id].stateInLen < max ? sL.nodes[id].stateInLen : max;
+        memcpy(out, sL.nodes[id].stateIn, len);
+        if (ageMs)
+            *ageMs = LocalLink_Milliseconds() - sL.nodes[id].stateInMs;
+    }
+    LightLock_Unlock(&sL.lock);
+    return len;
 }
 
 uint8_t LocalLink_PollEvent(struct LocalEvent *ev)

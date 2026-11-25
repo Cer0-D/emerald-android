@@ -105,6 +105,13 @@ static const OptRowDef sRowsNuzlocke[] = {
     EXTRA_ROW(CTR_NUZLOCKE_KEY),
     {ROW_INFO, 0, NULL, CTR_TEXT("MENU IN THE BAR", "MENÚ EN LA BARRA", "MENU : LA BARRE", "MENU NELLA BARRA", "MENU NA BARRA", "MENÜ IN LEISTE", "バーに メニュー")},
 };
+#ifdef PLATFORM_ANDROID
+/* Seeing the players nearby on the map (3ds_net_presence.h). */
+static const OptRowDef sRowsMultiplayer[] = {
+    EXTRA_ROW("multiplayer"),
+    {ROW_INFO, 0, NULL, CTR_TEXT("NEARBY, BLUETOOTH", "CERCA, BLUETOOTH", "PROCHES, BLUETOOTH", "VICINI, BLUETOOTH", "PERTO, BLUETOOTH", "IN DER NÄHE, BT", "ちかくの ひとと")},
+};
+#endif
 static const OptRowDef sRowsRandom[] = {
     EXTRA_ROW("rand_wild"),
     EXTRA_ROW("rand_starters"),
@@ -152,6 +159,9 @@ static const OptGroupDef sGroupsBattle[] = {
 static const OptGroupDef sGroupsModes[] = {
     GROUP("NUZLOCKE", sRowsNuzlocke),
     GROUP(CTR_TEXT("RANDOMIZER", "ALEATORIO", "ALÉATOIRE", "CASUALE", "ALEATÓRIO", "ZUFALL", "ランダム"), sRowsRandom),
+#ifdef PLATFORM_ANDROID
+    GROUP(CTR_TEXT("MULTIPLAYER", "MULTIJUGADOR", "MULTIJOUEUR", "MULTIGIOCATORE", "MULTIJOGADOR", "MEHRSPIELER", "みんなで"), sRowsMultiplayer),
+#endif
 };
 static const OptGroupDef sGroupsCheats[] = {
     GROUP(CTR_TEXT("CATCHING", "CAPTURA", "CAPTURE", "CATTURA", "CAPTURA", "FANGEN", "ほかく"), sRowsCatch),
