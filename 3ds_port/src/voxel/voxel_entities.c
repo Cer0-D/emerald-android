@@ -77,6 +77,8 @@ typedef struct
 } VoxelSpriteSlot;
 
 static VoxelSpriteSlot sSlots[VOXEL_SPRITE_SLOTS];
+/* A slot for every object (its own, by index), the door's and some for effects. */
+_Static_assert(OBJECT_EVENTS_COUNT + 8 <= VOXEL_SPRITE_SLOTS, "too few voxel sprite slots for the objects");
 /* The field effect sprite a slot of an unused object event shows, plus one;
  * 0 for none (VoxelEntities_Emit). */
 static u8 sSlotEffect[VOXEL_SPRITE_SLOTS];

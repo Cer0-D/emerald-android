@@ -23,18 +23,24 @@
 #include "voxel_mesh_builder.h"
 
 /*
- * 32 slots of 64x64 in a 512x256 RGBA5551 texture (256 KiB of linear memory):
- * the first 16 one per gObjectEvents[], the rest for what is not an object -
+ * 32 slots of 64x64 in a 512x256 RGBA5551 texture (256 KiB of linear memory;
+ * on Android 128 in 512x1024): the first OBJECT_EVENTS_COUNT one per
+ * gObjectEvents[], the rest for what is not an object -
  * field effects, the follower, the visible wild Pokemon - which also take an
  * unused object's slot. With 16 in all, a route full of trainers left those
  * too few: grass stepped on did not rustle and the wild ones blinked in and
  * out as they took turns.
  */
 #define VOXEL_SPRITE_ATLAS_W    512u
+#ifdef PLATFORM_ANDROID
+/* Android holds 50 people (OBJECT_EVENTS_COUNT): 128 slots, 512x1024 (1 MiB). */
+#define VOXEL_SPRITE_ATLAS_H    1024u
+#else
 #define VOXEL_SPRITE_ATLAS_H    256u
+#endif
 #define VOXEL_SPRITE_SLOT_DIM   64u
 #define VOXEL_SPRITE_COLUMNS    (VOXEL_SPRITE_ATLAS_W / VOXEL_SPRITE_SLOT_DIM)
-#define VOXEL_SPRITE_SLOTS      32u
+#define VOXEL_SPRITE_SLOTS      (VOXEL_SPRITE_COLUMNS * (VOXEL_SPRITE_ATLAS_H / VOXEL_SPRITE_SLOT_DIM))
 /* The last of them holds no sprite: it is the frame of a door opening or
  * closing (voxel_entities.c, EmitDoor), 32x32 at most. */
 #define VOXEL_DOOR_SLOT         (VOXEL_SPRITE_SLOTS - 1u)
