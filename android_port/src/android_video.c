@@ -97,6 +97,24 @@ static unsigned sExcludeLayers;
 /* The battle over the voxel world: the backdrop is transparent - the world
  * shows there - except where the windows hide BG3 (the intro's curtain). */
 static bool sWorldBehind;
+/* Rendering one layer of the battle alone (BattleRender, the level-up box
+ * and banner): clear where it has nothing, and of the sprites only those in
+ * sLayerOam (none when NULL). */
+static bool sLayerAlone;
+static const uint32_t *sLayerOam;
+/* The level-up banner's icon (CtrVideo_MarkLevelUpOam), and whether the
+ * banner is left out of the magnified scene this frame. */
+static uint32_t sLevelUpOam[4];
+static bool sBannerOut;
+/* The level-up box (LevelUpBoxShown), GBA 144-240 x 56-160 on BG1, and the
+ * banner over it (GBA 144-240 x 0-24 on BG2, with its icon): each rendered
+ * alone into sTop right of the battle's view, the banner under the box. */
+#define LEVEL_UP_X 144
+#define LEVEL_UP_Y 56
+#define LEVEL_UP_W 96
+#define LEVEL_UP_H 104
+#define LEVEL_UP_BANNER_H 24
+static bool sLevelUpBox, sLevelUpBoxNow, sLevelUpBanner;
 enum { OBJ_FIELD, OBJ_WEATHER, OBJ_SCREEN, OBJ_CLASSES };
 static bool sBottomDirty = true;
 
@@ -466,6 +484,12 @@ static void TextLine(int bg, int y, int width)
          * intro, carry on across the view; the rest stays in the picture
          * unless its map wraps. */
         inside = bg == 0 || (bg != 3 && (mapW != 512 || sBattleHalfEmpty[bg]) && !(sBattleSliding && (bg == 1 || bg == 2)));
+        if (bg == 2 && sBattleScene && sBannerOut && gy < LEVEL_UP_BANNER_H)
+        {
+            for (int x = 0; x < width; x++)
+                sBgLine[bg][x].prio = 4;
+            return;
+        }
         if (bg == 0 && sBattleScene && gy >= 112)
         {
             for (int x = 0; x < width; x++)
@@ -766,6 +790,9 @@ static void ObjLine(int line, int width, int height)
         uint16_t a0 = oam[n * 4], a1 = oam[n * 4 + 1], a2 = oam[n * 4 + 2];
         Pixel *objLine = sObjLine;
         if (sHud && sHudOamBox[n] >= 0)
+            continue;
+        if (sLayerAlone ? !(sLayerOam && Tagged(sLayerOam, (unsigned)n))
+                        : sBattleScene && sBannerOut && Tagged(sLevelUpOam, (unsigned)n))
             continue;
         if (sStageWide && sObjParked[n])
             continue;
@@ -1100,7 +1127,7 @@ static void RenderPicture(int width, int height, int ox, int oy)
                 bgOn[bg] = true;
             }
         }
-        bool objOn = (dispcnt >> 12) & 1;
+        bool objOn = ((dispcnt >> 12) & 1) && (!sLayerAlone || sLayerOam);
         if (objOn)
             ObjLine(y, width, height);
 
@@ -1170,7 +1197,9 @@ static void RenderPicture(int width, int height, int ox, int oy)
                 else if (blendMode == 3)
                     out = Darken(c1, evy);
             }
-            if (sWorldBehind && first == 5 && (!anyWin || (enable & 8)))
+            if (sLayerAlone && first == 5)
+                row[x] = 0;
+            else if (sWorldBehind && first == 5 && (!anyWin || (enable & 8)))
                 row[x] = 0; /* the world, where BG3 was */
             else
                 row[x] = ToRGBA(out);
@@ -1475,6 +1504,12 @@ void CtrVideo_ClearOamAnchors(void)
 {
     memset(sOamAnchored, 0, sizeof(sOamAnchored));
     memset(sOamAnchoredX, 0, sizeof(sOamAnchoredX));
+    memset(sLevelUpOam, 0, sizeof(sLevelUpOam));
+}
+void CtrVideo_MarkLevelUpOam(unsigned first, unsigned end)
+{
+    for (unsigned i = first; i < end && i < 128; ++i)
+        sLevelUpOam[i >> 5] |= 1u << (i & 31);
 }
 void CtrVideo_SetOamAnchorX(unsigned first, unsigned end, int x)
 {
@@ -3303,6 +3338,8 @@ static void BoxFrame(void)
 
     if (!sBattle)
     {
+        /* A battle that ended with the box up leaves BG1 alone after it. */
+        sLevelUpBox = sLevelUpBanner = false;
         sBoxHidden = sliding = false;
         if (!sBoxDecided || !(sVoxelReady && CtrVoxel_InBattle()))
             sBoxDecided = sBoxBarsUp = false;
@@ -3377,6 +3414,13 @@ static void BoxDraw(int down)
  * under them. */
 static void BattlePictureOver(void)
 {
+    /* Where the level-up box's bottom goes: the GBA's, the screen's bottom
+     * line, over its own text box. */
+    float levelUpBottom = (float)TOP_H;
+    /* And its left: the GBA's, over its own text box; with the HD box, its
+     * right edge on the magnified scene's, as the banner's. */
+    float levelUpLeft = (float)((TOP_W - GBA_W) / 2 + LEVEL_UP_X);
+    const float sceneRight = roundf(BATTLE_SCENE_X + GBA_W * CTR_BATTLE_ZOOM);
     const float mx = BATTLE_MARGIN_X, my = BATTLE_MARGIN_Y;
     const float u1 = (float)BATTLE_VIEW_W / TOP_W, v1 = (float)BATTLE_VIEW_H / TOP_H;
 
@@ -3400,12 +3444,39 @@ static void BattlePictureOver(void)
         if (BoxShown(&down))
         {
             BoxDraw(down);
-            return;
+            /* The HD box spans the screen: the level-up box stands on it,
+             * on the right as the GBA has it, rather than over its text. */
+            levelUpBottom = sBoxArtY + down + BoxOffset();
+            levelUpLeft = sceneRight - LEVEL_UP_W;
+        }
+        else
+        {
+            glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+            Quad(sOverlayTex, false, QUAD_TEXTURE, (TOP_W - GBA_W) / 2, BATTLE_BOX_Y, (TOP_W + GBA_W) / 2, TOP_H,
+                 0, v1, (float)GBA_W / TOP_W, (float)(BATTLE_VIEW_H + GBA_H - BATTLE_BAND_TOP) / TOP_H,
+                 1, 1, 1, 1, 1, 1);
         }
     }
-    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-    Quad(sOverlayTex, false, QUAD_TEXTURE, (TOP_W - GBA_W) / 2, BATTLE_BOX_Y, (TOP_W + GBA_W) / 2, TOP_H,
-         0, v1, (float)GBA_W / TOP_W, (float)(BATTLE_VIEW_H + GBA_H - BATTLE_BAND_TOP) / TOP_H, 1, 1, 1, 1, 1, 1);
+    if (sLevelUpBoxNow)
+    {
+        float x0 = levelUpLeft, y0 = levelUpBottom - LEVEL_UP_H;
+
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        Quad(sOverlayTex, false, QUAD_TEXTURE, x0, y0, x0 + LEVEL_UP_W, y0 + LEVEL_UP_H,
+             (float)BATTLE_VIEW_W / TOP_W, 0, (float)(BATTLE_VIEW_W + LEVEL_UP_W) / TOP_W, (float)LEVEL_UP_H / TOP_H,
+             1, 1, 1, 1, 1, 1);
+    }
+    /* The banner at 1:1, as wide as the box: its right edge where the
+     * magnified one's was, its top where the scene's top line is. */
+    if (sBannerOut)
+    {
+        float x0 = sceneRight - LEVEL_UP_W, y0 = roundf(BATTLE_SCENE_Y);
+
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        Quad(sOverlayTex, false, QUAD_TEXTURE, x0, y0, x0 + LEVEL_UP_W, y0 + LEVEL_UP_BANNER_H,
+             (float)BATTLE_VIEW_W / TOP_W, (float)LEVEL_UP_H / TOP_H, (float)(BATTLE_VIEW_W + LEVEL_UP_W) / TOP_W,
+             (float)(LEVEL_UP_H + LEVEL_UP_BANNER_H) / TOP_H, 1, 1, 1, 1, 1, 1);
+    }
 }
 
 /* The 2D battle laid out the same way, on black. */
@@ -3446,9 +3517,41 @@ static void ComposeBattleWorld(void)
     BattleIntroBars(&intro);
 }
 
+/*
+ * The level-up box (battle_script_commands.c Cmd_drawlvlupbox): the GBA
+ * draws it on BG1, in front, over the right of its text box (GBA 144-240 x
+ * 56-160). In the magnified scene it ran past the screen's bottom, under the
+ * HD text box. While it is up, BG1 is left out of the scene and the box is
+ * rendered on its own into sTop right of the battle's view, then drawn 1:1
+ * where the GBA puts it against its text box, over the HD one.
+ */
+
+void CtrVideo_SetLevelUpBox(int shown)
+{
+    sLevelUpBox = shown != 0;
+}
+
+void CtrVideo_SetLevelUpBanner(int shown)
+{
+    sLevelUpBanner = shown != 0;
+}
+
+/* Up, and shown: BG1 on and scrolled to it (the game draws it 256 lines
+ * down, then scrolls it into view). */
+static bool LevelUpBoxShown(void)
+{
+    return sLevelUpBox && (Reg(0) & 0x200) && (Reg(0x14) & 0x1FF) == 0 && (Reg(0x16) & 0x1FF) == 0;
+}
+
 /* The battle's view, GBA (-BATTLE_MARGIN_X, -BATTLE_MARGIN_Y) on, into sTop. */
 static void BattleRender(void)
 {
+    unsigned excluded = sExcludeLayers;
+
+    sLevelUpBoxNow = sBattle && LevelUpBoxShown();
+    if (sLevelUpBoxNow)
+        sExcludeLayers |= 2;
+    sBannerOut = sBattle && sLevelUpBanner && (Reg(0) & 0x400);
     sBattleSliding = CtrBattleIntro_Sliding() != 0;
     for (unsigned bg = 0; bg < 4; ++bg)
     {
@@ -3466,6 +3569,29 @@ static void BattleRender(void)
     sOrgX = 0;
     sOrgY = BATTLE_BAND_TOP;
     RenderPicture(GBA_W, GBA_H - BATTLE_BAND_TOP, 0, BATTLE_VIEW_H);
+    /* The level-up box alone, BG1 only, right of the view. */
+    if (sLevelUpBoxNow)
+    {
+        sExcludeLayers = excluded | 1 | 4 | 8;
+        sOrgX = LEVEL_UP_X;
+        sOrgY = LEVEL_UP_Y;
+        sLayerAlone = true;
+        RenderPicture(LEVEL_UP_W, LEVEL_UP_H, BATTLE_VIEW_W, 0);
+        sLayerAlone = false;
+    }
+    /* The banner alone, BG2 and its icon, under the box. */
+    if (sBannerOut)
+    {
+        sExcludeLayers = excluded | 1 | 2 | 8;
+        sOrgX = LEVEL_UP_X;
+        sOrgY = 0;
+        sLayerAlone = true;
+        sLayerOam = sLevelUpOam;
+        RenderPicture(LEVEL_UP_W, LEVEL_UP_BANNER_H, BATTLE_VIEW_W, LEVEL_UP_H);
+        sLayerOam = NULL;
+        sLayerAlone = false;
+    }
+    sExcludeLayers = excluded;
     sBattleWide = false;
     sOrgX = sOrgY = 0;
 }

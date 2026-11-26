@@ -139,6 +139,14 @@ void CtrVideo_SetOamAnchor(unsigned first, unsigned end, int y);
 /* The same for x, of which OAM keeps 9 bits: a view wider than 512 cannot
  * tell a sprite at its right from one leaving on the left. */
 void CtrVideo_SetOamAnchorX(unsigned first, unsigned end, int x);
+/* Whether the battle's level-up box (battle_script_commands.c
+ * Cmd_drawlvlupbox) is up: BG1 in front, over the right of the text box,
+ * drawn 1:1 over the HD text box instead of in the magnified scene. */
+void CtrVideo_SetLevelUpBox(int shown);
+/* And the level-up banner (the Pokemon that is not out, its name and level,
+ * on BG2's top rows), with its icon's OAM entries [first, end). */
+void CtrVideo_SetLevelUpBanner(int shown);
+void CtrVideo_MarkLevelUpOam(unsigned first, unsigned end);
 /* The 2D field's three tilemaps (BG1-3, field_camera.c), `columns` wide in
  * blocks of 32x32 entries side by side, which no GBA background can be: the
  * renderer reads them as the game copies them to VRAM
