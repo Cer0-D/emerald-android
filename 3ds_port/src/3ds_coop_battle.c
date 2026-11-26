@@ -57,6 +57,7 @@
 #include "constants/items.h"
 #include "constants/songs.h"
 #include "constants/trainers.h"
+#include "3ds_assets.h"
 #include "3ds_coop_battle.h"
 #include "3ds_extras.h"
 #include "3ds_locale.h"
@@ -86,7 +87,8 @@ struct CoopSetup
     u8 magic, block, helperReady, oneFoe;
     u16 opponentA, opponentB;
     u32 vanillaFlags;
-    u8 transition, environment, pad[2];
+    u8 transition, environment;
+    u8 textRefA, textRefB; /* the trainers' defeat texts (FindTextRef) */
 };
 
 struct CoopText
@@ -266,6 +268,85 @@ void CoopBattle_StartAlone(void)
     StartTrainerBattle();
 }
 
+/* ---- The trainers' defeat texts, in each game's language ----------------- */
+
+/* The host sends its trainers' defeat texts, in its language. The helper may
+ * play in another (the languages link: android_port/tools/gen_link_id.py), so
+ * it looks for them in its own scripts: every language has the same
+ * trainerbattle commands in the same order, only their text differs
+ * (CtrScripts_TrainerBattles). The host says which command it ran - the nth
+ * for that trainer - and which of its pointers is the defeat text; the
+ * helper reads that one of its own. The host's text stays the fallback. */
+#define TEXT_REF_NONE 0xFF
+#define TEXT_REF_MAX_NTH 63
+
+extern u8 __ctr_script_blob[];
+
+static u32 ReadScriptU32(const u8 *at)
+{
+    return at[0] | (at[1] << 8) | (at[2] << 16) | ((u32)at[3] << 24);
+}
+
+static bool8 InScripts(u32 address)
+{
+    uintptr_t at = address;
+
+    return at >= (uintptr_t)__ctr_script_blob && at < (uintptr_t)__ctr_script_blob + CtrScripts_Bytes();
+}
+
+/* The nth trainerbattle command for this trainer, or NULL. */
+static const u8 *TrainerBattleCommand(u16 trainer, u32 nth)
+{
+    const u32 *offsets;
+    u32 count = CtrScripts_TrainerBattles(&offsets), i;
+
+    for (i = 0; i < count; i++)
+    {
+        const u8 *cmd = __ctr_script_blob + offsets[i];
+
+        if ((cmd[2] | (cmd[3] << 8)) == trainer && nth-- == 0)
+            return cmd;
+    }
+    return NULL;
+}
+
+/* A command's pointer f (0-3), if it is one into the scripts; else 0. */
+static u32 CommandPointer(const u8 *cmd, u32 f)
+{
+    u32 value;
+
+    if ((u32)(cmd - __ctr_script_blob) + 10 + 4 * f > CtrScripts_Bytes())
+        return 0;
+    value = ReadScriptU32(cmd + 6 + 4 * f);
+    return InScripts(value) ? value : 0;
+}
+
+/* Which of this game's trainerbattle commands gave the trainer this text:
+ * (nth << 2) | pointer, or TEXT_REF_NONE. */
+static u8 FindTextRef(u16 trainer, const u8 *text)
+{
+    const u8 *cmd;
+    u32 nth, f;
+
+    if (text == NULL)
+        return TEXT_REF_NONE;
+    for (nth = 0; nth <= TEXT_REF_MAX_NTH && (cmd = TrainerBattleCommand(trainer, nth)) != NULL; nth++)
+        for (f = 0; f < 4; f++)
+            if (CommandPointer(cmd, f) == (u32)(uintptr_t)text)
+                return (nth << 2) | f;
+    return TEXT_REF_NONE;
+}
+
+/* The text the host's reference names in this game's scripts, or NULL. */
+static const u8 *ResolveTextRef(u16 trainer, u8 ref)
+{
+    const u8 *cmd;
+
+    if (ref == TEXT_REF_NONE || (cmd = TrainerBattleCommand(trainer, ref >> 2)) == NULL)
+        return NULL;
+    return (const u8 *)(uintptr_t)CommandPointer(cmd, ref & 3);
+}
+
 /* ---- Setting up (both games, linked) -------------------------------------- */
 
 static void CopyText(u8 *dst, const u8 *src)
@@ -307,8 +388,13 @@ void CoopBattle_BuildSetup(bool8 host)
     sCoop.setup.transition = BattleSetup_CoopTransition();
     sCoop.setup.environment = BattleSetup_GetEnvironmentId();
     CopyText(sCoop.textA.text, BattleSetup_CoopRawLoseText(FALSE));
+    sCoop.setup.textRefA = FindTextRef(sCoop.setup.opponentA, BattleSetup_CoopRawLoseText(FALSE));
+    sCoop.setup.textRefB = TEXT_REF_NONE;
     if (!sCoop.setup.oneFoe)
+    {
         CopyText(sCoop.textB.text, BattleSetup_CoopRawLoseText(TRUE));
+        sCoop.setup.textRefB = FindTextRef(sCoop.setup.opponentB, BattleSetup_CoopRawLoseText(TRUE));
+    }
 }
 
 /* This game's block number index, to send. */
@@ -390,7 +476,16 @@ void CoopBattle_StartHelper(void)
     sCoop.savedOpponentB = gTrainerBattleOpponent_B;
     gTrainerBattleOpponent_A = sCoop.setup.opponentA;
     gTrainerBattleOpponent_B = sCoop.setup.opponentB;
-    BattleSetup_SetCoopLoseTexts(sCoop.textA.text, sCoop.textB.text);
+    {
+        /* The defeat texts in this game's language when its scripts have
+         * them, else the host's. */
+        const u8 *a = ResolveTextRef(sCoop.setup.opponentA, sCoop.setup.textRefA);
+        const u8 *b = sCoop.setup.oneFoe ? NULL : ResolveTextRef(sCoop.setup.opponentB, sCoop.setup.textRefB);
+
+        CtrLog_Write(CTR_LOG_GAME, "coop: defeat texts %s%s", a ? "own" : "host's",
+                     sCoop.setup.oneFoe ? "" : (b ? ", own" : ", host's"));
+        BattleSetup_SetCoopLoseTexts(a ? a : sCoop.textA.text, b ? b : sCoop.textB.text);
+    }
     CtrLog_Write(CTR_LOG_GAME, "coop: helper joins against trainer %u", gTrainerBattleOpponent_A);
     /* The music the start plays is the trainer's (pokemon.c, GetBattleBGM). */
     BecomeCoop();

@@ -62,6 +62,9 @@ struct BundleHeaderWide
 };
 
 static u32 sScriptBytes;
+/* The scripts' trainerbattle commands, see CtrScripts_TrainerBattles. */
+static u32 *sTrainerBattles;
+static u32 sTrainerBattleCount;
 static u32 sSongBytes;
 static u32 sGameDataBytes;
 
@@ -116,6 +119,78 @@ static uint64_t ReadSite64(const u8 *at)
 
     memcpy(&value, at, sizeof(value));
     return value;
+}
+
+/*
+ * Every trainerbattle command of the scripts, by offset, in order: an opcode
+ * (0x5C) and five bytes no pointer covers, then a pointer into the scripts
+ * (the first text), the trainer under TRAINERS_COUNT. Only the relocation
+ * list tells a command from bytes of a pointer or of text that look like
+ * one, and it is not kept: the list is made while it is there. Every
+ * language has the same commands in the same order (their text differs, and
+ * where it sits): co-op battles name a command by its place in this list
+ * (3ds_coop_battle.c).
+ */
+#define SCR_OP_TRAINERBATTLE 0x5C
+#define TRAINER_BATTLE_TYPES 13
+#define TRAINERBATTLE_TRAINERS 855 /* TRAINERS_COUNT (constants/opponents.h) */
+
+static void IndexTrainerBattles(const u8 *blob, u32 region, const u32 *sites, u32 internal, u32 narrow,
+                                u32 wide)
+{
+    u8 *covered = calloc((region + 7) / 8, 1), *starts = calloc((region + 7) / 8, 1);
+    u32 i, j, o, count = 0;
+
+    free(sTrainerBattles);
+    sTrainerBattles = NULL;
+    sTrainerBattleCount = 0;
+    if (covered == NULL || starts == NULL)
+        goto done;
+    for (i = 0; i < narrow + wide; i++)
+    {
+        u32 width = i < narrow ? 4 : 8;
+
+        if (i < internal)
+            starts[sites[i] >> 3] |= 1 << (sites[i] & 7);
+        for (j = 0; j < width && sites[i] + j < region; j++)
+            covered[(sites[i] + j) >> 3] |= 1 << ((sites[i] + j) & 7);
+    }
+    for (int pass = 0; pass < 2; pass++)
+    {
+        for (o = 0; o + 10 <= region; o++)
+        {
+            u32 trainer;
+
+            if (blob[o] != SCR_OP_TRAINERBATTLE || blob[o + 1] >= TRAINER_BATTLE_TYPES
+             || !(starts[(o + 6) >> 3] & (1 << ((o + 6) & 7))))
+                continue;
+            for (j = 0; j < 6 && !(covered[(o + j) >> 3] & (1 << ((o + j) & 7))); j++)
+                ;
+            trainer = blob[o + 2] | (blob[o + 3] << 8);
+            if (j < 6 || trainer >= TRAINERBATTLE_TRAINERS)
+                continue;
+            if (pass == 1)
+                sTrainerBattles[count] = o;
+            count++;
+        }
+        if (pass == 0)
+        {
+            sTrainerBattles = malloc((count ? count : 1) * sizeof(*sTrainerBattles));
+            if (sTrainerBattles == NULL)
+                goto done;
+            count = 0;
+        }
+    }
+    sTrainerBattleCount = count;
+done:
+    free(covered);
+    free(starts);
+}
+
+u32 CtrScripts_TrainerBattles(const u32 **offsets)
+{
+    *offsets = sTrainerBattles;
+    return sTrainerBattleCount;
 }
 
 static bool LoadBundle(const char *what, const char *payloadPath, const char *relocPath,
@@ -233,6 +308,14 @@ static bool LoadBundle(const char *what, const char *payloadPath, const char *re
         WriteSite64(blob + site, ReadSite64(blob + site) + delta);
     }
 
+    if (magic == SCRIPT_BUNDLE_MAGIC)
+    {
+        sites = (const u32 *)(relocs + headerBytes);
+        IndexTrainerBattles(blob, region, sites, header.internalCount,
+                            header.internalCount + header.externalCount,
+                            wide.internal64Count + wide.external64Count);
+        PORT_LOG("[FS] scripts: %lu trainerbattle commands\n", (unsigned long)sTrainerBattleCount);
+    }
     free(relocs);
     *outBytes = payloadBytes;
     PORT_LOG("[FS] %s: %lu KiB in place, %lu internal + %lu external relocs (+ %lu + %lu 64-bit), rebase %ld\n",

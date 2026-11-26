@@ -328,6 +328,26 @@ while (( ${#JOB[@]} > 0 )); do
     finished "$pid" "$status"
 done
 [[ ${#FAILED[@]} -eq 0 ]] || { echo "build: failed: ${FAILED[*]}" >&2; exit 1; }
+
+# Every language links with the others: one link ID for all of them
+# (tools/gen_link_id.py), which they share unless a language's headers lay a
+# structure the link exchanges out otherwise - then the build stops here,
+# saying which, rather than ship games that silently never find each other.
+tree_of() { if [[ "$1" == en ]]; then echo "$REPO/build/upstream/3ds_port"; else echo "$REPO/build/release-$1/3ds_port"; fi; }
+FIRST="${CODES[0]}"
+LINK_ID="$(xxd -p -c 64 "$(tree_of "$FIRST")/romfs/engine/build_id.bin")"
+for code in "${CODES[@]}"; do
+    id="$(xxd -p -c 64 "$(tree_of "$code")/romfs/engine/build_id.bin")"
+    if [[ "$id" != "$LINK_ID" ]]; then
+        echo "build: $code's link ID differs from $FIRST's: the languages would not link." >&2
+        echo "build: their link layouts (android_port/link/link_abi.c), $FIRST then $code:" >&2
+        diff "$(tree_of "$FIRST")/build/link_abi.txt" "$(tree_of "$code")/build/link_abi.txt" | sed 's/^/    /' >&2 \
+            || true
+        exit 1
+    fi
+done
+echo "build: link ID ${LINK_ID:0:16}, the same for ${CODES[*]}"
+
 rm -rf "$OUT/assets"
 mv "$OUT/assets.new" "$OUT/assets"
 for code in "${CODES[@]}"; do

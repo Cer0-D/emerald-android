@@ -51,6 +51,8 @@ bool CtrGameData_Init(void);
 uint32_t CtrGameData_Bytes(void);
 bool CtrScripts_Init(void);
 uint32_t CtrScripts_Bytes(void);
+/* The offsets of the scripts' trainerbattle commands, in order (3ds_script_loader.c). */
+uint32_t CtrScripts_TrainerBattles(const uint32_t **offsets);
 bool CtrSongs_Init(void);
 uint32_t CtrSongs_Bytes(void);
 

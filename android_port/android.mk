@@ -260,10 +260,18 @@ romfs/data.embedded:
 	printf 'embedded\n' > $@
 romfs/engine/abi.bin: $(ROMFS_ANDROID) $(SCRIPTS)/staging.py
 	"$(PYTHON)" $(SCRIPTS)/staging.py abi --romfs romfs
-# Local wireless play links only identical builds (3ds_local.c): the library
-# as shipped and the game data's ABI, as the 3DS's (3ds_port/Makefile).
-romfs/engine/build_id.bin: build/libemerald-stripped.so romfs/engine/abi.bin scripts/gen_build_id.py
-	"$(PYTHON)" scripts/gen_build_id.py build/libemerald-stripped.so romfs/engine/abi.bin $@
+# Local wireless play links games of the same link ID (3ds_local.c): the
+# checkout's sources and the link layout (link/link_abi.c, compiled with this
+# language's headers), not the text, so every language of one build links
+# with the others (tools/gen_link_id.py). Made every time: a source anywhere
+# in the checkout may have changed; written only when it did.
+build/link_abi.o: $(ANDROID_PORT)/link/link_abi.c build/config
+	@mkdir -p $(dir $@)
+	"$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -MMD -MP -c $< -o $@
+-include build/link_abi.d
+romfs/engine/build_id.bin: build/link_abi.o $(ANDROID_PORT)/tools/gen_link_id.py FORCE
+	"$(PYTHON)" $(ANDROID_PORT)/tools/gen_link_id.py --object build/link_abi.o --objcopy "$(OBJCOPY)" \
+		--root $(ANDROID_PORT)/.. --out $@ --table build/link_abi.txt
 
 .PHONY: all game-objs lib romfs-data
 game-objs: $(GAME_OBJS)

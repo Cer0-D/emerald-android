@@ -3,13 +3,16 @@
  * (3ds_rfu_adapter.c) is the 3DS's local wireless (the UDS service), so the
  * game's wireless features find other systems nearby. See include/3ds_local.h.
  *
- * Builds. Only identical builds link: the game's link code exchanges its
- * structures raw, and two builds can disagree on them. Every build carries a
- * SHA-256 of its executable and data (engine/build_id.bin, written by
- * scripts/gen_build_id.py). A session's beacon shows it and its passphrase
- * holds it, so another build can neither find nor join the session; a player
- * whose counter has only sessions of other builds nearby is told so, rather
- * than left hosting a session nobody nearby can join.
+ * Builds. Only builds of the same ID link: the game's link code exchanges
+ * its structures raw, and two builds can disagree on them. Every build
+ * carries a SHA-256 (engine/build_id.bin): on the 3DS of its executable and
+ * data (scripts/gen_build_id.py); on Android a link ID, of the checkout's
+ * sources and the layout of what goes over the link but not of the text
+ * (android_port/tools/gen_link_id.py), so the languages of one build link
+ * with each other. A session's beacon shows it and its passphrase holds it,
+ * so another build can neither find nor join the session; a player whose
+ * counter has only sessions of other builds nearby is told so, rather than
+ * left hosting a session nobody nearby can join.
  *
  * Sessions. Wireless Adapters see every adapter in range; UDS has networks,
  * each with a host and up to 15 others. So players meet in a network, a
