@@ -24,7 +24,7 @@ NDK ?= $(lastword $(sort $(wildcard $(ANDROID_HOME)/ndk/*)))
 # on a Mac (x86_64 binaries, run by Rosetta on Apple silicon).
 NDK_HOST ?= $(if $(filter Darwin,$(shell uname -s)),darwin-x86_64,linux-x86_64)
 NDK_BIN := $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin
-API := 33
+API := 31
 # arm64-v8a by default: current phones run no 32-bit code (the Galaxy Z
 # Flip7's Android has none), and the Thor runs both. armeabi-v7a still builds,
 # for comparing the two. The game keeps 32-bit addresses in its data and in

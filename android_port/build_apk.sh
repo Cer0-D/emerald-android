@@ -21,8 +21,8 @@ ABI="${ABI:-arm64-v8a}"
 NDK_HOST=linux-x86_64
 [[ "$(uname -s)" == Darwin ]] && NDK_HOST=darwin-x86_64
 case "$ABI" in
-    arm64-v8a) CC="$NDK/toolchains/llvm/prebuilt/$NDK_HOST/bin/aarch64-linux-android33-clang" ;;
-    armeabi-v7a) CC="$NDK/toolchains/llvm/prebuilt/$NDK_HOST/bin/armv7a-linux-androideabi33-clang" ;;
+    arm64-v8a) CC="$NDK/toolchains/llvm/prebuilt/$NDK_HOST/bin/aarch64-linux-android31-clang" ;;
+    armeabi-v7a) CC="$NDK/toolchains/llvm/prebuilt/$NDK_HOST/bin/armv7a-linux-androideabi31-clang" ;;
     *) echo "build_apk.sh: unknown ABI $ABI" >&2; exit 1 ;;
 esac
 # The version: Emerald 3DS's (3ds_port/Makefile), plus this port's subversion
@@ -56,7 +56,7 @@ done
 
 javac -encoding UTF-8 -source 11 -target 11 -Xlint:-options -classpath "$PLATFORM" -d "$OUT/classes" \
     $(find "$HERE/app/java" -name '*.java')
-"$BT/d8" --min-api 33 --lib "$PLATFORM" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+"$BT/d8" --min-api 31 --lib "$PLATFORM" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 
 # The assets: every language's engine files and recipe (ASSETS: lang/<code>/,
 # tools/build.sh), and the list of the follower files the app downloads

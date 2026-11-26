@@ -131,7 +131,7 @@ final class FollowerFiles {
         String[] lines = csv.split("\r\n|\r|\n", -1);
         List<Integer> flags = new ArrayList<>();
         for (int i = 1; i < lines.length; i++) {
-            String[] cols = lines[i].strip().split(",", -1);
+            String[] cols = lines[i].trim().split(",", -1);
             if (cols.length >= 5)
                 flags.add((cols[2].equals("true") ? 1 : 0) | (cols[3].equals("true") ? 2 : 0)
                         | (cols[4].equals("true") ? 4 : 0));

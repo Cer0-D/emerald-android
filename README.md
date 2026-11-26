@@ -100,7 +100,7 @@ and rebuilds it. Your save is kept.
 
 ### Requirements
 
-- Android 13 or newer, with OpenGL ES 3.0, on a 64-bit ARM device
+- Android 12 or newer, with OpenGL ES 3.0, on a 64-bit ARM device
   (`arm64-v8a`).
 - Bluetooth LE for local wireless play (optional).
 - An internet connection once, for the follower Pokémon's sprites and texts
