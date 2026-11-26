@@ -814,9 +814,12 @@ static void ObjLine(int line, int width, int height)
 
             if (tiled)
                 copies = 2;
-            /* Far off (the clouds drifting west for ever), the GBA's own
-             * wrap is how the game shows it. */
-            if (!tiled && width > 512 && (sOamAnchoredX[n >> 5] & (1u << (n & 31)))
+            /* And by its true x at any width: the game hides a person only
+             * past DISPLAY_WIDTH + FIELD_VIEW_OFFSET_X + 16 (544 at 432
+             * across), so one leaving the right at 512-544 read 0-32 and
+             * came back on the left. Far off (the clouds drifting west for
+             * ever), the GBA's own wrap is how the game shows it. */
+            if (!tiled && (sOamAnchoredX[n >> 5] & (1u << (n & 31)))
                 && sOamAnchorX[n] >= -512 && sOamAnchorX[n] < width + 512)
                 x = OamUnwrapX((unsigned)n, x);
             else if (x >= width || (width > 512 && x + bw > 512))
