@@ -269,6 +269,11 @@ build/link_abi.o: $(ANDROID_PORT)/link/link_abi.c build/config
 	@mkdir -p $(dir $@)
 	"$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -MMD -MP -c $< -o $@
 -include build/link_abi.d
+# The game's units' headers (full.mk's rule writes their .d; the 3DS Makefile
+# reads them through $(OBJECTS), which this build does not include): without
+# them a header-only change, such as a constant, rebuilt nothing, and units
+# built before it disagreed with those built after on the size of an array.
+-include $(FULL_C_OBJS:.o=.d)
 romfs/engine/build_id.bin: build/link_abi.o $(ANDROID_PORT)/tools/gen_link_id.py FORCE
 	"$(PYTHON)" $(ANDROID_PORT)/tools/gen_link_id.py --object build/link_abi.o --objcopy "$(OBJCOPY)" \
 		--root $(ANDROID_PORT)/.. --out $@ --table build/link_abi.txt
