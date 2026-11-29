@@ -938,6 +938,19 @@ static void ObjLine(int line, int width, int height)
     }
 }
 
+/* The circle of light of a dark cave (3ds_video.c sFieldLight): drawn by the
+ * GBA's windows on the 2D field, softly over the voxel world (VoxelFlashLight). */
+static struct
+{
+    bool on;
+    int x, y, radius;
+    float shown, burst;
+    uint32_t ticks;
+} sFieldLight;
+
+static bool FieldLightShown(void);
+static int FieldLightHalf(int dy);
+
 /* A window edge is 8 bits: 255 as the far edge means the screen's edge on a
  * wider screen (3ds_video.c WindowEdge). */
 static void WindowRange(uint16_t limits, int extent, int *first, int *last)
@@ -1133,6 +1146,10 @@ static void RenderPicture(int width, int height, int ox, int oy)
 
         bool win0 = (dispcnt >> 13) & 1, win1 = (dispcnt >> 14) & 1, winObj = (dispcnt >> 15) & 1;
         bool anyWin = win0 || win1 || winObj;
+        /* The dark of a cave: window 0 is the circle the game drew line by line
+         * round the player (FieldLightHalf), its edges past 8 bits' reach. */
+        bool light = win0 && !sWide && !sOverlay && !sLayerAlone && FieldLightShown();
+        int lightHalf = light ? FieldLightHalf(y - sFieldLight.y) : -1;
         uint16_t winIn = Reg(0x48), winOut = Reg(0x4A);
         uint16_t bldcnt = Reg(0x50), bldalpha = Reg(0x52);
         unsigned blendMode = (bldcnt >> 6) & 3;
@@ -1147,7 +1164,8 @@ static void RenderPicture(int width, int height, int ox, int oy)
             unsigned enable = 0x3F;
             if (anyWin)
             {
-                if (win0 && InWindow(LReg(0x40), LReg(0x44), x, y, width, height))
+                if (light ? lightHalf >= 0 && x >= sFieldLight.x - lightHalf && x < sFieldLight.x + lightHalf
+                          : win0 && InWindow(LReg(0x40), LReg(0x44), x, y, width, height))
                     enable = winIn & 0x3F;
                 else if (win1 && InWindow(LReg(0x42), LReg(0x46), x, y, width, height))
                     enable = (winIn >> 8) & 0x3F;
@@ -1474,15 +1492,6 @@ void CtrVideo_SetLineWindow(const uint16_t *values, unsigned lines, bool both)
 {
     (void)values; (void)lines; (void)both;
 }
-/* The circle of light of a dark cave (3ds_video.c sFieldLight): drawn by the
- * GBA's windows on the 2D field, softly over the voxel world (VoxelFlashLight). */
-static struct
-{
-    bool on;
-    int x, y, radius;
-    float shown, burst;
-    uint32_t ticks;
-} sFieldLight;
 
 void CtrVideo_SetFieldLight(bool on, int x, int y, int radius)
 {
@@ -1499,6 +1508,40 @@ void CtrVideo_SetFieldLight(bool on, int x, int y, int radius)
     sFieldLight.shown += ((float)radius - sFieldLight.shown) * 0.25f;
     if (radius > sFieldLight.shown - 0.5f && radius < sFieldLight.shown + 0.5f) sFieldLight.shown = (float)radius;
     sFieldLight.burst *= 0.955f;
+}
+
+/* The half width of the circle's row dy from its centre, -1 outside it: the
+ * midpoint walk the game draws it with (field_screen_effect.c
+ * SetFlashScanlineEffectWindowBoundaries), a row open over [x - half, x + half). */
+static int FieldLightHalf(int dy)
+{
+    static int16_t half[256];
+    static int cached = -1;
+    int r = sFieldLight.radius;
+
+    if (r < 0) r = 0;
+    if (r > 255) r = 255;
+    if (cached != r)
+    {
+        int x = r, d = r, y = 0;
+
+        for (int i = 0; i <= r; ++i) half[i] = -1;
+        while (x >= y)
+        {
+            half[y] = (int16_t)x;
+            half[x] = (int16_t)y;
+            d -= (y * 2) - 1;
+            y++;
+            if (d < 0)
+            {
+                d += 2 * (x - 1);
+                x--;
+            }
+        }
+        cached = r;
+    }
+    if (dy < 0) dy = -dy;
+    return dy <= r ? half[dy] : -1;
 }
 void CtrVideo_ClearOamAnchors(void)
 {
