@@ -17,54 +17,30 @@ game on the top screen, and a touch interface on the bottom screen in place of
 the START menu. The optional **voxel overworld** lets you explore Hoenn from a
 new angle, rendered at the device's full resolution.
 
-## What's new in 0.5.0.3
+## What's new in 0.5.0.4
 
-- **The top screen fits the display.** Its width follows the display's
-  shape, up to a little wider than 16:9; on wider displays black bars fill
-  the sides. Nothing of the text boxes or menus is cut off, and the picture
-  stays clear of a camera hole. The Ayn Thor's screen is filled as before.
-- **On-screen controls** (d-pad, A, B, L, R, START, SELECT) appear when no
-  controller is connected, and hide when one is.
-- **Single-screen devices (experimental).** The game is now playable on
-  ordinary phones and single-screen handhelds, with controls and the menus
-  in reach:
-  - **START** opens the bottom screen's interface as a window over the game,
-    to be used by touch or with the buttons; START or B closes it;
-  - the **PC** and **battles** play on the one screen as on the original
-    game, with their own menus.
+- **Co-op multiplayer.** Up to four players can play together over
+  Bluetooth and see each other walking around the map. Walk up to another
+  player and press A to trade or battle. You can also team up against
+  trainers, gym leaders and even the Elite Four, turning the fight into a
+  co-op double battle.
+- **Full-screen view.** The game window adapts to your device's screen, so
+  the whole display shows the game.
+- **No more pop-in.** NPCs no longer pop into existence at the edge of the
+  screen. In 3D mode, buildings are drawn before they come into view instead
+  of suddenly appearing.
+- **The level-up stats box** now appears in full above the battle text box
+  instead of hidden behind it.
+- **Android 12 support.** The game now runs on Android 12 devices.
+- **Touch controls fix.** On some devices the on-screen controls wouldn't
+  appear even with no controller connected. Now touching the screen always
+  brings them up.
+- **Dark caves fix.** In 2D mode, caves that need Flash (Granite Cave,
+  Victory Road) showed a completely black screen. The circle of light around
+  the player now appears, and grows when you use Flash.
 
-  Single-screen support is new and has only been tested on one phone (a
-  Galaxy Z Flip7): expect rough edges there. Dual-screen devices play as
-  before.
-
-Updating from 0.5.0.2 keeps your save. The app asks for the ROM once more,
+Updating from 0.5.0.3 keeps your save. The app asks for the ROM once more,
 as this version builds its game data anew.
-
-## What's new in 0.5.0.2
-
-- **Follower Pokémon.** Your lead Pokémon walks behind you, with its
-  HeartGold/SoulSilver sprite, and talks when you speak to it. Turn it on in
-  OPTION → WORLD → FIELD → **FOLLOWER**. The sprites and texts are downloaded
-  by the app the first time it needs them (see [Follower Pokémon](#follower-pokémon)).
-- **French, Italian, German and Spanish cartridges.** Besides the English
-  one, the app now plays these: pick your own cartridge's ROM and the app
-  recognizes its language and plays the game in it. French, Italian and
-  German come from [@andyst-dev](https://github.com/andyst-dev)'s work.
-- **HD battle info boxes**, drawn like the HD text box instead of the
-  magnified GBA ones.
-- **Fixes:**
-  - **The PC is no longer broken.** In 0.5.0.1 the Pokémon Center's PC
-    showed nothing and could not be used. It is now fully functional: the
-    Pokémon Storage System, the item storage and the other full-screen menus
-    open on the bottom screen, scaled up to its width, and respond to the
-    buttons and to touch. The item shown in the item storage sits in its box.
-  - PokéNav calls appear at the bottom of the screen, with their icon in
-    place and nothing left behind after the call.
-  - The cave entrance transition no longer shows a band of noise.
-
-Updating from 0.5.0.1 keeps your save: it becomes the English game's save.
-The app asks for the ROM once more, as this version builds its game data
-anew.
 
 ## Goal of the project
 
@@ -102,7 +78,7 @@ and rebuilds it. Your save is kept.
 
 - Android 12 or newer, with OpenGL ES 3.0, on a 64-bit ARM device
   (`arm64-v8a`).
-- Bluetooth LE for local wireless play (optional).
+- Bluetooth LE for multiplayer (optional).
 - An internet connection once, for the follower Pokémon's sprites and texts
   (optional: without it the game plays without a follower).
 - **Target device: the [Ayn Thor](https://www.ayntec.com/).** The port is
@@ -112,8 +88,7 @@ and rebuilds it. Your save is kept.
   untested.
 - **Single-screen devices** (phones, single-screen handhelds) are supported
   **experimentally**: on-screen controls, the bottom screen's interface as a
-  window opened with START, the PC and battles as on the original game
-  (see [What's new in 0.5.0.3](#whats-new-in-0503)).
+  window opened with START, the PC and battles as on the original game.
 
 ### Supported cartridges
 
@@ -146,7 +121,7 @@ ROM hacks are not supported.
 | **Follower Pokémon** | Your lead Pokémon walks behind you on its HeartGold/SoulSilver sprite, and speaks when you talk to it, as in Emerald 3DS. |
 | **Five languages** | English, French, Italian, German and Spanish cartridges: the app recognizes your ROM and plays the game in its language. |
 | **Day/night lighting** | Optional outdoor lighting, lit windows and street lamps, and a faster clock, as in Emerald 3DS. |
-| **Local wireless play** | The Pokémon Center's link rooms between two devices nearby, over Bluetooth LE: no router, no internet. |
+| **Co-op multiplayer** | Up to four players nearby see each other on the map over Bluetooth LE, trade, battle, and team up against trainers in co-op double battles. The Pokémon Center's link rooms work too. No router, no internet. |
 | **Enhancements** | Physical/special split, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible wild Pokémon, fast-forward (ZR/ZL) and more, all optional. |
 | **3D SPRITES** *(Android only)* | People and Pokémon in the voxel world drawn 1 to 3 voxels deep instead of flat (OPTION → WORLD → 3D). |
 
@@ -173,23 +148,35 @@ Pokémon text corpus), checks each file, converts it and keeps it: about
 4.5 MB to download, 3.5 MB kept. Nothing else is sent or received. Without a connection the game
 simply plays without a follower until the files are there.
 
-### Local wireless play
+### Co-op multiplayer
 
-Two devices with the app play together over Bluetooth, the way two 3DS
-consoles do over local wireless: walk into a Pokémon Center's link rooms on
-both and they find each other. No router or internet is needed, only
-Bluetooth. The first time, the app asks for the **Nearby devices**
+Up to four devices with the app play together over Bluetooth, with no router
+or internet. The first time, the app asks for the **Nearby devices**
 permission, and to turn Bluetooth on if it is off.
 
-Both devices need the **same version** of the app: different versions do not
-link. Going to the background (the home screen, another app) leaves the
-session.
+- **Multiplayer mode.** Turn it on in OPTION → MODES → **MULTIPLAYER** and
+  tap **JOIN** on each device. The other players then walk around the map
+  with you, wherever each of you goes. Walk up to another player and press
+  **A** to offer a trade or a battle.
+- **Co-op battles.** When a trainer stops you, the game waits ("Waiting for
+  other player... Press A to start alone."). Another player who walks up to
+  you and presses **A** joins in, and you both fight that trainer as a
+  double battle, each with the first three Pokémon of your party. Gym leaders
+  and the Elite Four count too. Afterwards each player gets their own
+  experience, levels, moves, evolutions and prize money, as in a regular
+  battle. Bag items can't be used in a co-op battle, as in the game's link
+  battles.
+- **Link rooms.** Walking into a Pokémon Center's link rooms on two devices
+  works too, the way two 3DS consoles do over local wireless.
 
-What works so far: both devices join the link rooms, see and walk among each
-other, and leave cleanly, even when one side quits. **Trades, battles and the
-minigames (Berry Blender, Pokémon Jump, Dodrio Berry Picking) are not fully
-tested yet**: they will most likely work, but back up your save before trying
-them.
+All players need the **same version** of the app: different versions do not
+link. Their cartridges' languages may differ: an English and a Spanish game
+play together. Going to the background (the home screen, another app) leaves
+the session.
+
+**Trades, battles between players and the minigames (Berry Blender, Pokémon
+Jump, Dodrio Berry Picking) are not fully tested yet**: they will most likely
+work, but back up your save before trying them.
 
 ## Versioning
 
@@ -216,7 +203,7 @@ What works and what does not yet, compared with Emerald 3DS:
 | Follower Pokémon (HeartGold/SoulSilver sprites) | Working: downloaded by the app |
 | Visible wild Pokémon | Working |
 | The PC and other full-screen bottom menus | Working, scaled to the bottom screen |
-| Local wireless play (Bluetooth) | Working: link rooms. Trades, battles and minigames not fully tested |
+| Co-op multiplayer (Bluetooth) | Working: up to four players on the map, co-op battles against trainers, link rooms. Trades, battles between players and minigames not fully tested |
 | Single-screen devices | Experimental: on-screen controls, the bottom screen as a window (START), the PC and battles as on the GBA. Tested on a Galaxy Z Flip7 only |
 | Stereoscopic 3D | Not applicable (New 3DS only) |
 
