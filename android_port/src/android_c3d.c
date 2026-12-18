@@ -1106,6 +1106,14 @@ void C3D_SetScissor(GPU_SCISSORMODE mode, u32 left, u32 top, u32 right, u32 bott
     sState.scissor[3] = bottom;
 }
 
+/* For the citro2d layer (android_c2d.c), which draws on its own. */
+void AndroidC3D_GetScissor(int *mode, unsigned rect[4])
+{
+    *mode = (int)sState.scissorMode;
+    for (int i = 0; i < 4; ++i)
+        rect[i] = sState.scissor[i];
+}
+
 void AttrInfo_Init(C3D_AttrInfo *info) { memset(info, 0, sizeof(*info)); }
 int AttrInfo_AddLoader(C3D_AttrInfo *info, int regId, GPU_FORMATS format, int count)
 {

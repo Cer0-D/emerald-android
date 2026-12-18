@@ -131,7 +131,9 @@ GAME_OBJS := $(FULL_C_OBJS) $(FULL_DATA_OBJS) $(BACKEND_OBJS)
 
 # 3DS native units reused through the libctru shim (android_port/include/3ds.h).
 # 3ds_local.c: local wireless play, its UDS calls over Bluetooth LE (src/android_uds.c).
-SHIMMED_NATIVE_SRCS := src/3ds_data.c src/3ds_settings.c src/3ds_scenario.c src/3ds_local.c
+# 3ds_dex_top.c: the Pokédex device on the top screen, drawn through citro2d's calls (src/android_c2d.c).
+SHIMMED_NATIVE_SRCS := src/3ds_data.c src/3ds_settings.c src/3ds_scenario.c src/3ds_local.c \
+	src/3ds_dex_top.c
 SHIMMED_NATIVE_OBJS := $(patsubst src/%.c,build/%.o,$(SHIMMED_NATIVE_SRCS))
 NATIVE_OBJS := $(ANDROID_OBJS) $(SHARED_NATIVE_OBJS) $(SHIMMED_NATIVE_OBJS)
 

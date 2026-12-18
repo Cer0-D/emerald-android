@@ -39,6 +39,8 @@
 #include "3ds_corner_art.h"
 #include "3ds_daynight.h"
 #include "../../3ds_port/compat/ctr_gba_battle.h"
+#include "3ds_dex_top.h"
+#include "citro2d.h"
 
 /* The battle's hints to the compositor (battle_intro.c, battle_bg.c). */
 unsigned char CtrBattleIntro_Sliding(void);
@@ -2784,6 +2786,39 @@ static void HiResSurfaces(void)
                  (int)(TOP_H * scale + 0.5f), scale);
 }
 
+/*
+ * The Pokédex on the top screen (3ds_dex_top.c) while its pages are below:
+ * the device drawn through citro2d's calls (android_c2d.c) into a target of
+ * its own at the display's resolution, its textures filled first. As
+ * 3ds_video.c's RenderDexTop, flat (no 3D slider here).
+ */
+static GLuint sDexFbo, sDexTex;
+static GLuint FboTexture(GLuint *fbo, int w, int h);
+static float sDexScale;
+
+static bool RenderDexTop(void)
+{
+    float scale = sRenderScale > 0.0f ? sRenderScale : 1.0f;
+    int w = (int)(TOP_W * scale + 0.5f), h = (int)(TOP_H * scale + 0.5f);
+
+    if (!sDexFbo)
+        sDexTex = FboTexture(&sDexFbo, TOP_W, TOP_H), sDexScale = 1.0f;
+    if (sDexScale != scale)
+    {
+        glBindTexture(GL_TEXTURE_2D, sDexTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        sDexScale = scale;
+    }
+    CtrDexTop_Upload();
+    AndroidC2D_Begin(sDexFbo, TOP_W, TOP_H, scale);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    CtrDexTop_DrawEye(0.0f, 0.0f);
+    AndroidC2D_End();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return true;
+}
+
 /* The composite as shown, full size to capture_top_hd.rgba (its size in the
  * log) and sampled down into sTop for the usual capture. */
 static void CaptureComposite(void)
@@ -4818,6 +4853,15 @@ void CtrVideo_Present(void)
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TOP_W, TOP_H, GL_RGBA, GL_UNSIGNED_BYTE, sTop);
         }
+        /* The Pokédex open below: its device up here, in a target of its
+         * own, the held frame left as it is for when it closes. */
+        if (holdTop && !panel && CtrDexTop_Active() && sQuadProg && RenderDexTop())
+        {
+            topTex = sDexTex;
+            sLookDownShown = sLookDown;
+        }
+        else
+            CtrDexTop_Idle();
         if (sWholeShown)
         {
             if (!sWholeTex)
