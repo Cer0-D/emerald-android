@@ -33,6 +33,10 @@
 #include "citro3d.h"
 #include "ctr_voxel.h"
 #include "voxel_swoop.h"
+#include "voxel_fly.h"
+#include "3ds_fly_sky.h"
+#include "3ds_map_events.h"
+#include "android_fly.h"
 #include "voxel_battle.h"
 #include "3ds_battle_hud.h"
 #include "ctr_battle_layout.h"
@@ -789,6 +793,40 @@ static const uint8_t sObjH[4][4] = { {8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 3
 
 static const uint16_t *ObjExtPalette(unsigned n);
 
+/*
+ * Fly's bird and its rider over the voxel world (3ds_video.c,
+ * PlaceScreenObject): the game lays them out round the player at the
+ * picture's middle; they go where the camera shows the player - the Fly
+ * cinematic's camera dives, climbs and leads away - not projected, which
+ * would bend the bird's arc, and zoomed about the player's sprite's middle
+ * by how large the world draws a map sprite there. Once a frame.
+ */
+static struct
+{
+    unsigned long frame;
+    bool on;
+    float dx, dy, zoom, fx, fy;
+} sFlySpot;
+
+static bool FlySpot(int width, int height)
+{
+    float px, py, sx, sy;
+
+    if (sFlySpot.frame == (unsigned long)sStats.frames + 1)
+        return sFlySpot.on;
+    sFlySpot.frame = (unsigned long)sStats.frames + 1;
+    sFlySpot.on = sFieldVoxel && CtrVoxel_PlayerLightSpot(&px, &py, &sx, &sy);
+    if (sFlySpot.on)
+    {
+        sFlySpot.dx = px - width * 0.5f;
+        sFlySpot.dy = py - height * 0.5f;
+        sFlySpot.zoom = fminf(fmaxf(sx, 0.5f), 2.5f);
+        sFlySpot.fx = px;
+        sFlySpot.fy = py - 8.0f;
+    }
+    return sFlySpot.on;
+}
+
 static void ObjLine(int line, int width, int height)
 {
     const uint16_t *oam = sMem.oam;
@@ -837,6 +875,9 @@ static void ObjLine(int line, int width, int height)
          * ash, rain): past 512 across it is drawn again 512 further on, as
          * the GBA's wrap would carry it. */
         int copies = 1;
+        /* Fly's sprites over the voxel world: moved and zoomed (FlySpot). */
+        bool zoomed = false;
+        float zoom = 1.0f, fx = 0.0f, fy = 0.0f;
 
         if (height == GBA_H || sWide)
         {
@@ -881,10 +922,23 @@ static void ObjLine(int line, int width, int height)
                 y = OamUnwrapY((unsigned)n, y);
             else if (y >= height)
                 y -= 256;
+            if (Tagged(sFlyOam, (unsigned)n) && FlySpot(width, height))
+            {
+                x += (int)lroundf(sFlySpot.dx);
+                y += (int)lroundf(sFlySpot.dy);
+                zoom = sFlySpot.zoom;
+                fx = sFlySpot.fx;
+                fy = sFlySpot.fy;
+                zoomed = fabsf(zoom - 1.0f) > 0.01f;
+            }
         }
-        int ly = line + (sWide ? sOrgY : 0) - y;
+        int lineY = line + (sWide ? sOrgY : 0);
+        int ly = zoomed ? (int)floorf(fy + ((float)lineY + 0.5f - fy) / zoom) - y : lineY - y;
         if (ly < 0 || ly >= bh)
             continue;
+        /* A zoomed sprite's columns on the screen, and the first. */
+        int zx0 = zoomed ? (int)floorf(fx + ((float)x - fx) * zoom) : 0;
+        int span = zoomed ? (int)ceilf(fx + ((float)(x + bw) - fx) * zoom) - zx0 : bw * copies;
         bool bpp8 = (a0 >> 13) & 1;
         unsigned tile = a2 & 0x3FF, prio = (a2 >> 10) & 3, pal = a2 >> 12;
         const uint16_t *ext = bpp8 ? NULL : ObjExtPalette((unsigned)n);
@@ -897,10 +951,21 @@ static void ObjLine(int line, int width, int height)
             pc = (int16_t)oam[g * 16 + 11];
             pd = (int16_t)oam[g * 16 + 15];
         }
-        for (int k = 0; k < bw * copies; k++)
+        for (int k = 0; k < span; k++)
         {
-            int lx = k % bw;
-            int sx = x + (k / bw) * 512 + lx - (sWide ? sOrgX : 0);
+            int lx, sx;
+            if (zoomed)
+            {
+                lx = (int)floorf(fx + ((float)(zx0 + k) + 0.5f - fx) / zoom) - x;
+                if (lx < 0 || lx >= bw)
+                    continue;
+                sx = zx0 + k;
+            }
+            else
+            {
+                lx = k % bw;
+                sx = x + (k / bw) * 512 + lx - (sWide ? sOrgX : 0);
+            }
             if (sx < 0 || sx >= width)
                 continue;
             /* The Battle Factory's swap menu slides its bar in from past the
@@ -1840,18 +1905,6 @@ void CtrVideo_VoxelTerrainPart(void) {}
 void CtrVideo_VoxelTerrainRecorded(void) {}
 void CtrVideo_TexelsWritten(void) {}
 
-/* The Fly cinematic (video/compose.inc) is not drawn here: never possible,
- * so Fly plays as the GBA's. */
-bool CtrVideo_FlyPossible(void) { return false; }
-bool CtrVideo_FlyBegin(float dirX, float dirZ) { (void)dirX; (void)dirZ; return false; }
-bool CtrVideo_FlyHovers(void) { return false; }
-bool CtrVideo_FlyBusy(void) { return false; }
-bool CtrVideo_FlyLanding(float *share) { (void)share; return false; }
-bool CtrVideo_FlyProgress(float *share) { (void)share; return false; }
-bool CtrVideo_FlyActive(void) { return false; }
-bool CtrVideo_FlySkyShown(void) { return false; }
-bool CtrVideo_FlySky(unsigned *frame, unsigned *frames) { (void)frame; (void)frames; return false; }
-void CtrVideo_FlyCancel(void) {}
 
 void CtrVideo_SetFieldLight(bool on, int x, int y, int radius)
 {
@@ -2735,6 +2788,90 @@ static GLint sQPos, sQSize, sQUv, sQEdge, sQMode, sQTint, sQThreshold, sQMix;
 static int sQuadW, sQuadH;
 static unsigned sFieldMode;
 static VoxelSwoop sSwoop;
+
+/*
+ * The Fly cinematic (voxel_fly.c; 3ds_video.c, video/compose.inc), started
+ * by the game's Fly through 3ds_game_full.c (CtrVideo_FlyBegin) once the
+ * player is on the bird, and stepped beside the swoop (FlyOver). Only from a
+ * voxel field frame: in the 2D field, or with the option off, Fly plays as
+ * the GBA's. Its drawings - the wind, the cloud cover, the sky scene - are
+ * android_fly.c's.
+ */
+static VoxelFly sFly;
+/* The map's version (CtrMap_Version) as the flight began: the warp loads
+ * the map again, whatever the frames in between show. */
+static uint32_t sFlyMapVersion;
+/* The game frame the cinematic was last stepped on, 0 as a flight begins. */
+static uint64_t sFlyLastGameFrame;
+/* The flight's sky scene was drawn (the landing's weather is the sky's,
+ * CtrFlySky_Arrive): kept past the scene's end, cleared as the next Fly
+ * begins or the cinematic is cancelled. */
+static bool sFlySkyShown;
+
+bool CtrVideo_FlyPossible(void)
+{
+    return sFieldMode == FIELD_MODE_VOXEL && !VoxelFly_Active(&sFly) && !VoxelSwoop_Active(&sSwoop)
+        && CtrVoxel_CloudTexture() != NULL;
+}
+
+bool CtrVideo_FlyBegin(float dirX, float dirZ)
+{
+    bool sky;
+
+    sFlySkyShown = false;
+    if (!CtrVideo_FlyPossible())
+        return false;
+    sky = CtrFlySky_Enabled() && AndroidFly_SceneLoad(dirX, dirZ, (unsigned long)sStats.frames);
+    if (!sky)
+        AndroidFly_SceneFree(); /* the files read for a scene that did not load */
+    VoxelFly_Begin(&sFly, dirX, dirZ, sky);
+    sFlyLastGameFrame = 0;
+    sFlyMapVersion = CtrMap_Version();
+    CtrLog_Write(CTR_LOG_VIDEO, "FLY cinematic begins towards (%.2f, %.2f)%s", (double)sFly.dirX, (double)sFly.dirZ,
+                 sky ? " with the sky scene" : "");
+    return true;
+}
+
+bool CtrVideo_FlyHovers(void) { return VoxelFly_Hovers(&sFly); }
+bool CtrVideo_FlyBusy(void) { return VoxelFly_Busy(&sFly); }
+bool CtrVideo_FlyLanding(float *share) { return VoxelFly_Landing(&sFly, share); }
+bool CtrVideo_FlyProgress(float *share) { return VoxelFly_Progress(&sFly, share); }
+bool CtrVideo_FlyActive(void) { return VoxelFly_Active(&sFly); }
+bool CtrVideo_FlySkyShown(void) { return sFlySkyShown; }
+
+bool CtrVideo_FlySky(unsigned *frame, unsigned *frames)
+{
+    *frames = VOXEL_FLY_SKY_FRAMES;
+    return VoxelFly_Sky(&sFly, frame);
+}
+
+void CtrVideo_FlyCancel(void)
+{
+    if (VoxelFly_Active(&sFly))
+        CtrLog_Write(CTR_LOG_VIDEO, "FLY cinematic cancelled in phase %u", (unsigned)sFly.phase);
+    VoxelFly_Cancel(&sFly);
+    AndroidFly_SceneFree();
+    sFlySkyShown = false;
+}
+
+/* The cinematic's camera, handed to the world before its update. */
+static void FlyShare(void)
+{
+    VoxelFlyFrame fly;
+    CtrVoxelFly share;
+
+    VoxelFly_Frame(&sFly, &fly);
+    share.active = VoxelFly_Active(&sFly);
+    share.oldMap = fly.oldMap;
+    share.noFade = fly.noFade;
+    share.lift = fly.lift;
+    share.rise = fly.rise;
+    share.wisps = fly.wisps;
+    share.travel = fly.travel;
+    share.dirX = fly.dirX;
+    share.dirZ = fly.dirZ;
+    CtrVoxel_SetFly(&share);
+}
 /* The palette fade, as 3ds_video.c's DetectPaletteFade finds a uniform one. */
 static float sPaletteFade;
 static uint16_t sPaletteFadeColor;
@@ -3335,7 +3472,14 @@ static float WorldBase(float bloomBurst)
     uint32_t rgba = ToRGBA(backdrop);
     /* 0xRRGGBBAA, as C3D_RenderTargetClear takes it */
     uint32_t clear = (rgba & 255) << 24 | ((rgba >> 8) & 255) << 16 | ((rgba >> 16) & 255) << 8 | 255;
+    uint32_t ground;
     float bloom;
+
+    /* Under a wide camera (the swoop's, the Fly's), and past a map's faded
+     * sides, the world is cleared to the map's own ground colour, not the
+     * backdrop's black: what lies past the squares built passes for ground. */
+    if (CtrVoxel_WideBackdrop(&ground))
+        clear = ground;
 
     HiResSurfaces();
     AndroidC3D_FlushLinear();
@@ -4733,6 +4877,7 @@ static bool VoxelFrame(bool *blankOut, float *fade2d)
     VoxelSwoop_Frame(&sSwoop, &swoop);
     CtrVoxel_SetSwoop(swoop.camera, swoop.height, swoop.cards, swoop.shadows);
     sOverlayFieldObjs = !swoop.cards;
+    FlyShare();
     CtrVoxel_SetStereo(0.0f);
     uint64_t updateStart = svcGetSystemTick();
     bool voxel = overworld && CtrVoxel_Update();
@@ -4780,6 +4925,83 @@ static void VoxelSwoopStep(bool voxel)
         while (steps-- != 0 && VoxelSwoop_Active(&sSwoop))
             VoxelSwoop_Step(&sSwoop);
     }
+}
+
+/*
+ * The Fly cinematic over the finished picture (3ds_video.c FrameFly): the
+ * wind over the world while the camera is up, under the cover; the cloud
+ * cover over whatever the frame is - the world, the warp's black; the sky
+ * scene over the closed cover. Then its step, paced by the game's frames as
+ * the swoop is. Over the old map the world must be there to fly over: gone
+ * early (the field left for something else), the cinematic is dropped and
+ * Fly plays on as the GBA's. Inside the cloud a frame with no field is the
+ * warp. True when it drew over the composite.
+ */
+static bool FlyOver(bool voxel, bool composed)
+{
+    bool field = !sStage && sCentred == CTR_CENTRED_NONE && !sBattle && CtrGame_IsOverworld();
+    bool drew = false;
+
+    if (VoxelFly_Active(&sFly))
+    {
+        VoxelFlyFrame fly;
+        uint64_t gameFrame = CtrPlatform_FrameCount();
+        unsigned steps = sFlyLastGameFrame != 0 && gameFrame > sFlyLastGameFrame
+                       ? (unsigned)(gameFrame - sFlyLastGameFrame) : 1u;
+        float rush = 0.0f;
+        unsigned skyFrame = 0;
+        bool sky;
+
+        VoxelFly_Frame(&sFly, &fly);
+        if (voxel && fly.lift > 0.005f && fly.whiteout < 0.995f)
+            rush = fminf(fmaxf(fly.lift, 0.0f), 1.0f) * (1.0f - fly.whiteout);
+        sky = VoxelFly_Sky(&sFly, &skyFrame) && AndroidFly_SceneLoaded();
+        if (rush > 0.005f || fly.whiteout > 0.005f || sky)
+        {
+            if (!composed)
+            {
+                HiResSurfaces();
+                QuadTargetScaled(sCompositeFbo, TOP_W, TOP_H, sRenderScale);
+                glDisable(GL_BLEND);
+                PictureOver(sTopTex, sTop, false, 1.0f);
+            }
+            AndroidC2D_Begin(sCompositeFbo, TOP_W, TOP_H, sRenderScale);
+            if (rush > 0.005f)
+                AndroidFly_DrawWind(rush);
+            if (fly.whiteout > 0.005f)
+                AndroidFly_DrawCloudCover(fly.whiteout);
+            if (sky)
+            {
+                sFlySkyShown = true;
+                AndroidFly_Sounds(skyFrame);
+                AndroidFly_DrawSky(skyFrame);
+            }
+            AndroidC2D_End();
+            drew = true;
+        }
+        if (steps > VOXEL_SWOOP_STEPS_MAX) steps = VOXEL_SWOOP_STEPS_MAX;
+        sFlyLastGameFrame = gameFrame;
+        if (VoxelFly_Hovers(&sFly) && !voxel)
+        {
+            CtrLog_Write(CTR_LOG_VIDEO, "FLY cinematic dropped: no voxel field in phase %u", (unsigned)sFly.phase);
+            VoxelFly_Cancel(&sFly);
+        }
+        else
+        {
+            VoxelFlyPhase was = sFly.phase;
+            bool gone = !field || CtrMap_Version() != sFlyMapVersion;
+
+            while (steps-- != 0 && VoxelFly_Active(&sFly))
+                VoxelFly_Step(&sFly, voxel, gone);
+            if (sFly.phase != was)
+                CtrLog_Write(CTR_LOG_VIDEO, "FLY cinematic phase %u -> %u (frame %lu)", (unsigned)was,
+                             (unsigned)sFly.phase, (unsigned long)sStats.frames);
+        }
+    }
+    /* The scene's sprites, once the flight is over (or dropped). */
+    if (AndroidFly_SceneLoaded() && !VoxelFly_Active(&sFly))
+        AndroidFly_SceneFree();
+    return drew;
 }
 
 void CtrVideo_Present(void)
@@ -4936,6 +5158,8 @@ void CtrVideo_Present(void)
             }
             DrawSwoopLight(&swoop);
         }
+        if (!holdTop && !panel && sVoxelReady && FlyOver(voxel, composed))
+            composed = true;
         /* A held top screen (CtrVideo_HoldTop: a game screen open on the
          * bottom) keeps the picture it showed last: the composite, when
          * that was the voxel world or a laid-out battle - sTop then holds

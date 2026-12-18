@@ -93,10 +93,7 @@ static const OptRowDef sRowsEffects[] = {
     EXTRA_ROW("battle_taunt"),
     EXTRA_ROW("battle_slow_faint"),
 #endif
-#ifndef PLATFORM_ANDROID
-    /* the cinematic is the 3DS video's (android_video.c: never possible) */
     EXTRA_ROW("fly_enhanced"),
-#endif
 };
 #ifdef CTR_STEREO_BATTLE
 /* The battle's Pokémon in depth planes (3ds_stereo_battle.c), experimental:

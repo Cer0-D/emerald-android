@@ -25,6 +25,7 @@ typedef struct
 {
     float x, y, u, v;
     uint32_t colour;   /* 0xAABBGGRR, as C2D_Color32 packs it */
+    float blend;       /* a tint's share of an image's colour */
 } Vertex;
 
 static Vertex sVertices[C2D_MAX_VERTICES];
@@ -49,14 +50,17 @@ static const char *sVertexSource =
     "layout(location = 0) in vec2 aPos;\n"
     "layout(location = 1) in vec2 aUv;\n"
     "layout(location = 2) in vec4 aColour;\n"
+    "layout(location = 3) in float aBlend;\n"
     "uniform vec2 uSize;\n"
     "out vec2 vUv;\n"
     "out vec4 vColour;\n"
+    "out float vBlend;\n"
     "void main() {\n"
     /* Row 0 of the target is the picture's top, as the video's quads have it. */
     "  gl_Position = vec4(aPos / uSize * 2.0 - 1.0, 0.0, 1.0);\n"
     "  vUv = aUv;\n"
     "  vColour = aColour;\n"
+    "  vBlend = aBlend;\n"
     "}\n";
 static const char *sFragmentSource =
     "#version 300 es\n"
@@ -65,9 +69,12 @@ static const char *sFragmentSource =
     "uniform int uUseTex;\n"
     "in vec2 vUv;\n"
     "in vec4 vColour;\n"
+    "in float vBlend;\n"
     "out vec4 oColour;\n"
     "void main() {\n"
-    "  oColour = uUseTex != 0 ? texture(uTex, vUv) : vColour;\n"
+    /* citro2d's tint: the alpha multiplied, the colour mixed towards it. */
+    "  vec4 t = texture(uTex, vUv);\n"
+    "  oColour = uUseTex != 0 ? vec4(mix(t.rgb, vColour.rgb, vBlend), t.a * vColour.a) : vColour;\n"
     "}\n";
 
 static GLuint Compile(GLenum type, const char *source)
@@ -111,6 +118,8 @@ static bool Ready(void)
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (const void *)offsetof(Vertex, u));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (const void *)offsetof(Vertex, colour));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (const void *)offsetof(Vertex, blend));
     glBindVertexArray(0);
     return true;
 }
@@ -223,7 +232,7 @@ void C2D_ViewRestore(const C3D_Mtx *matrix)
 }
 
 /* A vertex through the view: citro2d's model-view, here only its 2D part. */
-static void Put(float x, float y, float u, float v, u32 colour)
+static void PutBlended(float x, float y, float u, float v, u32 colour, float blend)
 {
     Vertex *o = &sVertices[sCount++];
 
@@ -240,6 +249,12 @@ static void Put(float x, float y, float u, float v, u32 colour)
     o->u = u;
     o->v = v;
     o->colour = colour;
+    o->blend = blend;
+}
+
+static void Put(float x, float y, float u, float v, u32 colour)
+{
+    PutBlended(x, y, u, v, colour, 1.0f);
 }
 
 /* Room for `n` more vertices drawn with `tex`. */
@@ -282,6 +297,26 @@ bool C2D_DrawTriangle(float x0, float y0, u32 clr0, float x1, float y1, u32 clr1
     return true;
 }
 
+/* An image's quad from its four corners (top left, top right, bottom left,
+ * bottom right), its tint's corners in the same order. */
+static bool ImageQuad(C2D_Image img, const float xy[4][2], const C2D_ImageTint *tint)
+{
+    const Tex3DS_SubTexture *s = img.subtex;
+    const float uv[4][2] = {{s->left, s->top}, {s->right, s->top}, {s->left, s->bottom}, {s->right, s->bottom}};
+    static const unsigned order[6] = {0, 1, 2, 1, 3, 2};
+
+    if (img.tex == NULL || !Room(img.tex, 6))
+        return false;
+    for (unsigned i = 0; i < 6; ++i)
+    {
+        unsigned c = order[i];
+
+        PutBlended(xy[c][0], xy[c][1], uv[c][0], uv[c][1], tint ? tint->corners[c].color : 0xFFFFFFFFu,
+                   tint ? tint->corners[c].blend : 0.0f);
+    }
+    return true;
+}
+
 bool C2D_DrawImageAt(C2D_Image img, float x, float y, float depth, const C2D_ImageTint *tint, float scaleX,
                      float scaleY)
 {
@@ -289,16 +324,74 @@ bool C2D_DrawImageAt(C2D_Image img, float x, float y, float depth, const C2D_Ima
     float w, h;
 
     (void)depth;
-    (void)tint;
-    if (img.tex == NULL || s == NULL || !Room(img.tex, 6))
+    if (s == NULL)
         return false;
     w = s->width * scaleX;
     h = s->height * scaleY;
-    Put(x, y, s->left, s->top, 0xFFFFFFFFu);
-    Put(x + w, y, s->right, s->top, 0xFFFFFFFFu);
-    Put(x, y + h, s->left, s->bottom, 0xFFFFFFFFu);
-    Put(x + w, y, s->right, s->top, 0xFFFFFFFFu);
-    Put(x + w, y + h, s->right, s->bottom, 0xFFFFFFFFu);
-    Put(x, y + h, s->left, s->bottom, 0xFFFFFFFFu);
+    {
+        const float xy[4][2] = {{x, y}, {x + w, y}, {x, y + h}, {x + w, y + h}};
+
+        return ImageQuad(img, xy, tint);
+    }
+}
+
+bool C2D_DrawImageAtRotated(C2D_Image img, float x, float y, float depth, float angle, const C2D_ImageTint *tint,
+                            float scaleX, float scaleY)
+{
+    const Tex3DS_SubTexture *s = img.subtex;
+    float hw, hh, c = cosf(angle), n = sinf(angle);
+
+    (void)depth;
+    if (s == NULL)
+        return false;
+    /* A negative scale mirrors the image about its centre. */
+    hw = s->width * scaleX * 0.5f;
+    hh = s->height * scaleY * 0.5f;
+    {
+        const float corner[4][2] = {{-hw, -hh}, {hw, -hh}, {-hw, hh}, {hw, hh}};
+        float xy[4][2];
+
+        for (unsigned i = 0; i < 4; ++i)
+        {
+            xy[i][0] = x + corner[i][0] * c - corner[i][1] * n;
+            xy[i][1] = y + corner[i][0] * n + corner[i][1] * c;
+        }
+        return ImageQuad(img, xy, tint);
+    }
+}
+
+bool C2D_DrawLine(float x0, float y0, u32 clr0, float x1, float y1, u32 clr1, float thickness, float depth)
+{
+    float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy), nx, ny;
+
+    (void)depth;
+    if (len <= 0.0f || !Room(NULL, 6))
+        return false;
+    /* Half the thickness either side of the line. */
+    nx = -dy / len * thickness * 0.5f;
+    ny = dx / len * thickness * 0.5f;
+    Put(x0 + nx, y0 + ny, 0, 0, clr0);
+    Put(x1 + nx, y1 + ny, 0, 0, clr1);
+    Put(x0 - nx, y0 - ny, 0, 0, clr0);
+    Put(x1 + nx, y1 + ny, 0, 0, clr1);
+    Put(x1 - nx, y1 - ny, 0, 0, clr1);
+    Put(x0 - nx, y0 - ny, 0, 0, clr0);
+    return true;
+}
+
+#define C2D_CIRCLE_STEPS 32u
+bool C2D_DrawCircleSolid(float x, float y, float depth, float radius, u32 clr)
+{
+    (void)depth;
+    if (!Room(NULL, 3 * C2D_CIRCLE_STEPS))
+        return false;
+    for (unsigned i = 0; i < C2D_CIRCLE_STEPS; ++i)
+    {
+        float a0 = (float)i * (6.2831853f / C2D_CIRCLE_STEPS), a1 = (float)(i + 1) * (6.2831853f / C2D_CIRCLE_STEPS);
+
+        Put(x, y, 0, 0, clr);
+        Put(x + cosf(a0) * radius, y + sinf(a0) * radius, 0, 0, clr);
+        Put(x + cosf(a1) * radius, y + sinf(a1) * radius, 0, 0, clr);
+    }
     return true;
 }
