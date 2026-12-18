@@ -3137,6 +3137,42 @@ static void VoxelGloom(void)
          0, amount > 1.0f ? 1.0f : amount, 1, 1);
 }
 
+/*
+ * A cave's veil (CtrVoxel_CaveVeil, 3ds_video.c VoxelCaveVeil): the picture
+ * dimmed gently towards the edges round the player and a faint warm light
+ * added round them, in one premultiplied quad laid with (ONE, ONE - source
+ * alpha): its colour x amount x light, its alpha x amount. Where the quad
+ * does not reach (the player far off the middle) the rest is filled with
+ * its rim. The destination's alpha is left as it is.
+ */
+static void VoxelCaveVeil(void)
+{
+    CtrVoxelCaveVeil veil;
+    float x0, y0, x1, y1, k;
+
+    if (!CtrVoxel_CaveVeil(&veil) || veil.tex == NULL || veil.amount <= 0.0f)
+        return;
+    if (veil.amount > 1.0f) veil.amount = 1.0f;
+    k = veil.amount * veil.light;
+    x0 = veil.x - veil.halfW; x1 = veil.x + veil.halfW;
+    y0 = veil.y - veil.halfH; y1 = veil.y + veil.halfH;
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    Quad(AndroidC3D_GLTexture((C3D_Tex *)veil.tex), true, QUAD_TEXTURE, x0, y0, x1, y1, 0, 1, 1, 0,
+         k, k, k, veil.amount, 1, 1);
+    {
+        float r = veil.rim[0] * veil.amount, g = veil.rim[1] * veil.amount, b = veil.rim[2] * veil.amount;
+        float a = veil.rimAlpha * veil.amount;
+
+        if (y0 > 0.0f) Quad(0, false, QUAD_SOLID, 0, 0, TOP_W, y0, 0, 0, 1, 1, r, g, b, a, 1, 1);
+        if (y1 < TOP_H) Quad(0, false, QUAD_SOLID, 0, y1, TOP_W, TOP_H, 0, 0, 1, 1, r, g, b, a, 1, 1);
+        if (x0 > 0.0f) Quad(0, false, QUAD_SOLID, 0, y0, x0, y1, 0, 0, 1, 1, r, g, b, a, 1, 1);
+        if (x1 < TOP_W) Quad(0, false, QUAD_SOLID, x1, y0, TOP_W, y1, 0, 0, 1, 1, r, g, b, a, 1, 1);
+    }
+    BlendOver();
+}
+
 static void VoxelFlashLight(void)
 {
     float x = TOP_W * 0.5f, y = TOP_H * 0.5f, sx = 1.0f, sy = 1.0f;
@@ -3263,6 +3299,7 @@ static void ComposeVoxel(float fade2d)
     if (bloom > 0.005f)
         VoxelBloomCompose(bloom);
     VoxelGloom();
+    VoxelCaveVeil();
     VoxelFlashLight();
     /* The swoop's crossfade: the 2D field, without its text, over the world. */
     if (fade2d > 0.004f)
