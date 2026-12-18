@@ -68,6 +68,8 @@ static bool sFieldUi;
 static unsigned sCentred;
 static uint16_t sLineRegs[GBA_H][CTR_LINE_REGS];
 static unsigned sLineRegCount;
+/* The 3D world is drawn this frame (the picture is its overlay). */
+static bool sFieldVoxel;
 
 /* ── Output images ────────────────────────────────────────────────────── */
 static uint32_t sTop[TOP_W_MAX * TOP_H];
@@ -1061,7 +1063,9 @@ static uint32_t OverlayPixel(int x, unsigned enable, bool bg0, bool objOn, uint1
         if (p->prio == 4)
             continue;
         uint16_t c = p->color;
-        if (obj && ((p->flags & 1) || (effects && target && blendMode == 1)))
+        /* BG0 too, under its blend (3ds_video.c draws it so over the world:
+         * the orbs' light is this layer, and opaque it hid the world). */
+        if ((obj && (p->flags & 1)) || (effects && target && blendMode == 1))
             a = eva * 255u / 16u;
         else if (effects && target && blendMode == 2)
             c = Brighten(c, evy);
@@ -1097,6 +1101,184 @@ static void HudCoverPixel(int gx, int gy, int x, unsigned enable, const bool *bg
     }
 }
 
+/*
+ * Windows and blend weights line by line (3ds_video.c, CtrVideo_SetLineWindow,
+ * CtrVideo_SetLineWindowInside, CtrVideo_SetLineAlpha): an HBlank DMA or
+ * interrupt the game runs outside a transition. Window 0's and 1's edges for
+ * the PokeNav's lit option and the Battle Dome's tourney tree (two narrow
+ * windows along the bracket, WININ changing with them); BLDALPHA for Surf's
+ * and Muddy Water's wave. Line y of the GBA picture takes entry y.
+ */
+static struct
+{
+    unsigned windows;
+    bool inside;
+    uint16_t across[2][GBA_H];
+    uint16_t control[GBA_H];
+} sLineWin;
+static bool sLineAlphaOn;
+static uint16_t sLineAlpha[GBA_H];
+
+/* Only where 3ds_video.c draws them line by line (compose.inc LineWindows). */
+static bool LineWindowsShown(void)
+{
+    return sLineWin.windows && (Reg(0) & 0x6000)
+        && (sCentred == CTR_CENTRED_POKENAV || (sLineWin.inside && sCentred != CTR_CENTRED_NONE));
+}
+
+/*
+ * The light of the orbs (src/field_screen_effect.c Task_OrbEffect, the Red
+ * and Blue Orbs waking Groudon and Kyogre): BG0 filled with one colour,
+ * blended over the field and seen only inside window 0, whose edges the DMA
+ * writes as a circle growing from the orb until it covers the GBA's screen.
+ * As 3ds_video.c (compose.inc WindowLight) the circle is read back from the
+ * lines - its middle from the first lines it opens, its radius from the rows
+ * it spans or a chord - and drawn as such on the wide view: its middle where
+ * the GBA screen's middle goes (in the voxel world, the player), its radius
+ * grown so that the GBA's last circle covers the whole view. After the DMA
+ * stops the window keeps what it last wrote.
+ */
+#define ORB_W 240
+#define ORB_H 160
+static struct
+{
+    bool known, centred;
+    float x, y, radius;
+} sOrbLight;
+static bool FieldLightShown(void);
+
+/* Window 0 on, BG0 on and shown in it and not outside it, on the field. */
+static bool OrbLightSetUp(void)
+{
+    return sMem.regs && (Reg(0) & 0x2100) == 0x2100 && (Reg(0x48) & 1) && !(Reg(0x4A) & 1)
+        && !sStage && !sBattle && sCentred == CTR_CENTRED_NONE && !sTransition && !FieldLightShown();
+}
+
+static void OrbLightRead(const uint16_t *across)
+{
+    int top = -1, bottom = -1;
+    float widest = -1.0f;
+
+    for (int i = 0; i < ORB_H; ++i)
+    {
+        int left = across[i] >> 8, right = across[i] & 255;
+
+        if (right <= left) continue;
+        if (top < 0) top = i + 1;
+        bottom = i + 1;
+    }
+    if (top < 0)
+    {
+        /* Nothing open: no light this frame, the middle kept. */
+        sOrbLight.radius = 0.0f;
+        sOrbLight.known = true;
+        return;
+    }
+    if (top > 1 && bottom < ORB_H)
+    {
+        int left = across[top - 1] >> 8, right = across[top - 1] & 255;
+
+        /* Whole on the screen: its rows are its height. */
+        sOrbLight.y = (top + bottom) * 0.5f;
+        sOrbLight.radius = (bottom - top) * 0.5f;
+        if (left > 0 && right < ORB_W)
+            sOrbLight.x = (left + right) * 0.5f;
+        sOrbLight.centred = sOrbLight.known = true;
+        return;
+    }
+    if (!sOrbLight.centred)
+    {
+        sOrbLight.x = ORB_W / 2;
+        sOrbLight.y = ORB_H / 2;
+        sOrbLight.centred = true;
+    }
+    /* Past the top or bottom: the widest chord not cut by the sides; cut by
+     * them all, it covers the screen. */
+    for (int i = 0; i < ORB_H; ++i)
+    {
+        int left = across[i] >> 8, right = across[i] & 255;
+        float half = (right - left) * 0.5f, dy = (float)(i + 1) - sOrbLight.y;
+
+        if (right <= left || left <= 0 || right >= ORB_W) continue;
+        half = sqrtf(half * half + dy * dy);
+        if (half > widest) widest = half;
+    }
+    if (widest < 0.0f)
+    {
+        float dx = sOrbLight.x > ORB_W / 2 ? sOrbLight.x : ORB_W - sOrbLight.x;
+        float dy = sOrbLight.y > ORB_H / 2 ? sOrbLight.y : ORB_H - sOrbLight.y;
+
+        widest = sqrtf(dx * dx + dy * dy);
+    }
+    sOrbLight.radius = widest;
+    sOrbLight.known = true;
+}
+
+static bool OrbLightShown(void)
+{
+    return sOrbLight.known && OrbLightSetUp();
+}
+
+/* The colour of BG0's pixel at (x, y) of the GBA screen, false where it is
+ * transparent (compose.inc LayerColourAt). */
+static bool Bg0ColourAt(int x, int y, uint16_t *colour)
+{
+    unsigned control = Reg(0x08), size = control >> 14;
+    unsigned w = (size & 1) ? 512 : 256, h = (size & 2) ? 512 : 256;
+    unsigned mx = (unsigned)(x + (int)(Reg(0x10) & 511)) & (w - 1);
+    unsigned my = (unsigned)(y + (int)(Reg(0x12) & 511)) & (h - 1);
+    unsigned block = (mx >> 8) + (my >> 8) * (w >> 8);
+    unsigned at = ((control >> 8) & 31) * 0x800 + block * 0x800 + (((my & 255) >> 3) * 32 + ((mx & 255) >> 3)) * 2;
+    unsigned entry, tile, px, py, chars = ((control >> 2) & 3) * 0x4000, index;
+
+    if (at + 1 >= 0x10000) return false;
+    entry = sMem.vram[at] | sMem.vram[at + 1] << 8;
+    tile = entry & 1023;
+    px = (entry & 0x400) ? 7 - (mx & 7) : mx & 7;
+    py = (entry & 0x800) ? 7 - (my & 7) : my & 7;
+    if (control & 0x80)
+    {
+        if (chars + tile * 64 + 64 > 0x10000) return false;
+        index = sMem.vram[chars + tile * 64 + py * 8 + px];
+    }
+    else
+    {
+        unsigned byte;
+
+        if (chars + tile * 32 + 32 > 0x10000) return false;
+        byte = sMem.vram[chars + tile * 32 + py * 4 + px / 2];
+        index = (px & 1) ? byte >> 4 : byte & 15;
+        if (index) index += (entry >> 12) * 16;
+    }
+    if (!index) return false;
+    *colour = Pal(index);
+    return true;
+}
+
+/* The circle on a picture of width x height, in its pixels: false, with
+ * nothing of BG0 to show, for an empty window. */
+static bool OrbLightCircle(int width, int height, float *cx, float *cy, float *radius, uint16_t *colour)
+{
+    float scale = 1.0f, sx = 1.0f, sy = 1.0f, dx, dy, cover;
+
+    if (sOrbLight.radius <= 0.0f || !Bg0ColourAt((int)sOrbLight.x, (int)sOrbLight.y, colour))
+        return false;
+    *cx = width * 0.5f;
+    *cy = height * 0.5f;
+    /* Over the voxel world: round the player, as VoxelFlashLight places it. */
+    if (sFieldVoxel && CtrVoxel_PlayerLightSpot(cx, cy, &sx, &sy))
+        scale = sx;
+    *cx += (sOrbLight.x - ORB_W / 2) * scale;
+    *cy += (sOrbLight.y - ORB_H / 2) * scale;
+    /* From its middle to the furthest corner of the view: what the GBA's
+     * radius of 160, the circle's last, is to cover. */
+    dx = *cx > width - *cx ? *cx : width - *cx;
+    dy = *cy > height - *cy ? *cy : height - *cy;
+    cover = sqrtf(dx * dx + dy * dy) / 160.0f;
+    *radius = sOrbLight.radius * (cover > scale ? cover : scale);
+    return true;
+}
+
 /* Renders the GBA picture of width x height into sOut at (ox, oy). */
 static void RenderPicture(int width, int height, int ox, int oy)
 {
@@ -1111,10 +1293,19 @@ static void RenderPicture(int width, int height, int ox, int oy)
         sAffX[i] = CtrVideo_AffineReference(rx);
         sAffY[i] = CtrVideo_AffineReference(ry);
     }
+    /* Windows line by line, and the orbs' circle of light in window 0. */
+    bool lineWin = LineWindowsShown();
+    float orbX = 0.0f, orbY = 0.0f, orbR = 0.0f;
+    uint16_t orbColour = 0;
+    bool orb = ((dispcnt >> 13) & 1) && !sWide && !sLayerAlone && OrbLightShown()
+            && OrbLightCircle(width, height, &orbX, &orbY, &orbR, &orbColour);
+    bool orbHidden = ((dispcnt >> 13) & 1) && !sWide && !sLayerAlone && !orb && OrbLightShown();
     for (int y = 0; y < height; y++)
     {
         uint32_t *row = sOut + (size_t)(oy + y) * TOP_W + ox;
         int gy = y + (sWide ? sOrgY : 0);
+        int pictureLine = sWide ? gy : y;
+        bool onPicture = pictureLine >= 0 && pictureLine < GBA_H;
 
         /* Lines outside the picture take the latched registers. */
         sLine = gy >= 0 ? (unsigned)gy : 0xFFFFu;
@@ -1154,6 +1345,32 @@ static void RenderPicture(int width, int height, int ox, int oy)
         int lightHalf = light ? FieldLightHalf(y - sFieldLight.y) : -1;
         uint16_t winIn = Reg(0x48), winOut = Reg(0x4A);
         uint16_t bldcnt = Reg(0x50), bldalpha = Reg(0x52);
+        uint16_t win0h = LReg(0x40), win1h = LReg(0x42);
+        if (lineWin)
+        {
+            /* Above and below the picture no line opens a window. */
+            win0h = onPicture ? sLineWin.across[0][pictureLine] : 0;
+            if (sLineWin.windows & 2)
+                win1h = onPicture ? sLineWin.across[1][pictureLine] : 0;
+            if (sLineWin.inside && onPicture)
+                winIn = sLineWin.control[pictureLine];
+        }
+        if (sLineAlphaOn)
+            bldalpha = sLineAlpha[pictureLine < 0 ? 0 : pictureLine >= GBA_H ? GBA_H - 1 : pictureLine];
+        /* The orbs' light: BG0 one colour, seen through the circle. */
+        int orbHalf = 0, orbMid = (int)floorf(orbX);
+        if (orb)
+        {
+            float dy = (float)y + 0.5f - orbY, half2 = orbR * orbR - dy * dy;
+
+            orbHalf = half2 > 0.0f ? (int)floorf(sqrtf(half2) + 0.5f) : 0;
+            if (bgOn[0])
+                for (int x = 0; x < width; x++)
+                {
+                    sBgLine[0][x].color = orbColour;
+                    sBgLine[0][x].prio = Reg(0x08) & 3;
+                }
+        }
         unsigned blendMode = (bldcnt >> 6) & 3;
         unsigned eva = bldalpha & 31, evb = (bldalpha >> 8) & 31, evy = Reg(0x54) & 31;
         if (eva > 16) eva = 16;
@@ -1167,9 +1384,10 @@ static void RenderPicture(int width, int height, int ox, int oy)
             if (anyWin)
             {
                 if (light ? lightHalf >= 0 && x >= sFieldLight.x - lightHalf && x < sFieldLight.x + lightHalf
-                          : win0 && InWindow(LReg(0x40), LReg(0x44), x, y, width, height))
+                    : orb ? x >= orbMid - orbHalf && x < orbMid + orbHalf
+                    : win0 && !orbHidden && InWindow(win0h, LReg(0x44), x, y, width, height))
                     enable = winIn & 0x3F;
-                else if (win1 && InWindow(LReg(0x42), LReg(0x46), x, y, width, height))
+                else if (win1 && InWindow(win1h, LReg(0x46), x, y, width, height))
                     enable = (winIn >> 8) & 0x3F;
                 else if (winObj && objOn && sObjWin[x])
                     enable = (winOut >> 8) & 0x3F;
@@ -1492,11 +1710,47 @@ void CtrVideo_SetLineScroll(unsigned reg, bool wide, const void *values, unsigne
 }
 void CtrVideo_SetLineWindow(const uint16_t *values, unsigned lines, bool both)
 {
-    (void)values; (void)lines; (void)both;
+    sLineWin.windows = values ? (both ? 3u : 1u) : 0u;
+    /* The orbs' light: kept after the lines stop while the windows still
+     * show it, forgotten once they do not. */
+    if (!values)
+    {
+        if (!OrbLightSetUp()) sOrbLight.known = sOrbLight.centred = false;
+        return;
+    }
+    for (unsigned y = 0; y < GBA_H; ++y)
+    {
+        sLineWin.across[0][y] = y < lines ? values[both ? y * 2 : y] : 0;
+        sLineWin.across[1][y] = y < lines && both ? values[y * 2 + 1] : 0;
+    }
+    if (!both && OrbLightSetUp()) OrbLightRead(sLineWin.across[0]);
+    else sOrbLight.known = sOrbLight.centred = false;
 }
-/* Like the scroll and window lines above, not drawn line by line here. */
-void CtrVideo_SetLineAlpha(const uint16_t *values, unsigned lines) { (void)values; (void)lines; }
-void CtrVideo_SetLineWindowInside(const uint16_t *values) { (void)values; }
+
+void CtrVideo_SetLineWindowInside(const uint16_t *values)
+{
+    sLineWin.inside = values != NULL;
+    if (values) memcpy(sLineWin.control, values, sizeof(sLineWin.control));
+}
+
+void CtrVideo_SetLineAlpha(const uint16_t *values, unsigned lines)
+{
+    sLineAlphaOn = false;
+    if (!values || lines == 0)
+        return;
+    if (lines > GBA_H) lines = GBA_H;
+    /* Line y shows entry y-1, the first line entry 0, which the VBlank
+     * handler wrote into the register itself. */
+    for (unsigned y = 0; y < GBA_H; ++y)
+    {
+        unsigned line = y < lines ? y : lines - 1;
+
+        sLineAlpha[y] = values[line ? line - 1 : 0];
+        if (sLineAlpha[y] != sLineAlpha[0]) sLineAlphaOn = true;
+    }
+}
+
+/* Other registers line by line show entry 0's value (as on the 3DS). */
 void CtrVideo_NoteLineDropped(void) {}
 
 /* The cable car's covering stage and the contest hall's (3ds_video.c): drawn
@@ -2414,7 +2668,6 @@ static GLint sQPos, sQSize, sQUv, sQEdge, sQMode, sQTint, sQThreshold, sQMix;
 static int sQuadW, sQuadH;
 static unsigned sFieldMode;
 static VoxelSwoop sSwoop;
-static bool sFieldVoxel;
 /* The palette fade, as 3ds_video.c's DetectPaletteFade finds a uniform one. */
 static float sPaletteFade;
 static uint16_t sPaletteFadeColor;
