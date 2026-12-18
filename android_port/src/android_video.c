@@ -63,6 +63,9 @@ static inline uint16_t Reg(unsigned offset) { return sMem.regs[offset >> 1]; }
 
 /* Hints from the game (3ds_video.h) that this renderer uses. */
 static bool sStage, sBattle, sTransition, sHoldTop, sStageZoomed, sFieldBanner;
+/* The cable car, scaled up until its picture covers the top screen, the rows
+ * that do not fit cut off. */
+static bool sStageCovered;
 /* The 2D field's text layer: 3ds_video.c draws BG0 moved right by this much
  * and unwrapped (CTR_FIELD_UI_SHIFT), its 32 columns only reaching 256px:
  * the standard text box (x 16..232) centred on the screen. */
@@ -1785,9 +1788,9 @@ void CtrVideo_SetLineAlpha(const uint16_t *values, unsigned lines)
 /* Other registers line by line show entry 0's value (as on the 3DS). */
 void CtrVideo_NoteLineDropped(void) {}
 
-/* The cable car's covering stage and the contest hall's (3ds_video.c): drawn
- * as the ordinary stage here. */
-void CtrVideo_SetStageCovered(bool covered) { (void)covered; }
+/* The cable car's covering stage (3ds_video.c): StageRender lays it out;
+ * the contest hall's is drawn as the ordinary stage here. */
+void CtrVideo_SetStageCovered(bool covered) { sStageCovered = covered; }
 void CtrVideo_SetStageContest(bool contest) { (void)contest; }
 /*
  * Look below (3ds_video.c, overlays.inc DrawLookDown): while the bottom
@@ -4482,9 +4485,12 @@ static void StageRender(void)
     sStageMenu = StageCentredFill();
     CornerPrepare();
 
-    if (!sStageMenu && (leaves || StageLetterbox()))
+    if (!sStageMenu && (leaves || (sStage && sStageCovered) || StageLetterbox()))
     {
-        if (leaves)
+        /* The cable car covers the screen as the leaves do: the width
+         * filled, the rows that do not fit cut equally from the top and the
+         * bottom, no margin made up. */
+        if (leaves || (sStage && sStageCovered))
         {
             /* The width filled, a few rows of leaves and grass cut off. */
             sStageScale = (float)STAGE_W / GBA_W;
