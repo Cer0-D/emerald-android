@@ -222,6 +222,12 @@ typedef struct
     bool backmost, wrap, tile, entry;
     uint8_t tileColumn, tileRow;
     uint16_t tileEntry;
+    /* BG0's rows from bandRow, bandRows of them, drawn bandY lines up over
+     * the picture while BG0 reads characters from bandChars (3ds_video.c's
+     * band): the Hall of Fame's texts, which menu.c lowers to row 24 on the
+     * wide screen, brought back into the dark band at row 15. */
+    uint8_t bandRow, bandRows, bandChars;
+    int8_t bandY;
 } StageFill;
 static StageFill sStageFill;
 /* The centred screen's affine map repeated in its margins, as the 3DS fills
@@ -781,6 +787,7 @@ static void ObjLine(int line, int width, int height)
     const uint16_t *oam = sMem.oam;
     const uint8_t *objVram = sMem.vram + 0x10000;
     bool map1d = (Reg(0) >> 6) & 1;
+    bool factoryClip = sStageWide && sStageMenu && sCentred == CTR_CENTRED_FACTORY;
 
     for (int i = 0; i < width; i++)
     {
@@ -888,6 +895,11 @@ static void ObjLine(int line, int width, int height)
             int lx = k % bw;
             int sx = x + (k / bw) * 512 + lx - (sWide ? sOrgX : 0);
             if (sx < 0 || sx >= width)
+                continue;
+            /* The Battle Factory's swap menu slides its bar in from past the
+             * picture's right edge, where the GBA screen hides it: its
+             * sprites are kept to the picture (3ds_video.c). */
+            if (factoryClip && (sx + sOrgX < 0 || sx + sOrgX >= GBA_W))
                 continue;
             int tx, ty;
             if (affine)
@@ -1328,6 +1340,23 @@ static void RenderPicture(int width, int height, int ox, int oy)
             if (mode == 0 || (mode == 1 && bg < 2))
             {
                 TextLine(bg, y, width);
+                if (bg == 0 && sStageWide && sStageMenu && sStageFill.bandRows
+                    && ((Reg(8) >> 2) & 3) == sStageFill.bandChars)
+                {
+                    /* The band: its rows over what BG0 has there. */
+                    int top = sStageFill.bandRow * 8 + sStageFill.bandY;
+
+                    if (y >= top && y < top + sStageFill.bandRows * 8)
+                    {
+                        static Pixel saved[MAX_LINE];
+
+                        memcpy(saved, sBgLine[0], (size_t)width * sizeof(Pixel));
+                        TextLine(0, y - sStageFill.bandY, width);
+                        for (int x = 0; x < width; x++)
+                            if (sBgLine[0][x].prio == 4)
+                                sBgLine[0][x] = saved[x];
+                    }
+                }
                 bgOn[bg] = true;
             }
             else if ((mode == 1 && bg == 2) || (mode == 2 && bg >= 2))
@@ -4251,6 +4280,10 @@ static const StageFill sStageFills[CTR_CENTRED_SCREENS] =
     [CTR_CENTRED_POKEDEX] = {.backmost = true},
     [CTR_CENTRED_POKEDEX_CAUGHT] = {.layers = 1u << 3, .tile = true, .tileColumn = 0, .tileRow = 2},
     [CTR_CENTRED_TRADE_MENU] = {.layers = (1u << 2) | (1u << 3), .wrap = true},
+    /* Its dark bands (BG1) and the stripes behind them (BG3), the same in
+     * every column of their 32x32 maps. */
+    [CTR_CENTRED_HALL_OF_FAME] = {.layers = (1u << 1) | (1u << 3), .wrap = true,
+                                  .bandRow = 23, .bandRows = 6, .bandChars = 2, .bandY = -72},
 };
 
 /* The backgrounds a backmost fill carries out: the visible one at the back
@@ -4367,7 +4400,8 @@ static void StageSprites(void)
 
         sObjParked[i] = false;
         sObjDrift[i] = 0;
-        if ((!affine && ((a0 >> 9) & 1)) || shape == 3)
+        /* The Hall of Fame's confetti falls over the margins too. */
+        if ((!affine && ((a0 >> 9) & 1)) || shape == 3 || sCentred == CTR_CENTRED_HALL_OF_FAME)
         {
             sObjStill[i] = 0;
             sObjPace[i] = 0.0f;
