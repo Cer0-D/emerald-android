@@ -1757,7 +1757,21 @@ void CtrVideo_NoteLineDropped(void) {}
  * as the ordinary stage here. */
 void CtrVideo_SetStageCovered(bool covered) { (void)covered; }
 void CtrVideo_SetStageContest(bool contest) { (void)contest; }
-void CtrVideo_LookDown(bool on) { (void)on; }
+/*
+ * Look below (3ds_video.c, overlays.inc DrawLookDown): while the bottom
+ * screen has the player's attention (CtrVideo_LookDown: the column in focus,
+ * a section of its own up), the top screen darkens towards its foot under a
+ * white arrow pointing down at the touch screen, as on the DS games. Over a
+ * held top (the party menu, the bag, a game screen below) it comes a few
+ * frames into the hold, so that a hold between two screens does not flash.
+ * The top is drawn afresh each frame here, from its texture: the darkening
+ * goes over it at the window, never twice over the same picture.
+ */
+#define LOOK_DOWN_AFTER 6   /* frames held before the top darkens */
+static bool sLookDown, sLookDownShown;
+static unsigned sHeldFrames;
+
+void CtrVideo_LookDown(bool on) { sLookDown = on; }
 
 /* No OBJ VRAM tracking here: nothing is compared, so whatever was made from
  * it is made again (3ds_video.h). */
@@ -2481,6 +2495,8 @@ static void DrawPanel(int w, int h)
     DrawBottomAt(w, h, x, y, vw, vh);
 }
 
+static void DrawLookDown(int w, int h, int x, int y, int vw, int vh);
+
 static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
 {
     EGLint w = 0, h = 0;
@@ -2518,6 +2534,8 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
         DrawWhole(w, h, x, y, vw);
     if (screen == HOST_SCREEN_TOP && sPanelShown)
         DrawPanel(w, h);
+    if (screen == HOST_SCREEN_TOP && sLookDownShown)
+        DrawLookDown(w, h, x, y, vw, vh);
 #if CTR_SHOW_FPS
     if (screen == HOST_SCREEN_TOP && CtrSettings_ShowFps())
         DrawFps(w, h, (float)x, (float)y, (float)vh / (float)ph);
@@ -2891,6 +2909,90 @@ static void MakeFlashLight(void)
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, FLASH_LIGHT_DIM, FLASH_LIGHT_DIM, GL_RGBA, GL_UNSIGNED_BYTE, dark);
     sFlashPoolTex = Texture(FLASH_LIGHT_DIM, FLASH_LIGHT_DIM, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, FLASH_LIGHT_DIM, FLASH_LIGHT_DIM, GL_RGBA, GL_UNSIGNED_BYTE, pool);
+}
+
+/*
+ * The look-down's arrow (DrawLookDown), drawn once into a texture: 36 x 36
+ * picture pixels, ARROW_SUB texels each, from the shapes 3ds_video.c draws -
+ * a shaft and a head, white, each over its black outline a pixel wider -
+ * covered 4 x 4 times a texel so it stays smooth at the display's scale.
+ */
+#define ARROW_PX 36
+#define ARROW_SUB 8
+#define ARROW_DIM (ARROW_PX * ARROW_SUB)
+static GLuint sArrowTex;
+
+static bool ArrowEdgeAt(float u, float v)
+{
+    return (u >= -7.0f && u <= 7.0f && v >= 1.0f && v <= 18.0f)
+        || (v >= 17.0f && v <= 35.0f && fabsf(u) <= 17.0f * (35.0f - v) / 18.0f);
+}
+
+static bool ArrowWhiteAt(float u, float v)
+{
+    return (u >= -6.0f && u <= 6.0f && v >= 2.0f && v <= 18.0f)
+        || (v >= 16.0f && v <= 33.0f && fabsf(u) <= 15.0f * (33.0f - v) / 17.0f);
+}
+
+static void MakeArrow(void)
+{
+    uint8_t *px = (uint8_t *)malloc((size_t)ARROW_DIM * ARROW_DIM * 4);
+
+    if (!px)
+        return;
+    for (int ty = 0; ty < ARROW_DIM; ++ty)
+        for (int tx = 0; tx < ARROW_DIM; ++tx)
+        {
+            int edge = 0, white = 0;
+            uint8_t *o = px + ((size_t)ty * ARROW_DIM + tx) * 4;
+
+            for (int sy = 0; sy < 4; ++sy)
+                for (int sx = 0; sx < 4; ++sx)
+                {
+                    float u = (tx + (sx + 0.5f) / 4.0f) / ARROW_SUB - ARROW_PX / 2.0f;
+                    float v = (ty + (sy + 0.5f) / 4.0f) / ARROW_SUB;
+
+                    edge += ArrowEdgeAt(u, v) || ArrowWhiteAt(u, v);
+                    white += ArrowWhiteAt(u, v);
+                }
+            /* White at 235 over the black outline, straight alpha. */
+            o[0] = o[1] = o[2] = (uint8_t)(edge ? 235 * white / edge : 0);
+            o[3] = (uint8_t)(edge * 255 / 16);
+        }
+    sArrowTex = Texture(ARROW_DIM, ARROW_DIM, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ARROW_DIM, ARROW_DIM, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    free(px);
+}
+
+/* On the window (w x h), over the top picture at (x, y), vw x vh from the
+ * window's top left. Quad's y counts from the window's bottom there. */
+static void DrawLookDown(int w, int h, int x, int y, int vw, int vh)
+{
+    float k = (float)vh / TOP_H, cx = x + vw * 0.5f, tip = y + (TOP_H - 10.0f) * k;
+    int savedW = sQuadW, savedH = sQuadH;
+
+    if (!sQuadProg)
+        return;
+    if (!sArrowTex)
+        MakeArrow();
+    sQuadW = w;
+    sQuadH = h;
+    BlendOver();
+    /* Black, 90 at the top to 200 at the foot. */
+    Quad(0, false, QUAD_SOLID, (float)x, (float)(h - (y + vh)), (float)(x + vw), (float)(h - y), 0, 0, 1, 1,
+         0, 0, 0, 200 / 255.0f, 1.0f, 90.0f / 200.0f);
+    if (sArrowTex)
+    {
+        float x0 = cx - ARROW_PX / 2.0f * k, top = tip - 34.0f * k, bottom = top + ARROW_PX * k;
+
+        Quad(sArrowTex, true, QUAD_TEXTURE, x0, h - bottom, x0 + ARROW_PX * k, h - top, 0, 1, 1, 0,
+             1, 1, 1, 1, 1, 1);
+    }
+    glDisable(GL_BLEND);
+    glUseProgram(sProgram);
+    glBindVertexArray(sVao);
+    sQuadW = savedW;
+    sQuadH = savedH;
 }
 
 /* The GL side of the voxel world, after the context is current. */
@@ -4522,6 +4624,11 @@ void CtrVideo_Present(void)
     }
     /* The top screen keeps what it showed while the game's screen is below. */
     bool holdTop = sHoldTop || sBottomInUse;
+    if (!holdTop)
+        sHeldFrames = 0;
+    else if (sHeldFrames < LOOK_DOWN_AFTER)
+        ++sHeldFrames;
+    sLookDownShown = sLookDown || sHeldFrames >= LOOK_DOWN_AFTER;
     if (!holdTop && sMem.regs)
     {
         DetectPaletteFade();
