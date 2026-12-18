@@ -38,6 +38,7 @@
 #include "ctr_battle_layout.h"
 #include "3ds_corner_art.h"
 #include "3ds_daynight.h"
+#include "../../3ds_port/compat/ctr_gba_battle.h"
 
 /* The battle's hints to the compositor (battle_intro.c, battle_bg.c). */
 unsigned char CtrBattleIntro_Sliding(void);
@@ -2030,7 +2031,6 @@ void CtrVideo_MarkScreenOam(unsigned first, unsigned end) { Mark(sScreenOam, fir
 void CtrVideo_MarkMachineOam(unsigned first, unsigned end) { Mark(sMachineOam, first, end); }
 void CtrVideo_MarkFlyOam(unsigned first, unsigned end) { Mark(sFlyOam, first, end); }
 const CtrVideoStats *CtrVideo_GetStats(void) { return &sStats; }
-unsigned char CtrBattle_Sandstorm(void) { return 0; }
 
 /* ── Bottom canvas (3ds_bottom.h's native side) ───────────────────────── */
 void CtrBottom_LastBlitTicks(uint64_t *copy, uint64_t *flush)
@@ -3814,6 +3814,18 @@ static float BoxOffset(void)
 }
 
 static bool sBattleWorld;
+
+/*
+ * The battle's sandstorm picture (AnimTask_LoadSandstormBackground, as
+ * 3ds_video.c answers): none over a voxel world that draws the sandstorm
+ * itself (CtrVoxel_DrawsSand) - the route's own sand already blows through
+ * the battle, and its sprites still fly; blown across otherwise.
+ */
+unsigned char CtrBattle_Sandstorm(void)
+{
+    if (sBattleWorld && CtrVoxel_DrawsSand()) return CTR_SANDSTORM_NONE;
+    return CTR_SANDSTORM_BLOWN;
+}
 
 /* Once a frame: whether the box waits out of sight, and its slide. */
 static void BoxFrame(void)
