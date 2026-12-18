@@ -56,6 +56,10 @@
 #define GV_Y (AREA_Y - CTR_BOTTOM_EXTRA / 2)
 #define GV_H (AREA_H + CTR_BOTTOM_EXTRA)
 #define GV_BOTTOM (GV_Y + GV_H)
+/* How far the views are moved down (sOY) on a taller canvas: the content
+ * laid out in 240 rows, centred in the room between the header and the dock.
+ * A touch on a view is taken back by it to the view's own coordinates. */
+#define VIEW_OY (CTR_BOTTOM_EXTRA / 2)
 
 /* The map's window, the map 1:1 inside its 2px frame. */
 #define MAP_WIN_X 34
@@ -235,7 +239,7 @@ static const u8 *SectionName(int screen)
 /* The title plate's width: the Repel's room too while it has no plate. */
 static int TitleWidth(const ViewState *s)
 {
-    return s->repelShown ? TITLE_W : TITLE_WIDE_W;
+    return s->repelShown || s->flyNow ? TITLE_W : TITLE_WIDE_W;
 }
 
 /* The wild list's toggle is on the title, on the map with AREA WILD LIST on. */
@@ -270,6 +274,9 @@ static void DrawTitle(const ViewState *s)
         else
             title = SectionName(SCR_MAP);
     }
+    /* The Frontier Pass and its map, on the card's screen. */
+    else if (s->screen == SCR_CARD && s->cardView != CARD_VIEW_CARD)
+        title = gText_BattleFrontier;
     else
         title = SectionName(s->screen < SCR_COUNT ? s->screen : SCR_MAP);
     if (TitleToggles(s))
@@ -366,7 +373,7 @@ static unsigned ClockPart(const ViewState *s)
 }
 
 /* The clock: the sun, the evening star or the moon, the time, and the clock's
- * speed with the day/night clock or SHOW CLOCK on. */
+ * speed with SHOW CLOCK SPEED on, whether or not day/night is. */
 static void DrawClock(const ViewState *s)
 {
     char time[8], speed[8];
@@ -381,7 +388,7 @@ static void DrawClock(const ViewState *s)
     else
         strcpy(time, "--:--");
     StyledStr(&sNormal, Ascii(time), CLOCK_X + 21, TextY(oy, HEAD_H, &sNormal), STYLE_INK);
-    if (!s->clockShown)
+    if (!s->clockSpeed)
         return;
     if (s->clockValid)
         snprintf(speed, sizeof(speed), "%uX", s->clockRate);
@@ -407,6 +414,7 @@ static void DrawRun(const ViewState *s)
 }
 
 static void DrawFlyHeader(const ViewState *s);
+static void DrawMapFlyButton(const ViewState *s);
 
 static void DrawHeader(const ViewState *s)
 {
@@ -417,9 +425,15 @@ static void DrawHeader(const ViewState *s)
         return;
     }
     DrawTitle(s);
-    DrawRepel(s);
-    if (!s->inBattle)
-        DrawClock(s);
+    /* The map's own FLY: where the Repel and the clock were. */
+    if (s->flyNow)
+        DrawMapFlyButton(s);
+    else
+    {
+        DrawRepel(s);
+        if (!s->inBattle)
+            DrawClock(s);
+    }
     DrawRun(s);
 }
 
@@ -445,15 +459,29 @@ static void ClockRect(int *x0, int *y0, int *x1, int *y1)
 
 /*
  * The menu's backdrop, romfs/bottom/menu.bin (scripts/gen_menu_art.py): the
- * battle art's format, one element the size of the screen in the canvas'
- * layout. Without it, its gradient alone, so the screen still works.
+ * battle art's format, an element the size of the screen in the canvas'
+ * layout, and after it the same backdrop drawn without the dock from
+ * MENU_BAND_Y down, which the screens that have no dock put over the dock's
+ * band (NameBackdrop). Without the file, its gradient alone, so the screen
+ * still works.
  */
+#define MENU_BAND_Y (DOCK_Y - 8)
+#define MENU_BAND_ROWS (H - MENU_BAND_Y)
+static u16 sMenuBand[W * MENU_BAND_ROWS];
+
+/* An element's header: id, ink, then x, y, w and h, 16-bit little-endian. */
+static bool8 MenuElem(const u8 *e, int x, int y, int w, int h)
+{
+    return (s16)(e[2] | (e[3] << 8)) == x && (s16)(e[4] | (e[5] << 8)) == y
+        && (e[6] | (e[7] << 8)) == w && (e[8] | (e[9] << 8)) == h;
+}
+
 static bool8 LoadMenuBackdrop(u16 *dst)
 {
     FILE *f = fopen("romfs:/bottom/menu.bin", "rb");
     long size = 0;
     u8 *data = NULL;
-    bool8 ok = FALSE;
+    bool8 ok = FALSE, band = FALSE;
 
     if (f)
     {
@@ -466,15 +494,18 @@ static bool8 LoadMenuBackdrop(u16 *dst)
         fclose(f);
     }
 
-    if (data && size >= (long)(10 + 10 + sizeof(u16) * W * H) && memcmp(data, "EM3DMNU1", 8) == 0)
+    if (data && size >= (long)(20 + sizeof(u16) * W * H) && memcmp(data, "EM3DMNU1", 8) == 0
+     && MenuElem(data + 10, 0, 0, W, H))
     {
-        const u8 *e = data + 10;
+        const u8 *next = data + 20 + sizeof(u16) * W * H;
 
-        if ((e[2] | (e[3] << 8)) == 0 && (e[4] | (e[5] << 8)) == 0 && (e[6] | (e[7] << 8)) == W
-         && (e[8] | (e[9] << 8)) == H)
+        memcpy(dst, data + 20, sizeof(u16) * W * H);
+        ok = TRUE;
+        if (size - (next - data) >= (long)(10 + sizeof(u16) * W * MENU_BAND_ROWS)
+         && MenuElem(next, 0, MENU_BAND_Y, W, MENU_BAND_ROWS))
         {
-            memcpy(dst, e + 10, sizeof(u16) * W * H);
-            ok = TRUE;
+            memcpy(sMenuBand, next + 10, sizeof(u16) * W * MENU_BAND_ROWS);
+            band = TRUE;
         }
     }
     free(data);
@@ -490,6 +521,15 @@ static bool8 LoadMenuBackdrop(u16 *dst)
 
                 dst[x * H + (H - 1 - y)] = c;
             }
+    }
+    if (!band)
+    {
+        /* Without that element the band is the backdrop's last row above the
+         * dock carried down: flat, but no part of the picture drawn twice. */
+        CtrLog_Write(CTR_LOG_ERROR, "bottom: menu.bin has no dockless band, backdrop row carried down");
+        for (int x = 0; x < W; ++x)
+            for (int y = MENU_BAND_Y; y < H; ++y)
+                sMenuBand[x * MENU_BAND_ROWS + (H - 1 - y)] = dst[x * H + (H - MENU_BAND_Y)];
     }
     return ok;
 }

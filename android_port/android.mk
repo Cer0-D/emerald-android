@@ -52,18 +52,19 @@ DEVKITARM ?= /usr
 
 CPPFLAGS := -DPORTABLE -DPLATFORM_3DS -DPLATFORM_ANDROID -Iinclude -I$(ANDROID_PORT)/include
 CFLAGS := $(ARCH) -O2 -g -std=gnu99 -fPIC -fvisibility=hidden -Wall -Wextra -ffunction-sections -fdata-sections
-NATIVE_CFLAGS := $(CFLAGS) -Werror
+# 3ds_data.c's FS path is CTR_DATA_PAK_PATH past its "sdmc:" (string + int).
+NATIVE_CFLAGS := $(CFLAGS) -Werror -Wno-string-plus-int
 LDFLAGS := $(ARCH) -shared -fuse-ld=lld -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,--no-undefined
 LIBS := -landroid -lnativewindow -lEGL -lGLESv3 -llog -lOpenSLES -laaudio -lm
 
 TARGET := emerald3ds
 # The version mirrors Emerald 3DS's (3ds_port/Makefile, APP_VERSION), whose
 # updates this port follows; this port's own additions on top of one are its
-# subversion (subversion.txt): 0.5.0, then 0.5.0.1, 0.5.0.2... (build_apk.sh
+# subversion (subversion.txt): 0.6.0.0, then 0.6.0.1, 0.6.0.2... (build_apk.sh
 # derives the APK's version code from the same numbers).
 UPSTREAM_VERSION := $(shell sed -n 's/^APP_VERSION := //p' $(ANDROID_PORT)/../3ds_port/Makefile)
 ANDROID_SUBVERSION := $(strip $(file <$(ANDROID_PORT)/subversion.txt))
-APP_VERSION := $(UPSTREAM_VERSION)$(if $(filter-out 0,$(ANDROID_SUBVERSION)),.$(ANDROID_SUBVERSION))
+APP_VERSION := $(UPSTREAM_VERSION).$(ANDROID_SUBVERSION)
 PYTHON ?= $(abspath $(ANDROID_PORT)/../build/venv/bin/python)
 export CTR_BUNDLE_LOCALS := 1
 HOSTCC ?= gcc
@@ -115,7 +116,7 @@ ANDROID_OBJS := $(patsubst $(ANDROID_PORT)/src/%.c,build/android/%.o,$(ANDROID_S
 # Portable native units of the 3DS backend that need no SDK.
 SHARED_NATIVE_SRCS := src/3ds_input_decode.c src/3ds_pak.c src/3ds_daynight.c src/3ds_clock_store.c \
 	src/3ds_nuzlocke_core.c src/3ds_nuzlocke_store.c src/3ds_encounters.c src/3ds_field_view.c \
-	src/3ds_corner_art.c src/3ds_icons_ptbr.c src/3ds_video_decode.c
+	src/3ds_corner_art.c src/3ds_icons_ptbr.c src/3ds_video_decode.c src/3ds_save_io.c src/3ds_obj_list.c
 SHARED_NATIVE_OBJS := $(patsubst src/%.c,build/%.o,$(SHARED_NATIVE_SRCS))
 
 build/android/%.o: $(ANDROID_PORT)/src/%.c $(wildcard $(ANDROID_PORT)/include/*.h)
@@ -252,10 +253,10 @@ ROMFS_ANDROID := $(ROMFS_ASSET_OUTS) $(ROMFS_MAP_OUT) $(ROMFS_SCRIPT_OUTS) $(ROM
 	$(ROMFS_SHADER_OUTS) $(ROMFS_GAMEDATA_OUTS)
 # The voxel world's vertex programs are GLSL in the Citro3D shim
 # (android_port/src/android_c3d.c): its "shbin" names them, in the order the
-# 3DS's has its DVLEs (voxel.v.pica, then voxel_weather.v.pica).
+# 3DS's has its DVLEs (voxel.v.pica, voxel_weather.v.pica, voxel_plain.v.pica).
 romfs/shaders/voxel.shbin: $(ANDROID_PORT)/android.mk
 	@mkdir -p $(dir $@)
-	printf 'GLES\nvoxel\nweather\n' > $@
+	printf 'GLES\nvoxel\nweather\nplain\n' > $@
 romfs/data.embedded:
 	printf 'embedded\n' > $@
 romfs/engine/abi.bin: $(ROMFS_ANDROID) $(SCRIPTS)/staging.py

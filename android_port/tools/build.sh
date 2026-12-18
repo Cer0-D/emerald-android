@@ -143,6 +143,9 @@ LANG_JOBS=$(( JOBS / PARALLEL ))
 # as make's -j, so that the languages together start no more workers than
 # there are cores.
 export VOXEL_JOBS="${VOXEL_JOBS:-$LANG_JOBS}"
+# Upstream's own worker counts for the same generators (3ds_port/full.mk):
+# the buildings' rooms and the relief's terraces.
+export VOXEL_BUILDING_JOBS="${VOXEL_BUILDING_JOBS:-$VOXEL_JOBS}" VOXEL_TERRACE_JOBS="${VOXEL_TERRACE_JOBS:-$VOXEL_JOBS}"
 # The other languages' relief is English's when everything it reads is
 # (3ds_port/scripts/inherit_relief.py): with English in this run, theirs waits
 # for English's tree, which says so in VOXEL_READY - this run's token once it

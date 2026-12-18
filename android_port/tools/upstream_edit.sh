@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Android changes to the bootstrapped upstream tree, kept as one patch.
 #   upstream_edit.sh snap <path...>   remember a file before editing it
-#   upstream_edit.sh diff             write patches/pokeemerald/0090-android-clang.patch
+#   upstream_edit.sh diff             write patches/pokeemerald/9000-android-clang.patch
 # Snapshots live in build/android-snap (paths relative to build/upstream).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 TREE="$REPO/build/upstream"
 SNAP="$REPO/build/android-snap"
-PATCH="$REPO/patches/pokeemerald/0090-android-clang.patch"
+PATCH="$REPO/patches/pokeemerald/9000-android-clang.patch"
 cmd="$1"; shift
 case "$cmd" in
 snap)

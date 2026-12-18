@@ -64,6 +64,9 @@ uint32_t LocalLink_Milliseconds(void);
 #define LOCAL_STATE_MAX 48
 void LocalLink_SetState(const void *data, uint32_t len);
 uint32_t LocalLink_GetPeerState(uint16_t id, void *out, uint32_t max, uint32_t *ageMs);
+/* The build's id (engine/build_id.bin) as it is shown, its first 16 hex
+ * digits; NULL without one. */
+const char *LocalLink_BuildName(void);
 
 /* Sessions. LocalLink_StartSession leaves the current one and joins the
  * nearby session of that kind (LOCAL_KIND_*), or hosts one if there is none;

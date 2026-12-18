@@ -5,6 +5,7 @@
  * in step with 3ds_platform.c: the pacing logic below is that file's.
  */
 #include <3ds.h>
+#include <errno.h>
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -118,12 +119,86 @@ bool CtrPlatform_StartThread(void (*entry)(void *), void *arg, unsigned stack, i
     return threadCreate(entry, arg, stack, 0x31, core, true) != NULL;
 }
 
+CtrThread CtrPlatform_StartJoinable(void (*entry)(void *), void *arg, unsigned stack, int core)
+{
+    return (CtrThread)threadCreate(entry, arg, stack, 0x31, core, false);
+}
+
+/* pthread_join has no timeout: a worker asked to stop is waited for whole
+ * (each one's stop makes it return promptly). */
+bool CtrPlatform_JoinThread(CtrThread thread, unsigned timeoutMs)
+{
+    (void)timeoutMs;
+    if (thread == NULL)
+        return true;
+    threadJoin((Thread)thread, U64_MAX);
+    threadFree((Thread)thread);
+    return true;
+}
+
+/* The workers' stops CtrPlatform_Shutdown calls, the last registered first. */
+#define SHUTDOWN_STOPS 4
+static void (*sStops[SHUTDOWN_STOPS])(void);
+static unsigned sStopCount;
+
+void CtrPlatform_AtShutdown(void (*stop)(void))
+{
+    if (sStopCount < SHUTDOWN_STOPS)
+        sStops[sStopCount++] = stop;
+    else
+        CtrLog_Write(CTR_LOG_ERROR, "platform: no room for another worker's stop at exit");
+}
+
+/* The heap's room: on arm64 the arena below 4 GiB (android_lowmem.c) is what
+ * counts; a 32-bit process has the system's whole heap, said as plenty. */
+size_t CtrPlatform_HeapRoom(void)
+{
+    size_t arena = 0, used = 0;
+
+    AndroidLow_Stats(&arena, &used);
+    if (arena == 0)
+        return (size_t)256u << 20;
+    return arena > used ? arena - used : 0;
+}
+
+void CtrPlatform_SetHeapYield(bool (*yield)(void)) { AndroidLow_SetYield(yield); }
+
 void CtrPlatform_SleepUs(unsigned microseconds) { usleep(microseconds); }
 
 _Static_assert(sizeof(CtrLock) == sizeof(LightLock), "CtrLock is a LightLock");
 void CtrLock_Init(CtrLock *lock) { LightLock_Init((LightLock *)lock); }
 void CtrLock_Lock(CtrLock *lock) { LightLock_Lock((LightLock *)lock); }
 void CtrLock_Unlock(CtrLock *lock) { LightLock_Unlock((LightLock *)lock); }
+
+/* A condition variable over the futex lock: a sequence word the waiters
+ * sleep on, bumped by Broadcast. */
+void CtrCond_Init(CtrCond *cond) { __atomic_store_n(cond, 0, __ATOMIC_RELEASE); }
+
+static bool CondWait(CtrCond *cond, CtrLock *lock, const struct timespec *timeout)
+{
+    s32 seq = __atomic_load_n(cond, __ATOMIC_ACQUIRE);
+    long rc;
+
+    CtrLock_Unlock(lock);
+    rc = syscall(__NR_futex, cond, FUTEX_WAIT_PRIVATE, seq, timeout, NULL, 0);
+    CtrLock_Lock(lock);
+    return !(rc != 0 && errno == ETIMEDOUT);
+}
+
+void CtrCond_Wait(CtrCond *cond, CtrLock *lock) { CondWait(cond, lock, NULL); }
+
+bool CtrCond_WaitTimeout(CtrCond *cond, CtrLock *lock, unsigned timeoutUs)
+{
+    struct timespec ts = {(time_t)(timeoutUs / 1000000u), (long)(timeoutUs % 1000000u) * 1000L};
+
+    return CondWait(cond, lock, &ts);
+}
+
+void CtrCond_Broadcast(CtrCond *cond)
+{
+    __atomic_add_fetch(cond, 1, __ATOMIC_RELEASE);
+    syscall(__NR_futex, cond, FUTEX_WAKE_PRIVATE, INT32_MAX, NULL, NULL, 0);
+}
 
 /* ── Init / shutdown ──────────────────────────────────────────────────── */
 bool CtrPlatform_Init(void)
@@ -434,7 +509,6 @@ void CtrPlatform_EndFrame(void)
     sFrameMs = now - sLastFrame;
     sLastFrame = now;
     uint64_t tick = svcGetSystemTick();
-    sTiming.frameMs = sLastTick ? (tick - sLastTick) * 1000.0 / SYSCLOCK_ARM11 : 0;
     sLastTick = tick;
     sTiming.workMs = (tick - sWorkStart) * 1000.0 / SYSCLOCK_ARM11;
     sTiming.workMs -= CtrVideo_GetStats()->waitMs;
@@ -442,9 +516,7 @@ void CtrPlatform_EndFrame(void)
         sTiming.workMs = 0;
     if (sTiming.workMs > sTiming.peakWorkMs)
         sTiming.peakWorkMs = sTiming.workMs;
-    if (sTiming.workMs > 1000.0f / 60)
-        ++sTiming.slowFrames;
-    CtrProf_EndFrame(sTiming.workMs, CtrVideo_GetStats()->waitMs, sFrames);
+    CtrProf_EndFrame(sTiming.workMs, shown ? CTR_TICK_PRESENTED : CTR_TICK_HELD, 0, sFrames, NULL);
     sWaiting = false;
 }
 
@@ -455,6 +527,8 @@ void CtrPlatform_Shutdown(void)
     sInitialized = false;
     CtrProf_Close();
     CtrAssets_StopWarmup();
+    while (sStopCount > 0)
+        sStops[--sStopCount]();
     CtrSettings_Shutdown();
     if (sHooks.shutdown)
         sHooks.shutdown();

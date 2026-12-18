@@ -8,6 +8,7 @@
 #include <GLES3/gl3ext.h>
 #include <GLES2/gl2ext.h>
 #include <EGL/egl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -576,6 +577,28 @@ void C3D_TexUpload(C3D_Tex *tex, const void *data)
     C3D_TexFlush(tex);
 }
 
+void C3D_SyncMemoryFill(u32 *buf0a, u32 buf0v, u32 *buf0e, u16 control0, u32 *buf1a, u32 buf1v, u32 *buf1e,
+                        u16 control1)
+{
+    u32 *a[2] = {buf0a, buf1a}, *e[2] = {buf0e, buf1e}, v[2] = {buf0v, buf1v};
+    u16 c[2] = {control0, control1};
+
+    for (int i = 0; i < 2; ++i)
+    {
+        uint8_t *at = (uint8_t *)a[i], *end = (uint8_t *)e[i];
+        unsigned unit = (c[i] & GX_FILL_32BIT_DEPTH) ? 4u : (c[i] & GX_FILL_24BIT_DEPTH) ? 3u : 2u;
+
+        if (at == NULL || end <= at)
+            continue;
+        if (v[i] == 0)
+            memset(at, 0, (size_t)(end - at));
+        else
+            for (uint8_t *p = at; p + unit <= end; p += unit)
+                memcpy(p, &v[i], unit);
+        MarkWritten(at, (size_t)(end - at));
+    }
+}
+
 void C3D_SyncTextureCopy(u32 *inadr, u32 indim, u32 *outadr, u32 outdim, u32 size, u32 flags)
 {
     GX_TextureCopy(inadr, indim, outadr, outdim, size, (u8)flags);
@@ -692,6 +715,46 @@ void Mtx_RotateX(C3D_Mtx *mtx, float angle, bool bRightSide) { Rotate(mtx, 0, an
 void Mtx_RotateY(C3D_Mtx *mtx, float angle, bool bRightSide) { Rotate(mtx, 1, angle, bRightSide); }
 void Mtx_RotateZ(C3D_Mtx *mtx, float angle, bool bRightSide) { Rotate(mtx, 2, angle, bRightSide); }
 
+float Mtx_Inverse(C3D_Mtx *out)
+{
+    float m[16], inv[16], det;
+
+    for (int r = 0; r < 4; ++r)
+    {
+        m[r * 4 + 0] = out->r[r].x;
+        m[r * 4 + 1] = out->r[r].y;
+        m[r * 4 + 2] = out->r[r].z;
+        m[r * 4 + 3] = out->r[r].w;
+    }
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if (det == 0.0f)
+        return 0.0f;
+    for (int r = 0; r < 4; ++r)
+    {
+        out->r[r].x = inv[r * 4 + 0] / det;
+        out->r[r].y = inv[r * 4 + 1] / det;
+        out->r[r].z = inv[r * 4 + 2] / det;
+        out->r[r].w = inv[r * 4 + 3] / det;
+    }
+    return det;
+}
+
 /* Clip z from 0 (far) to -w (near), as citro3d makes it for the PICA. */
 void Mtx_Ortho(C3D_Mtx *mtx, float left, float right, float bottom, float top, float near, float far,
                bool isLeftHanded)
@@ -776,27 +839,63 @@ static const char kVertexPrologue[] =
     "out vec2 vTc2;\n"
     "vec4 Pica(vec4 p) { return vec4(p.x, p.y, 2.0 * (p.z * uDepth.x + uDepth.y * p.w) - p.w, p.w); }\n";
 
+/* voxel.v.pica and voxel_plain.v.pica declare the same uniforms, in the same
+ * registers: one set of uploads serves both. */
+#define VOXEL_UNIFORMS                                                                              \
+    "projection", "0", "modelView", "4", "origin", "8", "shadeTint", "9", "tintDiff", "10", "grade", \
+        "11", "fog", "12", "dappleU", "13", "dappleV", "14", "shadowU", "15", "shadowV", "16",      \
+        "shadowW", "17", "shadowSel", "18", "edge", "19", "edgeMul", "21", "edgeAdd", "22"
+/* The grade and the haze, with the map's edge closing in while fog.w > 0. */
+#define VOXEL_SHADE_AND_HAZE                                                    \
+    "  float t = min(max(c[11].x * shade + c[11].y, 0.0), 1.0);\n"               \
+    "  vec4 r4 = shade * (c[9] + c[10] * t);\n"                                   \
+    "  float haze = min(max(c[12].x * r1.z + c[12].y, 0.0), c[12].z);\n"          \
+    "  if (c[12].w > 0.0) {\n"                                                    \
+    "    vec4 side = vec4(dot(c[19], r1), dot(c[19], r1), dot(c[20], r1), dot(c[20], r1));\n" \
+    "    side = c[21] * side + c[22];\n"                                          \
+    "    float e = max(max(side.x, side.y), max(side.z, side.w));\n"              \
+    "    haze = max(haze, min(max(e, 0.0), c[12].w));\n"                          \
+    "  }\n"                                                                       \
+    "  vColor = vec4(r4.xyz, 1.0 - haze);\n"
+
 static const VertexProgram kPrograms[] = {
     {
         /* voxel.v.pica */
         "voxel",
-        {"projection", "0", "modelView", "4", "origin", "8", "shadeTint", "9", "tintDiff", "10",
-         "grade", "11", "fog", "12", "dappleU", "13", "dappleV", "14", NULL},
+        {VOXEL_UNIFORMS, NULL},
         "layout(location = 0) in vec4 v0;\n"
         "layout(location = 1) in vec4 v1;\n"
         "void main() {\n"
         "  vec4 r0 = vec4(v0.xyz * 0.001953125, 1.0);\n"
         "  vec4 r7 = c[8] + r0;\n"
         "  vec4 r1 = vec4(dot(c[4], r7), dot(c[5], r7), dot(c[6], r7), dot(c[7], r7));\n"
-        "  gl_Position = Pica(vec4(dot(c[0], r1), dot(c[1], r1), dot(c[2], r1), dot(c[3], r1)));\n"
+        "  float shade = 0.00006103515625 * v0.w;\n"
+        "  vec4 p = vec4(dot(c[0], r1), dot(c[1], r1), dot(c[2], r1), dot(c[3], r1));\n"
+        "  p.z -= c[18].z * clamp((shade - c[18].w) * 50.0, 0.0, 1.0);\n"
+        "  gl_Position = Pica(p);\n"
+        "  vTc0 = vec2(dot(c[15], r1), dot(c[16], r1)) + c[18].x * v1.xy;\n"
+        "  vTc2 = v1.xy;\n"
+        "  vTc1 = vec2(dot(c[13], r0), dot(c[14], r0)) + c[18].y * v1.xy;\n"
+        VOXEL_SHADE_AND_HAZE
+        "}\n",
+    },
+    {
+        /* voxel_plain.v.pica: projection is projection * modelView here */
+        "plain",
+        {VOXEL_UNIFORMS, NULL},
+        "layout(location = 0) in vec4 v0;\n"
+        "layout(location = 1) in vec4 v1;\n"
+        "void main() {\n"
+        "  vec4 r0 = vec4(v0.xyz * 0.001953125, 1.0);\n"
+        "  vec4 r7 = c[8] + r0;\n"
+        "  gl_Position = Pica(vec4(dot(c[0], r7), dot(c[1], r7), dot(c[2], r7), dot(c[3], r7)));\n"
+        "  vec4 r1 = vec4(0.0, 0.0, dot(c[6], r7), 1.0);\n"
+        "  if (c[12].w > 0.0) { r1.x = dot(c[4], r7); r1.y = dot(c[5], r7); }\n"
+        "  float shade = 0.00006103515625 * v0.w;\n"
         "  vTc0 = v1.xy;\n"
         "  vTc2 = v1.xy;\n"
         "  vTc1 = vec2(dot(c[13], r0), dot(c[14], r0));\n"
-        "  float shade = 0.00006103515625 * v0.w;\n"
-        "  float t = min(max(c[11].x * shade + c[11].y, 0.0), 1.0);\n"
-        "  vec4 r4 = shade * (c[9] + c[10] * t);\n"
-        "  float haze = min(max(c[12].x * r1.z + c[12].y, 0.0), c[12].z);\n"
-        "  vColor = vec4(r4.xyz, 1.0 - haze);\n"
+        VOXEL_SHADE_AND_HAZE
         "}\n",
     },
     {
@@ -933,7 +1032,6 @@ typedef struct
     C3D_AttrInfo attr;
     C3D_BufInfo buf;
     C3D_FVec fixed[12];
-    C3D_FVec unif[UNIFORMS];
     shaderProgram_s *program;
 } C3DState;
 
@@ -1048,13 +1146,17 @@ void C3D_SetBufInfo(C3D_BufInfo *info) { sState.buf = *info; }
 /* Indexed by input register, as AttrInfo_AddFixed's callers set them. */
 C3D_FVec *C3D_FixedAttribGetWritePtr(int id) { return &sState.fixed[(unsigned)id % 12u]; }
 
+C3D_FVec C3D_FVUnif[2][C3D_FVUNIF_COUNT];
+
 C3D_FVec *C3D_FVUnifWritePtr(GPU_SHADER_TYPE type, int id, int size)
 {
+    static C3D_FVec sNowhere[UNIFORMS];
+
     (void)type;
-    (void)size;
-    if (id < 0 || id >= UNIFORMS)
-        id = 0;
-    return &sState.unif[id];
+    /* A uniform a program lacks (-1) is written nowhere, not over c0. */
+    if (id < 0 || size < 0 || id + size > UNIFORMS)
+        return sNowhere;
+    return &C3D_FVUnif[GPU_VERTEX_SHADER][id];
 }
 
 void C3D_BindProgram(shaderProgram_s *program) { sState.program = program; }
@@ -1655,7 +1757,7 @@ static bool PrepareDraw(void)
     }
     for (int i = 0; i < UNIFORMS; ++i)
     {
-        const C3D_FVec *v = &sState.unif[i];
+        const C3D_FVec *v = &C3D_FVUnif[GPU_VERTEX_SHADER][i];
         unif[i][0] = v->x;
         unif[i][1] = v->y;
         unif[i][2] = v->z;
@@ -1706,9 +1808,18 @@ static bool PrepareDraw(void)
     }
     if (sState.scissorMode == GPU_SCISSOR_NORMAL)
     {
-        /* The PICA's scissor is in the framebuffer's own rows, as GL's. */
-        GLint sc[4] = {(GLint)sState.scissor[0], (GLint)sState.scissor[1],
-                       (GLint)(sState.scissor[2] - sState.scissor[0]), (GLint)(sState.scissor[3] - sState.scissor[1])};
+        /* The PICA's scissor is in the framebuffer's own rows, as GL's, and
+         * in the texture's pixels: a target drawn at a larger scale
+         * (AndroidC3D_RenderTargetScaled) has it scaled the same, outwards. */
+        float sx = 1.0f, sy = 1.0f;
+        if (sDrawOn && sDrawOn->tex && sDrawOn->tex->width && sDrawOn->tex->height)
+        {
+            sx = (float)sDrawOn->width / (float)sDrawOn->tex->width;
+            sy = (float)sDrawOn->height / (float)sDrawOn->tex->height;
+        }
+        GLint x0 = (GLint)floorf((float)sState.scissor[0] * sx), y0 = (GLint)floorf((float)sState.scissor[1] * sy);
+        GLint x1 = (GLint)ceilf((float)sState.scissor[2] * sx), y1 = (GLint)ceilf((float)sState.scissor[3] * sy);
+        GLint sc[4] = {x0, y0, x1 - x0, y1 - y0};
         if (!sGl.valid || !sGl.scissorOn)
             glEnable(GL_SCISSOR_TEST);
         if (!sGl.valid || !sGl.scissorOn || memcmp(sGl.scissor, sc, sizeof(sc)) != 0)

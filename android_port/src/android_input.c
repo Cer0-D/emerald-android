@@ -13,6 +13,10 @@
 static CtrInput sInput;
 static uint32_t sLastButtons;
 static bool sDbgTouch;
+static uint16_t sInjected;
+
+/* Buttons for the next scan as if held (3ds_input.h: a debug aid). */
+void CtrInput_Inject(uint16_t buttons) { sInjected |= buttons; }
 
 void CtrInput_Clear(void)
 {
@@ -41,6 +45,8 @@ void CtrInput_Scan(void)
     for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i)
         if (host.buttons & keys[i])
             sample.buttons |= 1u << i;
+    sample.buttons |= sInjected;
+    sInjected = 0;
     /* The Circle Pad's range is about +-156; up is positive. */
     sample.circleX = (int16_t)(host.stickX * 156.0f);
     sample.circleY = (int16_t)(-host.stickY * 156.0f);

@@ -157,6 +157,19 @@ void AndroidLow_Stats(size_t *arena, size_t *used)
     *used = Ready() ? mspace_mallinfo(sSpace).uordblks : 0;
 }
 
+static bool (*volatile sYield)(void);
+
+void AndroidLow_SetYield(bool (*yield)(void)) { sYield = yield; }
+
+/* The arena's yielding cache (the voxel world's cold meshes), before the
+ * system heap: memory there is above 4 GiB. */
+static bool Yield(size_t size)
+{
+    bool (*yield)(void) = sYield;
+
+    return size != 0 && yield != NULL && yield();
+}
+
 static void *Fallback(void *p, size_t size)
 {
     if (p != NULL && !sWarned)
@@ -171,12 +184,16 @@ static void *Fallback(void *p, size_t size)
 void *__wrap_malloc(size_t size)
 {
     void *p = Ready() ? mspace_malloc(sSpace, size) : NULL;
+    if (p == NULL && sSpace != NULL && Yield(size))
+        p = mspace_malloc(sSpace, size);
     return p != NULL ? p : Fallback(__real_malloc(size), size);
 }
 
 void *__wrap_calloc(size_t count, size_t size)
 {
     void *p = Ready() ? mspace_calloc(sSpace, count, size) : NULL;
+    if (p == NULL && sSpace != NULL && Yield(count * size))
+        p = mspace_calloc(sSpace, count, size);
     return p != NULL ? p : Fallback(__real_calloc(count, size), count * size);
 }
 
@@ -219,6 +236,8 @@ void *__wrap_realloc(void *p, size_t size)
 void *__wrap_memalign(size_t align, size_t size)
 {
     void *p = Ready() ? mspace_memalign(sSpace, align, size) : NULL;
+    if (p == NULL && sSpace != NULL && Yield(size))
+        p = mspace_memalign(sSpace, align, size);
     return p != NULL ? p : Fallback(__real_memalign(align, size), size);
 }
 
@@ -252,4 +271,6 @@ void AndroidLow_Stats(size_t *arena, size_t *used)
 {
     *arena = *used = 0;
 }
+
+void AndroidLow_SetYield(bool (*yield)(void)) { (void)yield; }
 #endif

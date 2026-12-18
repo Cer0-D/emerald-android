@@ -26,13 +26,12 @@ case "$ABI" in
     *) echo "build_apk.sh: unknown ABI $ABI" >&2; exit 1 ;;
 esac
 # The version: Emerald 3DS's (3ds_port/Makefile), plus this port's subversion
-# (subversion.txt) when it is not 0 - 0.5.0, 0.5.0.1... The version code orders
+# (subversion.txt), 0 included - 0.6.0.0, 0.6.0.1... The version code orders
 # updates: major * 1000000 + minor * 10000 + patch * 100 + subversion.
 UPSTREAM_VERSION="$(sed -n 's/^APP_VERSION := //p' "$HERE/../3ds_port/Makefile")"
 SUBVERSION="$(tr -d '[:space:]' < "$HERE/subversion.txt")"
 IFS=. read -r V_MAJOR V_MINOR V_PATCH <<< "$UPSTREAM_VERSION"
-VERSION_NAME="$UPSTREAM_VERSION"
-[[ "$SUBVERSION" == 0 ]] || VERSION_NAME="$UPSTREAM_VERSION.$SUBVERSION"
+VERSION_NAME="$UPSTREAM_VERSION.$SUBVERSION"
 VERSION_CODE=$(( V_MAJOR * 1000000 + V_MINOR * 10000 + V_PATCH * 100 + SUBVERSION ))
 OUT="$HERE/build/apk"
 APK="${APK_OUT:-$HERE/build/emerald-thor.apk}"

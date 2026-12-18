@@ -5,14 +5,15 @@
  *
  * Builds. Only builds of the same ID link: the game's link code exchanges
  * its structures raw, and two builds can disagree on them. Every build
- * carries a SHA-256 (engine/build_id.bin): on the 3DS of its executable and
- * data (scripts/gen_build_id.py); on Android a link ID, of the checkout's
- * sources and the layout of what goes over the link but not of the text
- * (android_port/tools/gen_link_id.py), so the languages of one build link
- * with each other. A session's beacon shows it and its passphrase holds it,
- * so another build can neither find nor join the session; a player whose
- * counter has only sessions of other builds nearby is told so, rather than
- * left hosting a session nobody nearby can join.
+ * carries a SHA-256 (engine/build_id.bin): on the 3DS of its patch set and
+ * code (scripts/gen_build_id.py), not of the ROM its language was staged
+ * from; on Android a link ID, of the checkout's sources and the layout of
+ * what goes over the link but not of the text (android_port/tools/
+ * gen_link_id.py). Either way the languages of one build link with each
+ * other. A session's beacon shows it and its passphrase holds it, so another
+ * build can neither find nor join the session; a player whose counter has
+ * only sessions of other builds nearby is told so, rather than left hosting
+ * a session nobody nearby can join.
  *
  * Sessions. Wireless Adapters see every adapter in range; UDS has networks,
  * each with a host and up to 15 others. So players meet in a network, a
@@ -142,6 +143,7 @@ struct AppData
 
 /* Ours, and the passphrase made with it. */
 static uint8_t sBuildId[BUILD_ID_SIZE];
+static bool sBuildKnown;   /* engine/build_id.bin was read */
 static char sPassphrase[sizeof(PASSPHRASE) + 2 * 16 + 2];
 
 enum
@@ -707,6 +709,17 @@ static const char *BuildHex(char *out, const uint8_t *id)
     return out;
 }
 
+const char *LocalLink_BuildName(void)
+{
+    static char name[17];
+
+    if (!sBuildKnown)
+        return NULL;
+    for (int i = 0; i < 8; i++)
+        snprintf(name + 2 * i, 3, "%02x", sBuildId[i]);
+    return name;
+}
+
 static int SessionCheck(const udsNetworkScanInfo *net, uint8_t kind, uint32_t *token)
 {
     struct AppData app = {0};   /* a short beacon leaves the rest unread */
@@ -1164,7 +1177,8 @@ void LocalLink_Init(void)
 
         if (file)
             fclose(file);
-        if (got != BUILD_ID_SIZE)
+        sBuildKnown = got == BUILD_ID_SIZE;
+        if (!sBuildKnown)
         {
             /* Links only with builds without one too. */
             memset(sBuildId, 0, sizeof(sBuildId));

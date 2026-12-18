@@ -30,5 +30,8 @@ void AndroidLow_FreeStack(void *stack, size_t size);
 bool AndroidLow_Owns(const void *p);
 /* The arena's size and what is in use, for the log. */
 void AndroidLow_Stats(size_t *arena, size_t *used);
+/* Asked when the arena has no room for an allocation (CtrPlatform_SetHeapYield):
+ * true if it freed something, and the allocation is tried there again. */
+void AndroidLow_SetYield(bool (*yield)(void));
 
 #endif

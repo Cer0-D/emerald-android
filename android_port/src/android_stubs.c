@@ -19,10 +19,18 @@ void CtrDexTop_BackdropBegin(void) {}
 void CtrDexTop_BackdropRow(unsigned y, const uint16_t *row) { (void)y; (void)row; }
 bool CtrDexTop_BackdropComplete(void) { return true; }
 void CtrDexTop_Hide(void) {}
+void CtrDexTop_Pose(int dx, int dy, float a, float b, float c, float d, bool hidden, bool second)
+{
+    (void)dx; (void)dy; (void)a; (void)b; (void)c; (void)d; (void)hidden; (void)second;
+}
 bool CtrDexTop_Active(void) { return false; }
 
 /* ── Profiler (3ds_prof.c) ────────────────────────────────────────────── */
-void CtrProf_EndFrame(float workMs, float waitMs, uint64_t frame) { (void)workMs; (void)waitMs; (void)frame; }
+void CtrProf_EndFrame(float workMs, unsigned kind, unsigned flags, uint64_t frame,
+                      const struct CtrVideoFrameReport *report)
+{
+    (void)workMs; (void)kind; (void)flags; (void)frame; (void)report;
+}
 void CtrProf_LogIdentity(void)
 {
     extern const char gCtrBuildVersion[], gCtrBuildCommit[];
@@ -32,5 +40,10 @@ static uintptr_t sScene;
 uintptr_t CtrProf_Scene(void) { return sScene; }
 void CtrProf_Close(void) {}
 uint32_t Port_ProfTick(void) { return 0; }
+unsigned Port_ProfOn(void) { return 0; }
+void Port_ProfBattle(unsigned animKind, unsigned animId, unsigned battle, unsigned sprites)
+{
+    (void)animKind; (void)animId; (void)battle; (void)sprites;
+}
 void Port_ProfAdd(unsigned section, uint32_t start) { (void)section; (void)start; }
 void Port_ProfScene(const void *callback2) { sScene = (uintptr_t)callback2; }

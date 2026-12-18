@@ -15,6 +15,10 @@
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <linux/futex.h>
 #include <sys/syscall.h>
 
@@ -31,6 +35,9 @@ typedef u32 Handle;
 
 #define R_SUCCEEDED(r) ((Result)(r) >= 0)
 #define R_FAILED(r) ((Result)(r) < 0)
+#ifndef BIT
+#define BIT(n) (1U << (n))
+#endif
 #define U64_MAX UINT64_MAX
 #define CUR_THREAD_HANDLE 0xFFFF8000
 
@@ -91,6 +98,69 @@ static inline Result APT_SetAppCpuTimeLimit(u32 percent)
 {
     (void)percent;
     return 0;
+}
+
+/* Old or New 3DS: the Thor has a New one's CPU and more. */
+static inline Result APT_CheckNew3DS(bool *out)
+{
+    *out = true;
+    return 0;
+}
+
+/* ── FS: one file opened directly, read positionally (3ds_data.c's pack) ── */
+/* sdmc: paths go through open(), which android_fs.c's wrap translates. A
+ * Handle is the descriptor + 1, so 0 stays "none". */
+typedef enum { ARCHIVE_SDMC = 0x9 } FS_ArchiveID;
+typedef enum { PATH_INVALID = 0, PATH_EMPTY = 1, PATH_BINARY = 2, PATH_ASCII = 3, PATH_UTF16 = 4 } FS_PathType;
+#define FS_OPEN_READ BIT(0)
+typedef struct
+{
+    FS_PathType type;
+    u32 size;
+    const void *data;
+} FS_Path;
+static inline FS_Path fsMakePath(FS_PathType type, const void *path)
+{
+    FS_Path p = {type, type == PATH_ASCII ? (u32)strlen((const char *)path) + 1 : 0, path};
+    return p;
+}
+static inline Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID archive, FS_Path archivePath,
+                                             FS_Path filePath, u32 openFlags, u32 attributes)
+{
+    char path[512];
+    int fd;
+
+    (void)archivePath;
+    (void)attributes;
+    *out = 0;
+    if (archive != ARCHIVE_SDMC || filePath.type != PATH_ASCII || openFlags != FS_OPEN_READ
+     || snprintf(path, sizeof(path), "sdmc:%s", (const char *)filePath.data) >= (int)sizeof(path))
+        return -1;
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    *out = (Handle)fd + 1;
+    return 0;
+}
+static inline Result FSFILE_Read(Handle handle, u32 *bytesRead, u64 offset, void *buffer, u32 size)
+{
+    ssize_t got = pread((int)handle - 1, buffer, size, (off_t)offset);
+
+    *bytesRead = got > 0 ? (u32)got : 0;
+    return got < 0 ? -1 : 0;
+}
+static inline Result FSFILE_GetSize(Handle handle, u64 *size)
+{
+    struct stat st;
+
+    if (fstat((int)handle - 1, &st) != 0)
+        return -1;
+    *size = (u64)st.st_size;
+    return 0;
+}
+static inline Result FSFILE_Close(Handle handle)
+{
+    return close((int)handle - 1) == 0 ? 0 : -1;
 }
 
 /* Kernel and firmware versions (3ds_prof.c's identity line). */

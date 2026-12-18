@@ -141,6 +141,13 @@ typedef enum
 
 typedef enum { GPU_VERTEX_SHADER = 0x0, GPU_GEOMETRY_SHADER = 0x1 } GPU_SHADER_TYPE;
 
+#define GPU_TEV_BUFFER_WRITE_CONFIG(stage0, stage1, stage2, stage3) \
+    ((stage0) | ((stage1) << 1) | ((stage2) << 2) | ((stage3) << 3))
+/* The PICA's shadow pass (SHADOW QUALITY HIGH) is not made by the shim:
+ * C3D_TexInitShadow fails, so the caller keeps LOW. */
+typedef enum { GPU_FRAGOPMODE_GL = 0, GPU_FRAGOPMODE_GAS_ACC = 1, GPU_FRAGOPMODE_SHADOW = 3 } GPU_FRAGOPMODE;
+static inline void C3D_FragOpMode(GPU_FRAGOPMODE mode) { (void)mode; }
+static inline void C3D_FragOpShadow(float scale, float bias) { (void)scale; (void)bias; }
 #define GPU_TEVSOURCES(a, b, c) (((a)) | ((b) << 4) | ((c) << 8))
 #define GPU_TEVOPERANDS(a, b, c) (((a)) | ((b) << 4) | ((c) << 8))
 
@@ -159,6 +166,13 @@ enum { GX_TRANSFER_SCALE_NO = 0, GX_TRANSFER_SCALE_X = 1, GX_TRANSFER_SCALE_XY =
 /* Texture-copy mode: `size` bytes from `src` to `dst`, each side in lines of
  * (dim & 0xFFFF) * 16 bytes with (dim >> 16) * 16 bytes skipped after each. */
 Result GX_TextureCopy(u32 *src, u32 srcDim, u32 *dst, u32 dstDim, u32 size, u8 flags);
+/* Memory fill: [start, end) with `value` in 16, 24 or 32-bit units. */
+#define GX_FILL_TRIGGER 0x001
+#define GX_FILL_16BIT_DEPTH 0x000
+#define GX_FILL_24BIT_DEPTH 0x100
+#define GX_FILL_32BIT_DEPTH 0x200
+void C3D_SyncMemoryFill(u32 *buf0a, u32 buf0v, u32 *buf0e, u16 control0, u32 *buf1a, u32 buf1v, u32 *buf1e,
+                        u16 control1);
 
 /* ── Memory pools (linear heap, VRAM) ──────────────────────────────────── */
 void *linearAlloc(size_t size);
@@ -224,6 +238,15 @@ void Mtx_RotateY(C3D_Mtx *mtx, float angle, bool bRightSide);
 void Mtx_RotateZ(C3D_Mtx *mtx, float angle, bool bRightSide);
 void Mtx_Ortho(C3D_Mtx *mtx, float left, float right, float bottom, float top, float near, float far,
                bool isLeftHanded);
+/* The 3DS's tilted ortho is for its portrait framebuffers; the shim's
+ * targets are upright, so it is the plain one. */
+static inline void Mtx_OrthoTilt(C3D_Mtx *mtx, float left, float right, float bottom, float top, float near,
+                                 float far, bool isLeftHanded)
+{
+    Mtx_Ortho(mtx, left, right, bottom, top, near, far, isLeftHanded);
+}
+/* Inverts in place; the determinant (0: left as it was). */
+float Mtx_Inverse(C3D_Mtx *out);
 void Mtx_Persp(C3D_Mtx *mtx, float fovy, float aspect, float near, float far, bool isLeftHanded);
 void Mtx_PerspStereo(C3D_Mtx *mtx, float fovy, float aspect, float near, float far, float iod,
                      float screen, bool isLeftHanded);
@@ -236,6 +259,7 @@ void Mtx_LookAt(C3D_Mtx *out, C3D_FVec cameraPosition, C3D_FVec cameraTarget, C3
 typedef struct
 {
     int program; /* index into the shim's GLSL programs */
+    u32 mainOffset, endmainOffset; /* the PICA's code span: 0 here */
 } DVLE_s;
 typedef struct
 {
@@ -273,6 +297,14 @@ typedef struct C3D_Tex
 
 bool C3D_TexInit(C3D_Tex *tex, u16 width, u16 height, GPU_TEXCOLOR format);
 bool C3D_TexInitVRAM(C3D_Tex *tex, u16 width, u16 height, GPU_TEXCOLOR format);
+static inline bool C3D_TexInitShadow(C3D_Tex *tex, u16 width, u16 height)
+{
+    (void)width;
+    (void)height;
+    memset(tex, 0, sizeof(*tex));
+    return false;
+}
+static inline void C3D_TexShadowParams(bool perspective, float bias) { (void)perspective; (void)bias; }
 void C3D_TexDelete(C3D_Tex *tex);
 void C3D_TexFlush(C3D_Tex *tex);
 void C3D_TexBind(int unitId, C3D_Tex *tex);
@@ -305,6 +337,8 @@ C3D_RenderTarget *C3D_RenderTargetCreateFromTex(C3D_Tex *tex, GPU_TEXFACE face, 
 void C3D_RenderTargetDelete(C3D_RenderTarget *target);
 void C3D_RenderTargetClear(C3D_RenderTarget *target, C3D_ClearBits clearBits, u32 clearColor, u32 clearDepth);
 bool C3D_FrameDrawOn(C3D_RenderTarget *target);
+/* GL orders a target's writes before its reads itself: nothing to split. */
+static inline void C3D_FrameSplit(u8 flags) { (void)flags; }
 void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h);
 void C3D_SetScissor(GPU_SCISSORMODE mode, u32 left, u32 top, u32 right, u32 bottom);
 
@@ -349,6 +383,9 @@ static inline void C3D_FixedAttribSet(int id, float x, float y, float z, float w
 }
 
 /* ── Uniforms (c3d/uniforms.h) ─────────────────────────────────────────── */
+#define C3D_FVUNIF_COUNT 96
+/* The float registers as last set, per shader type (citro3d's own array). */
+extern C3D_FVec C3D_FVUnif[2][C3D_FVUNIF_COUNT];
 C3D_FVec *C3D_FVUnifWritePtr(GPU_SHADER_TYPE type, int id, int size);
 static inline void C3D_FVUnifSet(GPU_SHADER_TYPE type, int id, float x, float y, float z, float w)
 {

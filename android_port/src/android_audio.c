@@ -166,6 +166,7 @@ static bool OpenStream(void)
 
 bool CtrAudio_Init(void)
 {
+    sStats.lowest = UINT32_MAX;
     return OpenStream();
 }
 
@@ -202,7 +203,6 @@ void AndroidAudio_SetPaused(bool paused)
 void CtrAudio_Queue(const int32_t *interleaved, int frames)
 {
     unsigned written, read, room;
-    int32_t peak = 0;
 
     if (atomic_load(&sDead))
     {
@@ -235,14 +235,16 @@ void CtrAudio_Queue(const int32_t *interleaved, int frames)
             if (sample > 32767) sample = 32767;
             else if (sample < -32768) sample = -32768;
             dst[c] = (int16_t)sample;
-            if (sample < 0) sample = -sample;
-            if (sample > peak) peak = sample;
         }
     }
     atomic_store_explicit(&sWritten, written + (unsigned)frames, memory_order_release);
     ++sStats.frames;
-    sStats.peak = (uint32_t)peak;
-    sStats.queued = (written + (unsigned)frames - read) / 701u;
+    {
+        uint32_t queued = (written + (unsigned)frames - read) / 701u;
+
+        if (queued < sStats.lowest)
+            sStats.lowest = queued;
+    }
     /* Every 10 s: how the stream keeps up, for hearing a crackle again. */
     if (sStats.frames % 600 == 0)
         CtrLog_Write(CTR_LOG_AUDIO, "AAudio: depth %.0f frames, rate %.1f Hz, underruns %u, drops %u",

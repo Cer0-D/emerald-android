@@ -29,6 +29,7 @@
 #include "3ds_platform.h"
 #include "3ds_video.h"
 #include "3ds_bottom.h"
+#include "3ds_top_panel.h"
 #include "citro3d.h"
 #include "ctr_voxel.h"
 #include "voxel_swoop.h"
@@ -950,6 +951,7 @@ static struct
 
 static bool FieldLightShown(void);
 static int FieldLightHalf(int dy);
+void AndroidTopPanel_Paint(uint32_t *out, int width, int height); /* android_top_panel.c */
 
 /* A window edge is 8 bits: 255 as the far edge means the screen's edge on a
  * wider screen (3ds_video.c WindowEdge). */
@@ -1492,6 +1494,46 @@ void CtrVideo_SetLineWindow(const uint16_t *values, unsigned lines, bool both)
 {
     (void)values; (void)lines; (void)both;
 }
+/* Like the scroll and window lines above, not drawn line by line here. */
+void CtrVideo_SetLineAlpha(const uint16_t *values, unsigned lines) { (void)values; (void)lines; }
+void CtrVideo_SetLineWindowInside(const uint16_t *values) { (void)values; }
+void CtrVideo_NoteLineDropped(void) {}
+
+/* The cable car's covering stage and the contest hall's (3ds_video.c): drawn
+ * as the ordinary stage here. */
+void CtrVideo_SetStageCovered(bool covered) { (void)covered; }
+void CtrVideo_SetStageContest(bool contest) { (void)contest; }
+void CtrVideo_LookDown(bool on) { (void)on; }
+
+/* No OBJ VRAM tracking here: nothing is compared, so whatever was made from
+ * it is made again (3ds_video.h). */
+uint32_t CtrVideo_VramToken(void) { return 0; }
+bool CtrVideo_ObjVramSyncChanged(unsigned offset, unsigned bytes, uint32_t token, bool *changed)
+{
+    (void)offset; (void)bytes; (void)token;
+    *changed = true;
+    return false;
+}
+void CtrVideo_PagesGapRevoke(void) {}
+
+/* The 3DS's GPU queue and its counters (video/gpu.inc). */
+void CtrVideo_GpuOpsFlush(void) {}
+void CtrVideo_VoxelTerrainPart(void) {}
+void CtrVideo_VoxelTerrainRecorded(void) {}
+void CtrVideo_TexelsWritten(void) {}
+
+/* The Fly cinematic (video/compose.inc) is not drawn here: never possible,
+ * so Fly plays as the GBA's. */
+bool CtrVideo_FlyPossible(void) { return false; }
+bool CtrVideo_FlyBegin(float dirX, float dirZ) { (void)dirX; (void)dirZ; return false; }
+bool CtrVideo_FlyHovers(void) { return false; }
+bool CtrVideo_FlyBusy(void) { return false; }
+bool CtrVideo_FlyLanding(float *share) { (void)share; return false; }
+bool CtrVideo_FlyProgress(float *share) { (void)share; return false; }
+bool CtrVideo_FlyActive(void) { return false; }
+bool CtrVideo_FlySkyShown(void) { return false; }
+bool CtrVideo_FlySky(unsigned *frame, unsigned *frames) { (void)frame; (void)frames; return false; }
+void CtrVideo_FlyCancel(void) {}
 
 void CtrVideo_SetFieldLight(bool on, int x, int y, int radius)
 {
@@ -4066,6 +4108,59 @@ static bool BattleWorldFrame(void)
  * the map has one, the 2D field otherwise, black while a map just entered is
  * still being built. True when the world is drawn.
  */
+/*
+ * The voxel world's memory follows its option, as 3ds_video.c's
+ * VoxelVramManage has it: the world starts parked (CtrVoxel_Init) and is
+ * claimed on the first frame a screen it shows on (the field, a battle, a
+ * transition) is reached with the option on; given back a second after the
+ * option goes off, the world no longer drawn. A claim that fails leaves the
+ * field in 2D and is tried again every two seconds.
+ */
+#define VOXEL_PARK_FRAMES 60u
+#define VOXEL_UNPARK_RETRY_FRAMES 120u
+static void VoxelVramManage(void)
+{
+    static bool sReached;
+    static uint32_t sUnwanted, sRetryFrame;
+
+    if (!sReached && (CtrGame_IsOverworld() || sBattle || sTransition))
+    {
+        sReached = true;
+        CtrLog_Write(CTR_LOG_VIDEO, "VOXEL: a screen the world shows on reached at frame %lu (option %s)",
+                     (unsigned long)sStats.frames, CtrSettings_Voxel() ? "on" : "off");
+    }
+    if (!CtrSettings_Voxel() || !sReached)
+    {
+        /* A voxel battle ends when the field's world next updates: with the
+         * world off on the way back, never - no battle on show, it is over. */
+        if (CtrVoxel_InBattle() && !sBattle)
+            CtrVoxel_EndBattle();
+        if (++sUnwanted >= VOXEL_PARK_FRAMES && CtrVoxel_HoldsVram() && !CtrVoxel_InBattle()
+            && !VoxelSwoop_Active(&sSwoop))
+            CtrVoxel_ParkVram();
+        return;
+    }
+    sUnwanted = 0;
+    if (sStats.frames < sRetryFrame)
+        return;
+    if (CtrVoxel_HoldsVram())
+    {
+        /* Brought back without its building pages: asked for again. */
+        if (CtrVoxel_PagesMissing() && !sBattle && !sTransition && !VoxelSwoop_Active(&sSwoop)
+            && !CtrVoxel_ClaimPages())
+            sRetryFrame = sStats.frames + VOXEL_UNPARK_RETRY_FRAMES;
+        return;
+    }
+    if (CtrVoxel_UnparkVram())
+        CtrLog_Write(CTR_LOG_VIDEO, "VOXEL: arenas claimed at frame %lu", (unsigned long)sStats.frames);
+    else
+    {
+        sRetryFrame = sStats.frames + VOXEL_UNPARK_RETRY_FRAMES;
+        CtrLog_Write(CTR_LOG_ERROR, "VOXEL: no room to bring the world back; the field in 2D, retrying in %u frames",
+                     VOXEL_UNPARK_RETRY_FRAMES);
+    }
+}
+
 static bool VoxelFrame(bool *blankOut, float *fade2d)
 {
     bool field = !sStage && sCentred == CTR_CENTRED_NONE && !sBattle && CtrGame_IsOverworld();
@@ -4159,6 +4254,9 @@ void CtrVideo_Present(void)
         eglMakeCurrent(sDpy, sSurf[0], sSurf[0], sCtx);
     else if (sSurf[1] != EGL_NO_SURFACE)
         eglMakeCurrent(sDpy, sSurf[1], sSurf[1], sCtx);
+    /* (with the context current: a park deletes the world's textures) */
+    if (sVoxelReady)
+        VoxelVramManage();
     sBottomInUse = sMem.regs && !sStage
                 && (BottomWindowScreen(sCentred) || (!sBottomNative && BottomWholeScreen(sCentred)));
     sWholeShown = sBottomInUse && BottomWholeScreen(sCentred);
@@ -4230,6 +4328,15 @@ void CtrVideo_Present(void)
     }
     if (!holdTop && sVoxelReady)
         BoxFrame();
+    /* The bottom screen's panel for the top (3ds_top_panel.h) in place of
+     * the game's picture, while it is asked for. */
+    bool panel = CtrTopPanel_Active();
+    if (panel)
+    {
+        voxel = battleWorld = battle2d = stage = false;
+        AndroidTopPanel_Paint(sTop, TOP_W, TOP_H);
+    }
+    CtrTopPanel_Tick();
     if (AndroidLog_FatalReason())
     {
         voxel = battleWorld = battle2d = stage = false;
@@ -4261,7 +4368,7 @@ void CtrVideo_Present(void)
             ComposeStage();
             composed = true;
         }
-        if (!holdTop && VoxelSwoop_Active(&sSwoop) && (swoop.flash > 0.005f || swoop.bloom > 0.005f) && sVoxelReady)
+        if (!holdTop && !panel && VoxelSwoop_Active(&sSwoop) && (swoop.flash > 0.005f || swoop.bloom > 0.005f) && sVoxelReady)
         {
             /* The swoop's light over whichever field is drawn. */
             if (!composed)
@@ -4278,7 +4385,7 @@ void CtrVideo_Present(void)
          * bottom) keeps the picture it showed last: the composite, when
          * that was the voxel world or a laid-out battle - sTop then holds
          * only what was laid over it. */
-        if (holdTop && sTopComposed && sVoxelReady)
+        if (holdTop && sTopComposed && sVoxelReady && !panel)
             composed = true;
         else if (!holdTop)
             sTopComposed = composed;
