@@ -633,15 +633,15 @@ static void *LoadNow(const char *path, uint32_t *outSize)
     uint32_t size;
     uint8_t *buffer;
     FILE *file;
+    /* A file the pack lacks may be one of the followers' beside it
+     * (OpenExtra): read as any other file, below. */
+    const CtrPakEntry *entry = sBackend == CTR_DATA_PAK && PathValid(path) ? FindEntry(path) : NULL;
 
-    if (sBackend == CTR_DATA_PAK)
+    if (entry != NULL)
     {
         /* One read of exactly the file, straight into its buffer. */
-        const CtrPakEntry *entry = PathValid(path) ? FindEntry(path) : NULL;
         CtrDataRead result = CTR_DATA_READ_NOMEM;
 
-        if (entry == NULL)
-            return NULL;
         size = entry->rawSize;
         buffer = malloc((size_t)size + 1);
         if (buffer == NULL || (result = PakReadEntry(entry, buffer)) != CTR_DATA_READ_OK)
