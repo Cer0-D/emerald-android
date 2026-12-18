@@ -36,6 +36,7 @@
 #include "voxel_battle.h"
 #include "3ds_battle_hud.h"
 #include "ctr_battle_layout.h"
+#include "ctr_contest_layout.h"
 #include "3ds_corner_art.h"
 #include "3ds_daynight.h"
 #include "../../3ds_port/compat/ctr_gba_battle.h"
@@ -64,8 +65,11 @@ static inline uint16_t Reg(unsigned offset) { return sMem.regs[offset >> 1]; }
 /* Hints from the game (3ds_video.h) that this renderer uses. */
 static bool sStage, sBattle, sTransition, sHoldTop, sStageZoomed, sFieldBanner;
 /* The cable car, scaled up until its picture covers the top screen, the rows
- * that do not fit cut off. */
-static bool sStageCovered;
+ * that do not fit cut off; the contest hall, its stage doubled and its boxes
+ * on the bottom screen (ctr_contest_layout.h). */
+static bool sStageCovered, sStageContest;
+/* RenderPicture composes the contest hall: the boxes' column is left out. */
+static bool sContestCut;
 /* The 2D field's text layer: 3ds_video.c draws BG0 moved right by this much
  * and unwrapped (CTR_FIELD_UI_SHIFT), its 32 columns only reaching 256px:
  * the standard text box (x 16..232) centred on the screen. */
@@ -1429,6 +1433,17 @@ static void RenderPicture(int width, int height, int ox, int oy)
                 else
                     enable = winOut & 0x3F;
             }
+            /* The contest hall: right of its boxes' edge, not the boxes
+             * (BG0, their text, hearts and symbols; BG2, their frames), nor
+             * the curtain over them while it is up (BG1 on the boxes'
+             * tiles, char base 0); BG1 as a move's animation keeps the
+             * whole width (3ds_video.c, ContestColumnMask). */
+            if (sContestCut && x >= CTR_CONTEST_BOXES_X)
+            {
+                enable &= ~5u;
+                if ((dispcnt & 0x200) && ((Reg(0x0A) >> 2) & 3) == 0)
+                    enable &= ~2u;
+            }
             if (sOverlay)
             {
                 row[x] = OverlayPixel(x, enable, bgOn[0], objOn, bldcnt, blendMode, eva, evy);
@@ -1788,10 +1803,10 @@ void CtrVideo_SetLineAlpha(const uint16_t *values, unsigned lines)
 /* Other registers line by line show entry 0's value (as on the 3DS). */
 void CtrVideo_NoteLineDropped(void) {}
 
-/* The cable car's covering stage (3ds_video.c): StageRender lays it out;
- * the contest hall's is drawn as the ordinary stage here. */
+/* The cable car's covering stage and the contest hall's (3ds_video.c):
+ * StageRender and ComposeStage lay them out. */
 void CtrVideo_SetStageCovered(bool covered) { sStageCovered = covered; }
-void CtrVideo_SetStageContest(bool contest) { (void)contest; }
+void CtrVideo_SetStageContest(bool contest) { sStageContest = contest; }
 /*
  * Look below (3ds_video.c, overlays.inc DrawLookDown): while the bottom
  * screen has the player's attention (CtrVideo_LookDown: the column in focus,
@@ -4485,6 +4500,16 @@ static void StageRender(void)
     sStageMenu = StageCentredFill();
     CornerPrepare();
 
+    if (!sStageMenu && sStage && sStageContest)
+    {
+        /* The contest hall: the GBA picture as it is, laid out by
+         * ComposeStage. */
+        sStageScale = -1.0f;
+        sContestCut = true;
+        RenderPicture(GBA_W, GBA_H, 0, 0);
+        sContestCut = false;
+        return;
+    }
     if (!sStageMenu && (leaves || (sStage && sStageCovered) || StageLetterbox()))
     {
         /* The cable car covers the screen as the leaves do: the width
@@ -4517,10 +4542,48 @@ static void StageRender(void)
     sOrgX = 0;
 }
 
+/*
+ * The contest hall (ctr_contest_layout.h, 3ds_video.c ContestBlit): the
+ * stage, the GBA picture's x 0..200 doubled, sharp, down to where the text
+ * box starts; then the text box 1:1 over the bottom 48 lines, from the
+ * picture's rows 112..160. The box has no right edge of its own (the first
+ * contestant box's column draws it): its left cap, columns 0..144 with the
+ * message, the cap's last column carried on, and the cap mirrored on the
+ * right. A wider screen than the 3DS's has the stage centred.
+ */
+static void ComposeContest(void)
+{
+    const float zoom = CTR_CONTEST_ZOOM, vw = CTR_CONTEST_VIEW_W, box = 48.0f;
+    const float vh = (TOP_H - box) / zoom, dx = (TOP_W - vw * zoom) * 0.5f, y = TOP_H - box;
+    const float tw = TOP_W, th = TOP_H;
+
+    Quad(sOverlayTex, false, QUAD_TEXTURE, dx, 0, dx + vw * zoom, TOP_H - box, 0, 0, vw / tw, vh / th,
+         1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, 0, y, CTR_CONTEST_BOXES_X, TOP_H, 0, 112 / th,
+         CTR_CONTEST_BOXES_X / tw, 160 / th, 1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, CTR_CONTEST_BOXES_X, y, TOP_W - 8, TOP_H, 7 / tw, 112 / th,
+         8 / tw, 160 / th, 1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, TOP_W - 8, y, TOP_W, TOP_H, 8 / tw, 112 / th, 0, 160 / th,
+         1, 1, 1, 1, 1, 1);
+}
+
 static void ComposeStage(void)
 {
     const float w = STAGE_VIEW_W * STAGE_ZOOM, x0 = (TOP_W - w) * 0.5f;
 
+    if (sStageScale < 0.0f)
+    {
+        HiResSurfaces();
+        QuadTargetScaled(sCompositeFbo, TOP_W, TOP_H, sRenderScale);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glBindTexture(GL_TEXTURE_2D, sOverlayTex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TOP_W, TOP_H, GL_RGBA, GL_UNSIGNED_BYTE, sTop);
+        glDisable(GL_BLEND);
+        ComposeContest();
+        return;
+    }
     if (sStageScale > 0.0f)
     {
         /* Letterboxed: the picture's rows [y0, y1) magnified and centred. */
