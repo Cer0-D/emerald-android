@@ -3388,6 +3388,14 @@ static float BattleScenerySway(unsigned reg)
     return (float)((int)((Reg(reg) + 128) & 255) - 128);
 }
 
+/* OPTIONS > SCENE > SPEED EFFECTS (3ds_extras.c, battle_speed_fx): the zoom
+ * blur and the speed lines of the entrance; the flight, the vignette, the
+ * cinema bars and the flash stay without them. */
+static bool BattleIntroSpeedEffects(void)
+{
+    return CtrSettings_GetInt("battle_speed_fx", 1) != 0;
+}
+
 /* The entrance's zoom blur: two copies of the world magnified about the
  * screen's middle, while the camera travels. */
 static void BattleIntroBlur(const CtrVoxelBattleIntro *intro)
@@ -3396,7 +3404,7 @@ static void BattleIntroBlur(const CtrVoxelBattleIntro *intro)
     const float taps[2][2] = {{0.035f, 0.50f}, {0.080f, 0.32f}};
     float s = intro->speed;
 
-    if (s < 0.04f || (Reg(0) & 128))
+    if (s < 0.04f || (Reg(0) & 128) || !BattleIntroSpeedEffects())
         return;
     BlendOver();
     for (int i = 0; i < 2; i++)
@@ -3414,7 +3422,7 @@ static void BattleIntroAtmosphere(const CtrVoxelBattleIntro *intro)
     float shade = fmaxf(0.60f * intro->flight, 0.30f * intro->bars);
 
     BlendOver();
-    if (intro->speed > 0.04f)
+    if (intro->speed > 0.04f && BattleIntroSpeedEffects())
         for (unsigned i = 0; i < BATTLE_INTRO_STREAKS; ++i)
         {
             uint32_t h = (i + 1) * 2654435761u;
