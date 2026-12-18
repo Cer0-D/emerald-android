@@ -496,16 +496,17 @@ void CtrSettings_SetVoxelBlur(bool on)
  */
 bool CtrSettings_VoxelShadowsHigh(void)
 {
-#ifdef PLATFORM_ANDROID
-    /* HIGH samples a PICA shadow map, which the GLES shim does not make:
-     * the Thor keeps the shadows it always had (LOW). */
-    return false;
-#else
     static int sNewModel = -1;
     int value = CtrSettings_GetInt("voxel_shadows", 0);
 
     if (value == 1 || value == 2)
         return value == 2;
+#ifdef PLATFORM_ANDROID
+    /* An Android device has a New 3DS's room for it and more: HIGH (the
+     * shim's shadow map, android_c3d.c). */
+    (void)sNewModel;
+    return true;
+#else
     if (sNewModel < 0)
     {
         bool newModel = false;

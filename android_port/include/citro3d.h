@@ -34,7 +34,7 @@
 /* ── GPU enums (gpu/enums.h) ───────────────────────────────────────────── */
 typedef enum { GPU_NEAREST = 0, GPU_LINEAR = 1 } GPU_TEXTURE_FILTER_PARAM;
 typedef enum { GPU_CLAMP_TO_EDGE = 0, GPU_CLAMP_TO_BORDER = 1, GPU_REPEAT = 2, GPU_MIRRORED_REPEAT = 3 } GPU_TEXTURE_WRAP_PARAM;
-typedef enum { GPU_TEX_2D = 0, GPU_TEX_CUBE_MAP = 1 } GPU_TEXTURE_MODE_PARAM;
+typedef enum { GPU_TEX_2D = 0, GPU_TEX_CUBE_MAP = 1, GPU_TEX_SHADOW_2D = 2 } GPU_TEXTURE_MODE_PARAM;
 typedef enum { GPU_TEXFACE_2D = 0 } GPU_TEXFACE;
 typedef enum { GPU_TEXUNIT0 = 1, GPU_TEXUNIT1 = 2, GPU_TEXUNIT2 = 4 } GPU_TEXUNIT;
 #define GPU_TEXTURE_MAG_FILTER(v) (((v) & 1) << 1)
@@ -143,10 +143,17 @@ typedef enum { GPU_VERTEX_SHADER = 0x0, GPU_GEOMETRY_SHADER = 0x1 } GPU_SHADER_T
 
 #define GPU_TEV_BUFFER_WRITE_CONFIG(stage0, stage1, stage2, stage3) \
     ((stage0) | ((stage1) << 1) | ((stage2) << 2) | ((stage3) << 3))
-/* The PICA's shadow pass (SHADOW QUALITY HIGH) is not made by the shim:
- * C3D_TexInitShadow fails, so the caller keeps LOW. */
+/*
+ * The PICA's shadow pass (SHADOW QUALITY HIGH): a shadow texture
+ * (C3D_TexInitShadow) is a GL depth texture compared in hardware. Drawn on in
+ * GPU_FRAGOPMODE_SHADOW, a fragment writes its depth where it is nearer the
+ * light, if its colour's green is 0 (full shadow); green 1 writes nothing
+ * (the soft partial light the PICA keeps is not made). Sampled on texture
+ * unit 0 at texcoord0 (u, v) with texcoord0w the depth compared: 1 lit, 0 in
+ * shadow, filtered as the texture is; outside the map, lit.
+ */
 typedef enum { GPU_FRAGOPMODE_GL = 0, GPU_FRAGOPMODE_GAS_ACC = 1, GPU_FRAGOPMODE_SHADOW = 3 } GPU_FRAGOPMODE;
-static inline void C3D_FragOpMode(GPU_FRAGOPMODE mode) { (void)mode; }
+void C3D_FragOpMode(GPU_FRAGOPMODE mode);
 static inline void C3D_FragOpShadow(float scale, float bias) { (void)scale; (void)bias; }
 #define GPU_TEVSOURCES(a, b, c) (((a)) | ((b) << 4) | ((c) << 8))
 #define GPU_TEVOPERANDS(a, b, c) (((a)) | ((b) << 4) | ((c) << 8))
@@ -297,13 +304,7 @@ typedef struct C3D_Tex
 
 bool C3D_TexInit(C3D_Tex *tex, u16 width, u16 height, GPU_TEXCOLOR format);
 bool C3D_TexInitVRAM(C3D_Tex *tex, u16 width, u16 height, GPU_TEXCOLOR format);
-static inline bool C3D_TexInitShadow(C3D_Tex *tex, u16 width, u16 height)
-{
-    (void)width;
-    (void)height;
-    memset(tex, 0, sizeof(*tex));
-    return false;
-}
+bool C3D_TexInitShadow(C3D_Tex *tex, u16 width, u16 height);
 static inline void C3D_TexShadowParams(bool perspective, float bias) { (void)perspective; (void)bias; }
 void C3D_TexDelete(C3D_Tex *tex);
 void C3D_TexFlush(C3D_Tex *tex);

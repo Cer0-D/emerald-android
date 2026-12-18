@@ -101,6 +101,19 @@ void *vramAlloc(size_t size) { return PoolAlloc(1, size, 0x80); }
 void vramFree(void *mem) { PoolFree(mem); }
 u32 vramSpaceFree(void) { return (u32)(VRAM_BUDGET - sPoolUsed[1]); }
 uint32_t CtrGpuMem_LargestVram(void) { return vramSpaceFree(); }
+/* The pools are not in pieces: the room left once `gone` were freed too. */
+uint32_t CtrGpuMem_LargestVramWithout(void *const *gone, unsigned count)
+{
+    uint32_t room = vramSpaceFree();
+
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const PoolHeader *h = gone[i] ? (const PoolHeader *)((const uint8_t *)gone[i] - sizeof(PoolHeader)) : NULL;
+        if (h && h->magic == POOL_MAGIC && (h->pool & 1) == 1)
+            room += h->size;
+    }
+    return room;
+}
 
 /* ── Texture cache ─────────────────────────────────────────────────────── */
 /*
@@ -122,9 +135,15 @@ typedef struct
     bool used;
     u32 param;               /* the sampler state last applied */
     u32 lastUse;
+    bool depth;              /* a shadow texture: GL depth, compared (C3D_TexInitShadow) */
 } TexEntry;
 
 static TexEntry sTex[MAX_TEXTURES];
+
+static bool IsShadowTex(const C3D_Tex *tex)
+{
+    return tex != NULL && ((tex->param >> 28) & 7) == GPU_TEX_SHADOW_2D;
+}
 static unsigned sTexCount;
 static u32 sUseClock;
 static pthread_mutex_t sTexLock = PTHREAD_MUTEX_INITIALIZER;
@@ -244,6 +263,7 @@ static TexEntry *FindEntry(const C3D_Tex *tex, bool create)
     free->fmt = tex->fmt;
     free->size = (size_t)tex->width * tex->height * C3D_TexFmtBits(tex->fmt) / 8;
     free->param = 0xFFFFFFFFu;
+    free->depth = IsShadowTex(tex);
     {
         /* In the linear heap: written by the CPU without a flush of its own
          * (C3D_FrameEnd flushes the whole heap on the 3DS), so compared with
@@ -395,6 +415,18 @@ static void ApplyParam(TexEntry *e, u32 param)
     if (e->param == param)
         return;
     e->param = param;
+    if (e->depth)
+    {
+        /* Compared with the depth given, filtered as the PICA filters it;
+         * past its edges the shader has it lit (the PICA's white border). */
+        GLint filter = (param & GPU_TEXTURE_MAG_FILTER(1)) ? GL_LINEAR : GL_NEAREST;
+
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        return;
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (param & GPU_TEXTURE_MAG_FILTER(1)) ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (param & GPU_TEXTURE_MIN_FILTER(1)) ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wraps[(param >> 12) & 3]);
@@ -410,6 +442,14 @@ static void CreateGlSized(TexEntry *e, int width, int height)
     glGenTextures(1, &e->gl);
     GlForgetTextures();
     glBindTexture(GL_TEXTURE_2D, e->gl);
+    if (e->depth)
+    {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, width, height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT,
+                     NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+        return;
+    }
     glTexImage2D(GL_TEXTURE_2D, 0, f.internal, width, height, 0, f.format, f.type, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, f.swizzle[0]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, f.swizzle[1]);
@@ -552,6 +592,16 @@ bool C3D_TexInitVRAM(C3D_Tex *tex, u16 width, u16 height, GPU_TEXCOLOR format)
     tex->width = width;
     tex->height = height;
     tex->param = GPU_TEXTURE_MODE(GPU_TEX_2D) | GPU_TEXTURE_MAG_FILTER(GPU_LINEAR) | GPU_TEXTURE_MIN_FILTER(GPU_NEAREST);
+    return true;
+}
+
+bool C3D_TexInitShadow(C3D_Tex *tex, u16 width, u16 height)
+{
+    /* VRAM as the PICA's, for the budget; the depth lives in GL alone. */
+    if (!C3D_TexInitVRAM(tex, width, height, GPU_RGBA8))
+        return false;
+    tex->param = GPU_TEXTURE_MODE(GPU_TEX_SHADOW_2D) | GPU_TEXTURE_MAG_FILTER(GPU_LINEAR)
+               | GPU_TEXTURE_MIN_FILTER(GPU_LINEAR);
     return true;
 }
 
@@ -837,6 +887,7 @@ static const char kVertexPrologue[] =
     "out vec2 vTc0;\n"
     "out vec2 vTc1;\n"
     "out vec2 vTc2;\n"
+    "out float vTc0w;\n"
     "vec4 Pica(vec4 p) { return vec4(p.x, p.y, 2.0 * (p.z * uDepth.x + uDepth.y * p.w) - p.w, p.w); }\n";
 
 /* voxel.v.pica and voxel_plain.v.pica declare the same uniforms, in the same
@@ -874,6 +925,7 @@ static const VertexProgram kPrograms[] = {
         "  p.z -= c[18].z * clamp((shade - c[18].w) * 50.0, 0.0, 1.0);\n"
         "  gl_Position = Pica(p);\n"
         "  vTc0 = vec2(dot(c[15], r1), dot(c[16], r1)) + c[18].x * v1.xy;\n"
+        "  vTc0w = dot(c[17], r1);\n"
         "  vTc2 = v1.xy;\n"
         "  vTc1 = vec2(dot(c[13], r0), dot(c[14], r0)) + c[18].y * v1.xy;\n"
         VOXEL_SHADE_AND_HAZE
@@ -893,6 +945,7 @@ static const VertexProgram kPrograms[] = {
         "  if (c[12].w > 0.0) { r1.x = dot(c[4], r7); r1.y = dot(c[5], r7); }\n"
         "  float shade = 0.00006103515625 * v0.w;\n"
         "  vTc0 = v1.xy;\n"
+        "  vTc0w = 0.0;\n"
         "  vTc2 = v1.xy;\n"
         "  vTc1 = vec2(dot(c[13], r0), dot(c[14], r0));\n"
         VOXEL_SHADE_AND_HAZE
@@ -924,7 +977,7 @@ static const VertexProgram kPrograms[] = {
         "  float lens = min(max(c[19].w * (-c[18].w - r1.z), 0.0), 1.0);\n"
         "  float a = 0.000030517578125 * v0.w * f * lens * haze;\n"
         "  vColor = vec4(a, a, a, haze);\n"
-        "  vTc0 = vec2(0.0); vTc1 = vec2(0.0); vTc2 = vec2(0.0);\n"
+        "  vTc0 = vec2(0.0); vTc1 = vec2(0.0); vTc2 = vec2(0.0); vTc0w = 0.0;\n"
         "}\n",
     },
 };
@@ -1033,11 +1086,13 @@ typedef struct
     C3D_BufInfo buf;
     C3D_FVec fixed[12];
     shaderProgram_s *program;
+    int fragOpMode;
 } C3DState;
 
 static C3DState sState;
 
 C3D_TexEnv *C3D_GetTexEnv(int id) { return &sState.env[id]; }
+void C3D_FragOpMode(GPU_FRAGOPMODE mode) { sState.fragOpMode = (int)mode; }
 void C3D_SetTexEnv(int id, C3D_TexEnv *env) { sState.env[id] = *env; }
 void C3D_DirtyTexEnv(C3D_TexEnv *env) { (void)env; }
 void C3D_TexEnvBufUpdate(int mode, int mask)
@@ -1182,6 +1237,7 @@ struct C3D_RenderTarget_tag
     int width, height;
     C3D_Tex *tex;
     const void *texData;
+    bool shadow;   /* a shadow texture's: its depth alone */
 };
 
 static C3D_RenderTarget *sDrawOn;
@@ -1254,8 +1310,20 @@ C3D_RenderTarget *AndroidC3D_RenderTargetScaled(C3D_Tex *tex, int depthFmt, floa
         CreateGlSized(e, t->width, t->height);
     glGenFramebuffers(1, &t->fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, e->gl, 0);
-    t->depth = DepthBuffer(t->width, t->height, depthFmt);
+    if (e->depth)
+    {
+        static const GLenum none = GL_NONE;
+
+        t->shadow = true;
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, e->gl, 0);
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+    }
+    else
+    {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, e->gl, 0);
+        t->depth = DepthBuffer(t->width, t->height, depthFmt);
+    }
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         CtrLog_Write(CTR_LOG_ERROR, "C3D: render target %dx%d fmt %d incomplete", t->width, t->height, tex->fmt);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1285,6 +1353,19 @@ void C3D_RenderTargetClear(C3D_RenderTarget *target, C3D_ClearBits clearBits, u3
     GlForget();
     glBindFramebuffer(GL_FRAMEBUFFER, target->fbo);
     glDisable(GL_SCISSOR_TEST);
+    if (target->shadow)
+    {
+        /* Cleared white: nothing nearer the light anywhere. */
+        if (clearBits & C3D_CLEAR_COLOR)
+        {
+            glDepthMask(GL_TRUE);
+            glClearDepthf(1.0f);
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
+        if (sDrawOn)
+            glBindFramebuffer(GL_FRAMEBUFFER, sDrawOn->fbo);
+        return;
+    }
     if (clearBits & C3D_CLEAR_COLOR)
     {
         /* 0xRRGGBBAA */
@@ -1323,7 +1404,9 @@ typedef struct
     u8 bufRgb, bufAlpha;
     u8 alphaTest, alphaFunc;
     u8 textures; /* units with a texture bound */
-    u8 pad[3];
+    u8 shadowRead;  /* unit 0 is a shadow texture, compared */
+    u8 shadowWrite; /* GPU_FRAGOPMODE_SHADOW: the depth written where green is 0 */
+    u8 pad;
 } FragKey;
 
 typedef struct
@@ -1431,16 +1514,24 @@ static void FragmentSource(const FragKey *k, char *src, size_t size)
                  "in vec2 vTc0;\n"
                  "in vec2 vTc1;\n"
                  "in vec2 vTc2;\n"
-                 "uniform sampler2D uTex0, uTex1, uTex2;\n"
+                 "in float vTc0w;\n"
+                 "%s"
+                 "uniform sampler2D uTex1, uTex2;\n"
                  "uniform vec4 uConst[6];\n"
                  "uniform vec4 uBufColor;\n"
                  "uniform float uAlphaRef;\n"
                  "out vec4 oColor;\n"
                  "void main() {\n"
-                 "  vec4 prim = clamp(vColor, 0.0, 1.0);\n");
+                 "  vec4 prim = clamp(vColor, 0.0, 1.0);\n",
+                 k->shadowRead ? "uniform highp sampler2DShadow uTex0;\n" : "uniform sampler2D uTex0;\n");
     for (int u = 0; u < 3; ++u)
     {
-        if (k->textures & (1 << u))
+        if (u == 0 && k->shadowRead)
+            at = AppendF(at, end,
+                         "  vec4 t0 = vec4(1.0);\n"
+                         "  if (all(greaterThanEqual(vTc0, vec2(0.0))) && all(lessThanEqual(vTc0, vec2(1.0))))\n"
+                         "    t0 = vec4(texture(uTex0, vec3(vTc0, vTc0w)));\n");
+        else if (k->textures & (1 << u))
             at = AppendF(at, end, "  vec4 t%d = texture(uTex%d, vTc%d);\n", u, u, u);
         else
             at = AppendF(at, end, "  vec4 t%d = vec4(0.0);\n", u);
@@ -1493,6 +1584,8 @@ static void FragmentSource(const FragKey *k, char *src, size_t size)
         at = AppendF(at, end, "  { int a = int(prev.a * 255.0 + 0.5), r = int(uAlphaRef);\n    if (%s) discard; }\n",
                      tests[k->alphaFunc & 7]);
     }
+    if (k->shadowWrite)
+        at = AppendF(at, end, "  if (prev.g > 0.5) discard;\n");
     at = AppendF(at, end, "  oColor = prev;\n}\n");
 }
 
@@ -1588,6 +1681,9 @@ static Program *ProgramFor(int vertex, const FragKey *key)
 static GLuint sVao, sStream, sIndexStream;
 static size_t sStreamAt, sIndexAt;
 static unsigned sDraws, sStreamBytes;
+/* PrepareDraw's count, and the one BindTargetCopy last copied the target
+ * for: one copy a draw, whichever units read it. */
+static unsigned sPrepared, sCopiedFor;
 
 /*
  * The streams as rings mapped once (GL_EXT_buffer_storage), where the
@@ -1715,6 +1811,57 @@ static void Unpack(u32 abgr, float *out)
     out[3] = (abgr >> 24) / 255.0f;
 }
 
+/* The units a program's stages read. */
+static u8 ReadUnits(const FragKey *k)
+{
+    u8 units = 0;
+
+    for (int s = 0; s < 6; ++s)
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 3; ++i)
+            {
+                unsigned src = (k->src[s][c] >> (4 * i)) & 15;
+
+                if (src == GPU_TEXTURE0) units |= 1;
+                else if (src == GPU_TEXTURE1) units |= 2;
+                else if (src == GPU_TEXTURE2) units |= 4;
+            }
+    return units;
+}
+
+/* The target's picture as it is now, copied, on unit `unit` with `param`'s
+ * filter. */
+static void BindTargetCopy(unsigned unit, u32 param)
+{
+    static GLuint copy;
+    static int copyW, copyH;
+    int w = sDrawOn->width, h = sDrawOn->height;
+    GLint filter = (param & GPU_TEXTURE_MAG_FILTER(1)) ? GL_LINEAR : GL_NEAREST;
+
+    ActiveUnit(unit);
+    if (!copy)
+        glGenTextures(1, &copy);
+    glBindTexture(GL_TEXTURE_2D, copy);
+    if (copyW != w || copyH != h)
+    {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        copyW = w;
+        copyH = h;
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    /* Copied once a draw (every unit reading it then shares the copy). */
+    if (sCopiedFor != sPrepared)
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sDrawOn->fbo);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+        sCopiedFor = sPrepared;
+    }
+    sGl.tex[unit] = copy;
+}
+
 /* GL state, the program and the textures for a draw: false when it cannot be made. */
 static bool PrepareDraw(void)
 {
@@ -1724,6 +1871,7 @@ static bool PrepareDraw(void)
 
     if (!sDrawOn || !sState.program || !sState.program->vertexShader)
         return false;
+    ++sPrepared;
     BuryPending();
     memset(&key, 0, sizeof(key));
     for (int s = 0; s < 6; ++s)
@@ -1746,6 +1894,8 @@ static bool PrepareDraw(void)
     for (int u = 0; u < 3; ++u)
         if (BOUND[u] && BOUND[u]->data)
             key.textures |= (u8)(1 << u);
+    key.shadowRead = (key.textures & 1) && IsShadowTex(BOUND[0]);
+    key.shadowWrite = sState.fragOpMode == GPU_FRAGOPMODE_SHADOW && sDrawOn->shadow;
     {
         /* The draw before's program, most of the time. */
         static Program *last;
@@ -1776,11 +1926,17 @@ static bool PrepareDraw(void)
         glUniform4fv(p->uC, UNIFORMS, &unif[0][0]);
         memcpy(p->unif, unif, sizeof(unif));
     }
-    if (!p->uploaded || p->depth[0] != sState.depthScale || p->depth[1] != sState.depthOffset)
     {
-        glUniform2f(p->uDepth, sState.depthScale, sState.depthOffset);
-        p->depth[0] = sState.depthScale;
-        p->depth[1] = sState.depthOffset;
+        /* The shadow pass writes the PICA's own depth, -z / w, 0 nearest the
+         * light: what texcoord0w is compared with. */
+        float scale = key.shadowWrite ? -1.0f : sState.depthScale, offset = key.shadowWrite ? 0.0f : sState.depthOffset;
+
+        if (!p->uploaded || p->depth[0] != scale || p->depth[1] != offset)
+        {
+            glUniform2f(p->uDepth, scale, offset);
+            p->depth[0] = scale;
+            p->depth[1] = offset;
+        }
     }
     if (p->uConst >= 0 && (!p->uploaded || memcmp(p->consts, consts, sizeof(consts)) != 0))
     {
@@ -1799,9 +1955,21 @@ static bool PrepareDraw(void)
         p->alphaRef = (float)sState.alphaRef;
     }
     p->uploaded = true;
-    for (int u = 0; u < 3; ++u)
-        if (key.textures & (1 << u))
-            PrepareTextureOn(BOUND[u], (unsigned)u);
+    {
+        /* A texture the draw reads that is the target it draws on (the
+         * shadow's blur over the world's picture): read from a copy of it,
+         * as the PICA reads the memory as it was before the draw. */
+        u8 reads = ReadUnits(&key);
+
+        for (int u = 0; u < 3; ++u)
+            if (key.textures & (1 << u))
+            {
+                if ((reads & (1 << u)) && sDrawOn->tex && BOUND[u]->data == sDrawOn->texData)
+                    BindTargetCopy((unsigned)u, BOUND[u]->param);
+                else
+                    PrepareTextureOn(BOUND[u], (unsigned)u);
+            }
+    }
     /* Unit 0 left active, as the video's own draws expect. */
     ActiveUnit(0);
 
@@ -1848,10 +2016,11 @@ static bool PrepareDraw(void)
                     (sState.writeMask & 8) != 0);
         sGl.colorMask = (u8)(sState.writeMask & 15);
     }
-    if (sState.depthTest)
+    if (sState.depthTest || key.shadowWrite)
     {
-        GLenum func = GlTest(sState.depthFunc);
-        bool mask = (sState.writeMask & GPU_WRITE_DEPTH) != 0;
+        /* The shadow pass keeps the nearest depth to the light. */
+        GLenum func = key.shadowWrite ? GL_LESS : GlTest(sState.depthFunc);
+        bool mask = key.shadowWrite || (sState.writeMask & GPU_WRITE_DEPTH) != 0;
 
         if (!sGl.valid || !sGl.depthTest)
             glEnable(GL_DEPTH_TEST);
@@ -1887,7 +2056,7 @@ static bool PrepareDraw(void)
             sGl.cull = cull;
         }
     }
-    if (sState.blend)
+    if (sState.blend && !key.shadowWrite)
     {
         GLenum eq[2] = {GlEquation(sState.blendEq[0]), GlEquation(sState.blendEq[1])};
         GLenum f[4] = {GlBlendFactor(sState.blendFactor[0]), GlBlendFactor(sState.blendFactor[1]),

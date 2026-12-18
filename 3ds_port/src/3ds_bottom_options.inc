@@ -80,10 +80,7 @@ static const OptRowDef sRowsPicture[] = {
     EXTRA_ROW("voxel_stereo"),
 #endif
     EXTRA_ROW("voxel_depth"),
-#ifndef PLATFORM_ANDROID
-    /* HIGH is a PICA shadow map: always LOW on Android (3ds_settings.c) */
     EXTRA_ROW("voxel_shadows"),
-#endif
     EXTRA_ROW("voxel_sprite_filter"),
 };
 static const OptRowDef sRowsEffects[] = {

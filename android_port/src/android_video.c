@@ -2779,6 +2779,9 @@ enum { FIELD_MODE_NONE, FIELD_MODE_PIXEL, FIELD_MODE_VOXEL };
 enum { QUAD_TEXTURE, QUAD_THRESHOLD, QUAD_ALPHA, QUAD_SOLID, QUAD_MIX, QUAD_DIAMOND };
 
 static C3D_Tex sSurfaceTex;
+/* The surface the world is drawn into, for its shadow's blur (ctr_voxel.c
+ * ShadowBlurPass), which reads it back. */
+C3D_Tex *CtrVideo_LogicalTexture(void) { return &sSurfaceTex; }
 static C3D_RenderTarget *sLogical;
 static GLuint sCompositeFbo, sCompositeTex, sBloomFbo, sBloomTex, sOverlayTex, sField2DTex;
 static GLuint sFlashDarkTex, sFlashPoolTex;
@@ -4812,6 +4815,33 @@ static bool BattleWorldFrame(void)
  */
 #define VOXEL_PARK_FRAMES 60u
 #define VOXEL_UNPARK_RETRY_FRAMES 120u
+/*
+ * SHADOW QUALITY's map (3ds_video.c VoxelShadowManage): made when HIGH asks
+ * for it with the world up, given back when LOW does. GL keeps a texture a
+ * queued draw reads alive, so the map may go at once.
+ */
+static void VoxelShadowManage(void)
+{
+    static uint64_t sShadowRetryFrame;
+    static unsigned sShadowClaimFails;
+
+    CtrVoxel_DropShadowMap();
+    if (!CtrVoxel_ShadowMapMissing())
+    {
+        sShadowClaimFails = 0;
+        return;
+    }
+    if (sStats.frames < sShadowRetryFrame || CtrVoxel_InBattle() || sBattle || sTransition
+        || VoxelSwoop_Active(&sSwoop) || sStage)
+        return;
+    if (CtrVoxel_ClaimShadowMap(sShadowClaimFails == 0))
+        return;
+    if (sShadowClaimFails++ == 0)
+        CtrLog_Write(CTR_LOG_ERROR, "VOXEL: no room for the shadow map yet; retrying every %u frames",
+                     VOXEL_UNPARK_RETRY_FRAMES);
+    sShadowRetryFrame = sStats.frames + VOXEL_UNPARK_RETRY_FRAMES;
+}
+
 static void VoxelVramManage(void)
 {
     static bool sReached;
@@ -4843,6 +4873,7 @@ static void VoxelVramManage(void)
         if (CtrVoxel_PagesMissing() && !sBattle && !sTransition && !VoxelSwoop_Active(&sSwoop)
             && !CtrVoxel_ClaimPages())
             sRetryFrame = sStats.frames + VOXEL_UNPARK_RETRY_FRAMES;
+        VoxelShadowManage();
         return;
     }
     if (CtrVoxel_UnparkVram())
