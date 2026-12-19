@@ -49,8 +49,8 @@ final class TouchControls extends View {
         IDLE_CELLS[L] = new int[] {64, 34, 32, 16};  DOWN_CELLS[L] = new int[] {96, 34, 32, 16};
         IDLE_CELLS[A] = new int[] {128, 34, 16, 18}; DOWN_CELLS[A] = new int[] {144, 34, 16, 18};
         IDLE_CELLS[B] = new int[] {0, 50, 16, 18};   DOWN_CELLS[B] = new int[] {16, 50, 16, 18};
-        IDLE_CELLS[START] = new int[] {32, 50, 16, 7};  DOWN_CELLS[START] = new int[] {47, 50, 16, 7};
-        IDLE_CELLS[SELECT] = new int[] {32, 57, 16, 7}; DOWN_CELLS[SELECT] = new int[] {47, 57, 16, 7};
+        IDLE_CELLS[START] = new int[] {32, 50, 15, 7};  DOWN_CELLS[START] = new int[] {47, 50, 15, 7};
+        IDLE_CELLS[SELECT] = new int[] {32, 57, 15, 7}; DOWN_CELLS[SELECT] = new int[] {47, 57, 15, 7};
     }
 
     /* Laid out in onSizeChanged: the d-pad's centre and radius, the round
@@ -120,7 +120,7 @@ final class TouchControls extends View {
         float bw = 32 * k, bh = 16 * k, top = h * 0.04f;
         mBar[L] = new RectF(m * 0.6f, top, m * 0.6f + bw, top + bh);
         mBar[R] = new RectF(w - m * 0.6f - bw, top, w - m * 0.6f, top + bh);
-        float sw = 16 * k, sh = 7 * k, bottom = h - h * 0.05f;
+        float sw = 15 * k, sh = 7 * k, bottom = h - h * 0.05f;
         // Select and Start mirror each other, a third of the way in from
         // under the d-pad towards the middle.
         float selX = mPadX + (w / 2f - mPadX) * 0.3f, startX = w - selX;
