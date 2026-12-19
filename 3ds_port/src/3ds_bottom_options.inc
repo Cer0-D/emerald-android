@@ -74,12 +74,13 @@ static const OptRowDef sRowsCamera[] = {
 };
 static const OptRowDef sRowsPicture[] = {
 #ifdef PLATFORM_ANDROID
-    /* No stereoscopy on the Thor: its row is the walkers' depth's. */
+    /* No stereoscopy on the Thor: its row is the walkers' depth's, and
+     * 3D DEPTH (how far the slider's effect goes) has nothing to scale. */
     EXTRA_ROW("voxel_sprite_depth"),
 #else
     EXTRA_ROW("voxel_stereo"),
-#endif
     EXTRA_ROW("voxel_depth"),
+#endif
     EXTRA_ROW("voxel_shadows"),
     EXTRA_ROW("voxel_sprite_filter"),
 };
