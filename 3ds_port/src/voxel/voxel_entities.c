@@ -1900,17 +1900,96 @@ typedef struct
     unsigned baseX, baseY;
 } DepthFace;
 
-/* Where picture column c, row r (texels, fractions allowed) lies on the face. */
+/*
+ * Where picture column c, row r (texels, fractions allowed) lies on the face,
+ * as the GPU draws the picture there: the card is two triangles (foot left,
+ * foot right, top right) and (foot left, top right, top left)
+ * (VoxelBuilder_Quad), each mapping it on its own. The keystone narrows the
+ * top by up to a sprite pixel, so the four corners blended together put the
+ * outline up to a quarter of a pixel off the drawing, near the diagonal: on
+ * the Thor's screen the board stood apart from the picture it was cut from.
+ */
+static void DepthST(const DepthFace *f, float c, float r, float *s, float *up)
+{
+    *s = (c - f->left) / (f->right - f->left);
+    *up = (f->bottom - r) / (f->bottom - f->top);
+}
+
 static void DepthPoint(const DepthFace *f, float c, float r, float *x, float *y, float *z)
 {
-    float s = (c - f->left) / (f->right - f->left);
-    float up = (f->bottom - r) / (f->bottom - f->top);
-    float fx = f->ax + (f->bx - f->ax) * s, fz = f->az + (f->bz - f->az) * s;
-    float tx = f->tax + (f->tbx - f->tax) * s, tz = f->taz + (f->tbz - f->taz) * s;
+    float s, up;
 
-    *x = fx + (tx - fx) * up;
-    *z = fz + (tz - fz) * up;
+    DepthST(f, c, r, &s, &up);
+    if (s >= up)
+    {
+        /* foot left (1 - s), foot right (s - up), top right (up) */
+        *x = f->ax * (1.0f - s) + f->bx * (s - up) + f->tbx * up;
+        *z = f->az * (1.0f - s) + f->bz * (s - up) + f->tbz * up;
+    }
+    else
+    {
+        /* foot left (1 - up), top left (up - s), top right (s) */
+        *x = f->ax * (1.0f - up) + f->tax * (up - s) + f->tbx * s;
+        *z = f->az * (1.0f - up) + f->taz * (up - s) + f->tbz * s;
+    }
     *y = f->lift + f->topY * up;
+}
+
+/*
+ * The fraction (0..1) of the way from picture point 0 to point 1 where the
+ * line between them crosses the card's diagonal, where the triangles' maps
+ * meet and the picture's rows and columns bend: there a face is cut in two,
+ * so each half lies on the drawing. -1 when it does not cross inside.
+ */
+static float DepthBend(const DepthFace *f, float c0, float r0, float c1, float r1)
+{
+    float s0, u0, s1, u1, d0, d1;
+
+    DepthST(f, c0, r0, &s0, &u0);
+    DepthST(f, c1, r1, &s1, &u1);
+    d0 = s0 - u0;
+    d1 = s1 - u1;
+    if ((d0 > 0.0f && d1 < 0.0f) || (d0 < 0.0f && d1 > 0.0f))
+        return d0 / (d0 - d1);
+    return -1.0f;
+}
+
+/*
+ * One face of the board: the edge from picture point 0 to point 1, carried
+ * forward into the card by (fwdX, fwdZ) and back by (backX, backZ), cut at
+ * the diagonal. `edgeFirst` keeps a top's winding (along the edge, then
+ * back) or a side's (back, then along).
+ */
+static void DepthQuad(VoxelBuilder *builder, const DepthFace *f, float c0, float r0, float c1, float r1,
+                      float tu0, float tv0, float tu1, float tv1, float shade,
+                      float fwdX, float fwdZ, float backX, float backZ, bool edgeFirst)
+{
+    float t = DepthBend(f, c0, r0, c1, r1);
+    float x0, y0, z0, x1, y1, z1;
+
+    if (t > 0.0f && t < 1.0f)
+    {
+        float cm = c0 + (c1 - c0) * t, rm = r0 + (r1 - r0) * t;
+        float um = tu0 + (tu1 - tu0) * t, vm = tv0 + (tv1 - tv0) * t;
+
+        DepthQuad(builder, f, c0, r0, cm, rm, tu0, tv0, um, vm, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
+        DepthQuad(builder, f, cm, rm, c1, r1, um, vm, tu1, tv1, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
+        return;
+    }
+    DepthPoint(f, c0, r0, &x0, &y0, &z0);
+    DepthPoint(f, c1, r1, &x1, &y1, &z1);
+    if (edgeFirst)
+        VoxelBuilder_Quad(builder,
+            &(VoxelVertex){x0 + fwdX, y0, z0 + fwdZ, tu0, tv0, shade},
+            &(VoxelVertex){x1 + fwdX, y1, z1 + fwdZ, tu1, tv1, shade},
+            &(VoxelVertex){x1 + backX, y1, z1 + backZ, tu1, tv1, shade},
+            &(VoxelVertex){x0 + backX, y0, z0 + backZ, tu0, tv0, shade});
+    else
+        VoxelBuilder_Quad(builder,
+            &(VoxelVertex){x0 + fwdX, y0, z0 + fwdZ, tu0, tv0, shade},
+            &(VoxelVertex){x0 + backX, y0, z0 + backZ, tu0, tv0, shade},
+            &(VoxelVertex){x1 + backX, y1, z1 + backZ, tu1, tv1, shade},
+            &(VoxelVertex){x1 + fwdX, y1, z1 + fwdZ, tu1, tv1, shade});
 }
 
 static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const DepthFace *face, int rows,
@@ -1946,7 +2025,7 @@ static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const 
         for (int x = 0; x < w;)
         {
             int end;
-            float x0, y0, z0, x1, y1, z1, v, ua, ub;
+            float v, ua, ub;
 
             if (!DepthOpaque(baseX, baseY, x, y, w, rows) || DepthOpaque(baseX, baseY, x, y - 1, w, rows))
             {
@@ -1956,18 +2035,14 @@ static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const 
             for (end = x + 1; end < w && DepthOpaque(baseX, baseY, end, y, w, rows)
                               && !DepthOpaque(baseX, baseY, end, y - 1, w, rows); ++end)
                 ;
-            if (builder->count + 6 + keep > builder->capacity)
+            /* Two quads when it is cut at the diagonal. */
+            if (builder->count + 12 + keep > builder->capacity)
                 return;
-            DepthPoint(face, (float)x - grow, (float)y, &x0, &y0, &z0);
-            DepthPoint(face, (float)end + grow, (float)y, &x1, &y1, &z1);
             v = DEPTH_V(y + 0.5f);
             ua = DEPTH_U(x + VOXEL_DEPTH_INSET);
             ub = DEPTH_U(end - VOXEL_DEPTH_INSET);
-            VoxelBuilder_Quad(builder,
-                &(VoxelVertex){x0 + fwdX, y0, z0 + fwdZ, ua, v, shade},
-                &(VoxelVertex){x1 + fwdX, y1, z1 + fwdZ, ub, v, shade},
-                &(VoxelVertex){x1 + backX, y1, z1 + backZ, ub, v, shade},
-                &(VoxelVertex){x0 + backX, y0, z0 + backZ, ua, v, shade});
+            DepthQuad(builder, face, (float)x - grow, (float)y, (float)end + grow, (float)y, ua, v, ub, v, shade,
+                      fwdX, fwdZ, backX, backZ, true);
             x = end;
         }
     /* Sides: in each column, runs of drawn pixels with nothing drawn left
@@ -1977,7 +2052,7 @@ static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const 
             for (int y = 0; y < rows;)
             {
                 int end;
-                float c, u, xb, yb, zb, xt, yt, zt, vb, vt;
+                float c, u, vb, vt;
 
                 if (!DepthOpaque(baseX, baseY, x, y, w, rows) || DepthOpaque(baseX, baseY, x + dir, y, w, rows))
                 {
@@ -1987,20 +2062,15 @@ static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const 
                 for (end = y + 1; end < rows && DepthOpaque(baseX, baseY, x, end, w, rows)
                                   && !DepthOpaque(baseX, baseY, x + dir, end, w, rows); ++end)
                     ;
-                if (builder->count + 6 + keep > builder->capacity)
+                if (builder->count + 12 + keep > builder->capacity)
                     return;
                 c = (float)(dir < 0 ? x : x + 1);
                 u = DEPTH_U(x + 0.5f);
                 /* Up past its top and down past its foot by the overlap. */
-                DepthPoint(face, c, (float)end + grow, &xb, &yb, &zb);
-                DepthPoint(face, c, (float)y - grow, &xt, &yt, &zt);
                 vb = DEPTH_V(end - VOXEL_DEPTH_INSET);
                 vt = DEPTH_V(y + VOXEL_DEPTH_INSET);
-                VoxelBuilder_Quad(builder,
-                    &(VoxelVertex){xb + fwdX, yb, zb + fwdZ, u, vb, side},
-                    &(VoxelVertex){xb + backX, yb, zb + backZ, u, vb, side},
-                    &(VoxelVertex){xt + backX, yt, zt + backZ, u, vt, side},
-                    &(VoxelVertex){xt + fwdX, yt, zt + fwdZ, u, vt, side});
+                DepthQuad(builder, face, c, (float)end + grow, c, (float)y - grow, u, vb, u, vt, side,
+                          fwdX, fwdZ, backX, backZ, false);
                 y = end;
             }
 #undef DEPTH_U
