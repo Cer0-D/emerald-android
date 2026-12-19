@@ -1,8 +1,11 @@
 package com.cer0.emerald;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -19,6 +22,10 @@ import android.view.WindowInsets;
  * from one button onto another moves the press; the d-pad gives one of four
  * directions, no diagonals. Presses go to the game as the keys of a controller
  * (MainActivity.nativeKey), so they behave exactly like one.
+ *
+ * Drawn from the pixel art in res/drawable-nodpi/touch_controls.png, one
+ * sheet holding every button idle and pressed, at a whole-number scale with
+ * no smoothing (every art pixel the same size and sharp), 75% opaque.
  */
 final class TouchControls extends View {
     private static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, A = 4, B = 5, L = 6, R = 7,
@@ -29,7 +36,22 @@ final class TouchControls extends View {
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START,
         KeyEvent.KEYCODE_BUTTON_SELECT,
     };
-    private static final String[] LABELS = {"", "", "", "", "A", "B", "L", "R", "START", "SELECT"};
+
+    /* The sheet's cells, in art pixels: x, y, width, height. A button's idle
+     * and pressed cells line up, so the pressed one sinks in place. The
+     * d-pad has one picture per direction held (+ is Start, - is Select). */
+    private static final int[][] PAD_CELLS = {
+        {0, 0, 32, 34}, {64, 0, 32, 34}, {32, 0, 32, 34}, {128, 0, 32, 34}, {96, 0, 32, 34},
+    }; // idle, then up, down, left, right held
+    private static final int[][] IDLE_CELLS = new int[COUNT][], DOWN_CELLS = new int[COUNT][];
+    static {
+        IDLE_CELLS[R] = new int[] {0, 34, 32, 16};   DOWN_CELLS[R] = new int[] {32, 34, 32, 16};
+        IDLE_CELLS[L] = new int[] {64, 34, 32, 16};  DOWN_CELLS[L] = new int[] {96, 34, 32, 16};
+        IDLE_CELLS[A] = new int[] {128, 34, 16, 18}; DOWN_CELLS[A] = new int[] {144, 34, 16, 18};
+        IDLE_CELLS[B] = new int[] {0, 50, 16, 18};   DOWN_CELLS[B] = new int[] {16, 50, 16, 18};
+        IDLE_CELLS[START] = new int[] {32, 50, 16, 7};  DOWN_CELLS[START] = new int[] {47, 50, 16, 7};
+        IDLE_CELLS[SELECT] = new int[] {32, 57, 16, 7}; DOWN_CELLS[SELECT] = new int[] {47, 57, 16, 7};
+    }
 
     /* Laid out in onSizeChanged: the d-pad's centre and radius, the round
      * buttons' centres and radius, the bars' rectangles. */
@@ -38,16 +60,24 @@ final class TouchControls extends View {
     private float mRoundR;
     private final RectF[] mBar = new RectF[COUNT];
     private final boolean[] mDown = new boolean[COUNT];
-    private final Paint mFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mLine = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mText = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF mTmp = new RectF();
+    /* Screen pixels per art pixel, a whole number. */
+    private int mScale = 1;
+    private final Bitmap mSheet;
+    private final Paint mArt = new Paint();
+    private final Rect mSrc = new Rect();
+    private final RectF mDst = new RectF();
 
     TouchControls(Context c) {
         super(c);
-        mLine.setStyle(Paint.Style.STROKE);
-        mText.setTextAlign(Paint.Align.CENTER);
-        mText.setFakeBoldText(true);
+        // No R class in this build: the sheet by name, in the resources'
+        // own package (the dev build renames only the manifest's).
+        String pkg = c.getResources().getResourcePackageName(c.getApplicationInfo().icon);
+        int id = c.getResources().getIdentifier("touch_controls", "drawable", pkg);
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        mSheet = BitmapFactory.decodeResource(c.getResources(), id, o);
+        mArt.setFilterBitmap(false);
+        mArt.setAlpha(191);
     }
 
     /* Kept clear on both sides: a camera hole or notch on either edge (the
@@ -74,26 +104,28 @@ final class TouchControls extends View {
         if (fullW <= 0 || fullH <= 0) return;
         // The buttons are laid out in the safe area, offset into place below.
         int w = fullW - 2 * mSafeX, h = fullH - 2 * mSafeY;
-        // Sized by the screen's height, the hand's reach in landscape.
+        // Sized by the screen's height, the hand's reach in landscape: the
+        // d-pad (32 art pixels wide) about a third of it.
         float m = h * 0.07f;
-        mPadR = h * 0.17f;
+        mScale = Math.max(1, Math.round(h * 0.34f / 32));
+        int k = mScale;
+        mPadR = 16 * k;
         mPadX = m + mPadR;
         mPadY = h * 0.58f;
-        mRoundR = h * 0.085f;
+        mRoundR = 8 * k;
         mRoundX[A] = w - m - mRoundR;
         mRoundY[A] = mPadY - mRoundR * 0.7f;
         mRoundX[B] = mRoundX[A] - mRoundR * 2.4f;
         mRoundY[B] = mPadY + mRoundR * 0.7f;
-        float bw = h * 0.26f, bh = h * 0.1f, top = h * 0.04f;
+        float bw = 32 * k, bh = 16 * k, top = h * 0.04f;
         mBar[L] = new RectF(m * 0.6f, top, m * 0.6f + bw, top + bh);
         mBar[R] = new RectF(w - m * 0.6f - bw, top, w - m * 0.6f, top + bh);
-        float sw = h * 0.2f, sh = h * 0.075f, bottom = h - h * 0.05f;
+        float sw = 16 * k, sh = 7 * k, bottom = h - h * 0.05f;
         // Select and Start mirror each other, a third of the way in from
         // under the d-pad towards the middle.
         float selX = mPadX + (w / 2f - mPadX) * 0.3f, startX = w - selX;
         mBar[SELECT] = new RectF(selX - sw / 2, bottom - sh, selX + sw / 2, bottom);
         mBar[START] = new RectF(startX - sw / 2, bottom - sh, startX + sw / 2, bottom);
-        mLine.setStrokeWidth(Math.max(2f, h * 0.004f));
         mPadX += mSafeX;
         mPadY += mSafeY;
         for (int b = 0; b < COUNT; b++) {
@@ -181,49 +213,25 @@ final class TouchControls extends View {
     /* Hidden or the app leaving: nothing may stay held. */
     void releaseAll() { apply(0); }
 
-    private void style(boolean down) {
-        mFill.setColor(down ? 0x80FFFFFF : 0x30FFFFFF);
-        mLine.setColor(down ? 0xC0FFFFFF : 0x70FFFFFF);
-        mText.setColor(down ? 0xFF202020 : 0xB0FFFFFF);
+    /* One cell of the sheet, scaled, its centre at (cx, cy). */
+    private void art(Canvas c, int[] cell, float cx, float cy) {
+        float w = cell[2] * mScale, h = cell[3] * mScale;
+        // Whole screen pixels, so no art pixel comes out a pixel wider.
+        float x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+        mSrc.set(cell[0], cell[1], cell[0] + cell[2], cell[1] + cell[3]);
+        mDst.set(x, y, x + w, y + h);
+        c.drawBitmap(mSheet, mSrc, mDst, mArt);
     }
 
     @Override protected void onDraw(Canvas c) {
-        // The d-pad: a cross over a faint disc, the held arm lit.
-        float half = mPadR * 0.32f, reach = mPadR * 0.92f, corner = half * 0.35f;
-        style(false);
-        c.drawCircle(mPadX, mPadY, mPadR, mFill);
-        mTmp.set(mPadX - reach, mPadY - half, mPadX + reach, mPadY + half);
-        c.drawRoundRect(mTmp, corner, corner, mFill);
-        c.drawRoundRect(mTmp, corner, corner, mLine);
-        mTmp.set(mPadX - half, mPadY - reach, mPadX + half, mPadY + reach);
-        c.drawRoundRect(mTmp, corner, corner, mFill);
-        c.drawRoundRect(mTmp, corner, corner, mLine);
-        int[][] arms = {{UP, 0, -1}, {DOWN, 0, 1}, {LEFT, -1, 0}, {RIGHT, 1, 0}};
-        for (int[] a : arms) {
-            if (!mDown[a[0]]) continue;
-            float x0 = mPadX + (a[1] != 0 ? Math.min(a[1] * half, a[1] * reach) : -half);
-            float x1 = mPadX + (a[1] != 0 ? Math.max(a[1] * half, a[1] * reach) : half);
-            float y0 = mPadY + (a[2] != 0 ? Math.min(a[2] * half, a[2] * reach) : -half);
-            float y1 = mPadY + (a[2] != 0 ? Math.max(a[2] * half, a[2] * reach) : half);
-            mTmp.set(x0, y0, x1, y1);
-            style(true);
-            c.drawRoundRect(mTmp, corner, corner, mFill);
-        }
-        for (int b : new int[] {A, B}) {
-            style(mDown[b]);
-            c.drawCircle(mRoundX[b], mRoundY[b], mRoundR, mFill);
-            c.drawCircle(mRoundX[b], mRoundY[b], mRoundR, mLine);
-            mText.setTextSize(mRoundR * 0.9f);
-            c.drawText(LABELS[b], mRoundX[b], mRoundY[b] + mRoundR * 0.32f, mText);
-        }
-        for (int b : new int[] {L, R, START, SELECT}) {
-            RectF r = mBar[b];
-            float rad = r.height() / 2;
-            style(mDown[b]);
-            c.drawRoundRect(r, rad, rad, mFill);
-            c.drawRoundRect(r, rad, rad, mLine);
-            mText.setTextSize(r.height() * (b == L || b == R ? 0.55f : 0.42f));
-            c.drawText(LABELS[b], r.centerX(), r.centerY() + mText.getTextSize() * 0.36f, mText);
-        }
+        if (mSheet == null) return;
+        int pad = 0;
+        for (int d : new int[] {UP, DOWN, LEFT, RIGHT})
+            if (mDown[d]) { pad = 1 + d; break; }
+        art(c, PAD_CELLS[pad], mPadX, mPadY);
+        for (int b : new int[] {A, B})
+            art(c, (mDown[b] ? DOWN_CELLS : IDLE_CELLS)[b], mRoundX[b], mRoundY[b]);
+        for (int b : new int[] {L, R, START, SELECT})
+            art(c, (mDown[b] ? DOWN_CELLS : IDLE_CELLS)[b], mBar[b].centerX(), mBar[b].centerY());
     }
 }
