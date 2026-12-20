@@ -189,6 +189,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Local wireless play's radio (Bluetooth LE) asks through this activity.
         LocalBluetooth.attach(this);
+        // Updates from the app's GitHub releases (Updater).
+        Updater.attach(this);
         /*
          * The APK carries every supported language (Languages); each plays
          * from its own root. The one played last starts at once when its data
@@ -285,6 +287,7 @@ public class MainActivity extends Activity {
             showBottom();
             nativePause(false);
         }
+        Updater.checkAtBoot(new java.io.File(Languages.root(this, code), "sdmc/3ds/emerald3ds/settings.txt"));
     }
 
     /* This activity again in a new process (language.txt says which). */

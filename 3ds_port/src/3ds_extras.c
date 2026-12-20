@@ -42,6 +42,19 @@ static void SyncClock(void)
     PlaySE(CtrDayNight_SyncToConsole() ? SE_SUCCESS : SE_FAILURE);
 }
 
+#ifdef PLATFORM_ANDROID
+/* OPTIONS > SYSTEM: the app's releases on GitHub looked at now; the update's
+ * window says what was found (android_update.h). */
+#include "android_update.h"
+static const char *const sCheckUpdates[] = {CTR_TEXT("CHECK NOW", "BUSCAR", "VÉRIFIER", "CONTROLLA", "VERIFICAR", "PRÜFEN", "しらべる")};
+
+static void CheckUpdates(void)
+{
+    PlaySE(SE_SELECT);
+    CtrUpdate_CheckNow();
+}
+#endif
+
 static const char *const sTimedEncounters[] = {CTR_TEXT("ORIGINAL", "ORIGINAL", "ORIGINAL", "ORIGINALE", "ORIGINAL", "ORIGINAL", "オリジナル"),
                                                CTR_TEXT("TIMED", "POR HORARIO", "PAR HORAIRE", "PER ORARIO", "POR HORÁRIO", "NACH UHRZEIT", "じかんたい")};
 
@@ -358,6 +371,11 @@ const CtrExtra gCtrExtras[] =
     {CTR_EXTRAS_OPTIONS, CTR_TEXT("3D POKÉMON", "POKÉMON 3D", "POKÉMON 3D", "POKÉMON 3D", "POKÉMON 3D", "3D-POKÉMON", "3D ポケモン"), "battle_mon_3d", 2, 0, gCtrExtrasOffOn, StereoEnabledChanged, NULL, NULL},
 #endif
     /* Keep console timing by default; OFF restores Emerald's zero boot seed. */
+#ifdef PLATFORM_ANDROID
+    {CTR_EXTRAS_SCREEN(CTR_EXTRAS_OPTIONS, 1), CTR_TEXT("CHECK FOR UPDATES", "BUSCAR ACTUALIZACIONES", "CHERCHER MISES À JOUR", "CERCA AGGIORNAMENTI", "BUSCAR ATUALIZAÇÕES", "NACH UPDATES SUCHEN", "アップデートを さがす"), "check_updates", 0, 0, sCheckUpdates, CheckUpdates, NULL, NULL},
+    /* Read by Updater.java from settings.txt as the app starts. */
+    {CTR_EXTRAS_SCREEN(CTR_EXTRAS_OPTIONS, 1), CTR_TEXT("CHECK UPDATES AT START", "BUSCAR ACTUAL. AL INICIAR", "CHERCHER MÀJ AU DÉMARRAGE", "CERCA AGG. ALL'AVVIO", "BUSCAR ATUAL. AO INICIAR", "UPDATES BEIM START SUCHEN", "きどうじに アップデートを さがす"), "update_auto", 2, 1, gCtrExtrasOffOn, NULL, NULL, NULL},
+#endif
     {CTR_EXTRAS_SCREEN(CTR_EXTRAS_OPTIONS, 1), CTR_TEXT("RANDOM BOOT SEED", "SEMILLA ALEATORIA", "GRAINE ALÉATOIRE", "SEME CASUALE", "SEMENTE ALEAT.", "ZUFALLSSTARTWERT", "きどうじの たね"), CTR_BOOT_SEED_KEY, 2, 1, gCtrExtrasOffOn, NULL, NULL, NULL},
     {CTR_EXTRAS_ENHANCEMENTS, CTR_TEXT("SPEED", "VELOC. JUEGO", "VITESSE", "VELOCITÀ", "VELOCIDADE", "TEMPO", "スピード"), "speed", 0, 0, NULL, NULL, SpeedStep, SpeedText},
     /* The game and the music keep real time on a slow frame; the sound

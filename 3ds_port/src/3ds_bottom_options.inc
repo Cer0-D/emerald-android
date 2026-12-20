@@ -64,6 +64,8 @@ static const OptRowDef sRowsSystem[] = {
     EXTRA_ROW("audio_clock"),
     EXTRA_ROW(CTR_BOOT_SEED_KEY),
     GAME_ROW(OPT_FPS, CTR_TEXT("SHOW FPS", "MOSTRAR FPS", "AFFICH. FPS", "MOSTRA FPS", "MOSTRAR FPS", "FPS ZEIGEN", "FPS ひょうじ")),
+    EXTRA_ROW("check_updates"),     /* Android only: left out elsewhere */
+    EXTRA_ROW("update_auto"),
 };
 /* 3D: everything the voxel world needs, its switch first. */
 static const OptRowDef sRowsCamera[] = {

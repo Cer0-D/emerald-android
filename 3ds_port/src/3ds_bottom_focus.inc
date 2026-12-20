@@ -22,8 +22,10 @@ uint16_t CtrBottom_FilterKeys(uint16_t held)
      * (main.c reads it from them), and only that; not while the game
      * forbids the reset (a link save). */
     if ((held & CTR_SOFT_RESET_KEYS) == CTR_SOFT_RESET_KEYS && !gSoftResetDisabled)
-        return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sFmCancel ? CTR_SOFT_RESET_KEYS : held;
-    return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sMapFly || sFmCancel ? 0 : held;
+        return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sFmCancel || sUpdateShown
+               ? CTR_SOFT_RESET_KEYS : held;
+    return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sMapFly || sFmCancel || sUpdateShown
+           ? 0 : held;
 }
 
 /* Whether the dock is on screen: not in battle, not under the boxes or the

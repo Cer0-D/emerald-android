@@ -20,6 +20,10 @@
          (FollowerFetcher.java), as Emerald 3DS's builder gets them. Nothing
          else is sent or received; the ROM never leaves the device. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Updates (Updater.java): a newer release's APK, downloaded from the
+         app's GitHub releases when the player says YES, handed to Android's
+         installer, which asks the player to confirm. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:label="Emerald for Android"

@@ -362,5 +362,15 @@ JNIEXPORT jint AndroidMain_OnLoad(JavaVM *vm, JNIEnv *env)
         if (AndroidUds_OnLoad(vm, env) == JNI_ERR)
             __android_log_print(ANDROID_LOG_ERROR, "Emerald", "local wireless: LocalBluetooth not found");
     }
+    /* Updates (android_update.c, Updater.java). */
+    {
+        extern jint AndroidUpdate_OnLoad(JavaVM *vm, JNIEnv *env);
+        if (AndroidUpdate_OnLoad(vm, env) == JNI_ERR)
+        {
+            if ((*env)->ExceptionCheck(env))
+                (*env)->ExceptionClear(env);
+            __android_log_print(ANDROID_LOG_ERROR, "Emerald", "updates: Updater not found");
+        }
+    }
     return JNI_VERSION_1_6;
 }

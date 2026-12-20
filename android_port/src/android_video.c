@@ -95,6 +95,7 @@ static uint32_t sTop[TOP_W_MAX * TOP_H];
 /* The bottom canvas in the 3DS framebuffer's layout: column-major, each
  * column bottom-to-top (3ds_bottom.h). Uploaded as a 240x320 texture. */
 static uint16_t sBottom[CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT];
+static const uint16_t *sBottomOverlay;   /* AndroidVideo_BottomOverlay */
 /* Where RenderPicture writes: sTop, or the 2D field under the swoop's
  * crossfade (sField2D). */
 static uint32_t sField2D[TOP_W_MAX * TOP_H];
@@ -2204,6 +2205,16 @@ void CtrBottom_BlitRect(const uint16_t *canvas, int x0, int y0, int x1, int y1)
     sBottomDirty = true;
 }
 
+/* A picture shown in the bottom screen's place while it is set (the update's
+ * window, 3ds_bottom_update.inc): the bottom screen itself is kept, and
+ * comes back when it is NULL again. */
+void AndroidVideo_BottomOverlay(const uint16_t *canvas)
+{
+    if (canvas != NULL || sBottomOverlay != NULL)
+        sBottomDirty = true;
+    sBottomOverlay = canvas;
+}
+
 void CtrBottom_BlitDim(const uint16_t *canvas, int level)
 {
     for (size_t i = 0; i < CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT; i++)
@@ -2707,7 +2718,7 @@ static void Capture(void)
     snprintf(path, sizeof(path), "%s/capture_bottom.rgb565cm", AndroidHost_FilesDir());
     if ((f = fopen(path, "wb")))
     {
-        fwrite(sBottom, 2, CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT, f);
+        fwrite(sBottomOverlay ? sBottomOverlay : sBottom, 2, CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT, f);
         fclose(f);
     }
     sCaptureComposited = false;
@@ -5279,7 +5290,7 @@ void CtrVideo_Present(void)
             glBindTexture(GL_TEXTURE_2D, sBottomTex);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CTR_BOTTOM_HEIGHT, CTR_BOTTOM_WIDTH, GL_RGB,
-                            GL_UNSIGNED_SHORT_5_6_5, sBottom);
+                            GL_UNSIGNED_SHORT_5_6_5, sBottomOverlay ? sBottomOverlay : sBottom);
             sBottomDirty = false;
         }
         if (AndroidHost_TakeCaptureRequest())

@@ -306,6 +306,22 @@ static const OptHelp sOptHelp[] = {
         "Mostra um aviso no MAPA quando um jogo salvo não tem relógio próprio e o do 3DS é usado. Toque nele para ocultar.",
         "Zeigt einen Hinweis auf der KARTE, wenn ein Spielstand keine eigene Uhr hat und die 3DS-Uhr genutzt wird. Antippen zum Ausblenden.",
         "セーブに とけいが なく 3DS の とけいを つかう とき マップに おしらせを だします.")},
+    {"check_updates", 0, CTR_TEXT(
+        "Looks on GitHub for a newer version of the app and offers to download and install it. The game also looks each time it starts.",
+        "Busca en GitHub una versión más nueva de la app y ofrece descargarla e instalarla. El juego también busca cada vez que arranca.",
+        "Cherche sur GitHub une version plus récente de l'app et propose de la télécharger et l'installer. Le jeu cherche aussi à chaque démarrage.",
+        "Cerca su GitHub una versione più recente dell'app e propone di scaricarla e installarla. Il gioco cerca anche a ogni avvio.",
+        "Procura no GitHub uma versão mais nova do app e oferece baixar e instalar. O jogo também procura sempre que começa.",
+        "Sucht auf GitHub nach einer neueren Version der App und bietet an, sie herunterzuladen und zu installieren. Das Spiel sucht auch bei jedem Start.",
+        "GitHub で あたらしい バージョンを さがし ダウンロードと インストールを します.")},
+    {"update_auto", 0, CTR_TEXT(
+        "Whether the game looks for a newer version each time it starts. CHECK FOR UPDATES, above, looks whenever you ask, either way.",
+        "Si el juego busca una versión más nueva cada vez que arranca. BUSCAR ACTUALIZACIONES, arriba, busca siempre que lo pidas.",
+        "Si le jeu cherche une version plus récente à chaque démarrage. CHERCHER MISES À JOUR, au-dessus, cherche quand vous le demandez.",
+        "Se il gioco cerca una versione più recente a ogni avvio. CERCA AGGIORNAMENTI, sopra, cerca quando vuoi.",
+        "Se o jogo procura uma versão mais nova sempre que começa. BUSCAR ATUALIZAÇÕES, acima, procura quando você pedir.",
+        "Ob das Spiel bei jedem Start nach einer neueren Version sucht. NACH UPDATES SUCHEN darüber sucht, wann immer du willst.",
+        "きどう するたびに あたらしい バージョンを さがすか どうか.")},
     {"clock_sync", 0, CTR_TEXT(
         "Sets the game's clock to the 3DS clock and its speed back to 1X. Save the game to keep it.",
         "Pone el reloj del juego en la hora de la 3DS y su velocidad otra vez en 1X. Guarda la partida para conservarlo.",

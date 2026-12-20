@@ -738,6 +738,8 @@ static u8 sFocus = FOCUS_NONE, sInside, sOptFocus;
 /* Leaving the focus, the buttons stay the bottom screen's until let go:
  * the B or A that left it must not reach the game. */
 static bool8 sSwallow;
+/* The update's window is up (3ds_bottom_update.inc): the buttons are its. */
+static bool8 sUpdateShown;
 static u32 sFrames;
 
 static bool8 RectsMeet(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1);
@@ -872,6 +874,7 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_taps.inc"
 #include "3ds_bottom_actions.inc"
 #include "3ds_bottom_focus.inc"
+#include "3ds_bottom_update.inc"
 
 /* ------------------------------------------------------------------------ */
 /* Entry points                                                             */
@@ -1305,10 +1308,15 @@ void CtrBottom_Frame(void)
      * field opens it (OpenAsked), or it is dropped after four seconds. */
     if (sLeaveTo < SCR_COUNT && (mode == MODE_FIELD || mode >= MODE_BATTLE_INFO || ++sLeaveToWait > 240))
         sLeaveTo = SCR_COUNT;
-    pressed = ProcessTouch(mode);
+    /* The update's window, over all of it, has the touch and the buttons. */
+    if (UpdateFrame())
+        pressed = HIT_NONE;
+    else
+        pressed = ProcessTouch(mode);
     sPadHeld = mode == MODE_PAD && sShown.bl.state == CTR_BLENDER_PLAY && !sShown.fm.count && !sShown.fl.count
         ? PadKeysHeld(sTouch.active, sTouch.lastX, sTouch.lastY) : 0;
-    ProcessKeys(mode);
+    if (!sUpdateShown)
+        ProcessKeys(mode);
     SaveTick();
     OpenAsked(mode);
     RunPlan();
@@ -1535,7 +1543,12 @@ void CtrBottom_Frame(void)
 
 bool CtrBottom_PanelShown(void)
 {
-    if (!CtrVideo_SingleScreen() || !sInGame)
+    if (!CtrVideo_SingleScreen())
+        return false;
+    /* The update's window, wherever the game is. */
+    if (sUpdateShown)
+        return true;
+    if (!sInGame)
         return false;
     return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sMapFly || sSession.active || CtrVideo_BottomInUse()
         || CtrVideo_BottomWhole();
