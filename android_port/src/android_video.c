@@ -2650,7 +2650,7 @@ static void DrawPanel(int w, int h)
     DrawBottomAt(w, h, x, y, vw, vh);
 }
 
-static void DrawLookDown(int w, int h, int x, int y, int vw, int vh);
+static void DrawLookDown(int w, int h, int x, int y, int vw, int vh, bool arrow);
 
 static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
 {
@@ -2687,10 +2687,12 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     if (screen == HOST_SCREEN_BOTTOM)
         DrawWhole(w, h, x, y, vw);
+    /* On a single screen the bottom screen's window goes over the darkened
+     * game, and no arrow points below: there is no below. */
+    if (screen == HOST_SCREEN_TOP && sLookDownShown)
+        DrawLookDown(w, h, x, y, vw, vh, !sSingle);
     if (screen == HOST_SCREEN_TOP && sPanelShown)
         DrawPanel(w, h);
-    if (screen == HOST_SCREEN_TOP && sLookDownShown)
-        DrawLookDown(w, h, x, y, vw, vh);
 #if CTR_SHOW_FPS
     if (screen == HOST_SCREEN_TOP && CtrSettings_ShowFps())
         DrawFps(w, h, (float)x, (float)y, (float)vh / (float)ph);
@@ -3241,7 +3243,7 @@ static void MakeArrow(void)
 
 /* On the window (w x h), over the top picture at (x, y), vw x vh from the
  * window's top left. Quad's y counts from the window's bottom there. */
-static void DrawLookDown(int w, int h, int x, int y, int vw, int vh)
+static void DrawLookDown(int w, int h, int x, int y, int vw, int vh, bool arrow)
 {
     float k = (float)vh / TOP_H, cx = x + vw * 0.5f, tip = y + (TOP_H - 10.0f) * k;
     int savedW = sQuadW, savedH = sQuadH;
@@ -3256,7 +3258,7 @@ static void DrawLookDown(int w, int h, int x, int y, int vw, int vh)
     /* Black, 90 at the top to 200 at the foot. */
     Quad(0, false, QUAD_SOLID, (float)x, (float)(h - (y + vh)), (float)(x + vw), (float)(h - y), 0, 0, 1, 1,
          0, 0, 0, 200 / 255.0f, 1.0f, 90.0f / 200.0f);
-    if (sArrowTex)
+    if (sArrowTex && arrow)
     {
         float x0 = cx - ARROW_PX / 2.0f * k, top = tip - 34.0f * k, bottom = top + ARROW_PX * k;
 
@@ -5267,8 +5269,10 @@ void CtrVideo_Present(void)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TOP_W, TOP_H, GL_RGBA, GL_UNSIGNED_BYTE, sTop);
         }
         /* The Pokédex open below: its device up here, in a target of its
-         * own, the held frame left as it is for when it closes. */
-        if (holdTop && !panel && CtrDexTop_Active() && sQuadProg && RenderDexTop())
+         * own, the held frame left as it is for when it closes. On a single
+         * screen the Pokédex is in the bottom screen's window over the game,
+         * which stays in sight behind it. */
+        if (holdTop && !panel && !sSingle && CtrDexTop_Active() && sQuadProg && RenderDexTop())
         {
             topTex = sDexTex;
             sLookDownShown = sLookDown;

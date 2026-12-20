@@ -23,9 +23,9 @@ uint16_t CtrBottom_FilterKeys(uint16_t held)
      * forbids the reset (a link save). */
     if ((held & CTR_SOFT_RESET_KEYS) == CTR_SOFT_RESET_KEYS && !gSoftResetDisabled)
         return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sFmCancel || sUpdateShown
-               ? CTR_SOFT_RESET_KEYS : held;
+               || sPanelKeys ? CTR_SOFT_RESET_KEYS : held;
     return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sMapFly || sFmCancel || sUpdateShown
-           ? 0 : held;
+           || sPanelKeys ? 0 : held;
 }
 
 /* Whether the dock is on screen: not in battle, not under the boxes or the
@@ -132,6 +132,7 @@ static void ChooseColumnItem(u8 mode, u8 item)
     }
     if (item == COL_Y)
     {
+        sPanelLatch = FALSE;   /* the registered item: the window goes */
         LeaveFocus();
         Activate(HIT_COLUMN + COL_Y, mode);
         return;
@@ -315,6 +316,7 @@ static void ProcessKeys(u8 mode)
         sFocus = sFocus >= SCR_COUNT && HeaderFocus() != FOCUS_NONE ? HeaderFocus() : SCR_MAP;
     if (x || (down & B_BUTTON))
     {
+        sPanelLatch = FALSE;   /* the player closes the window */
         LeaveFocus();
         PlaySE(SE_SELECT);
     }
@@ -324,7 +326,10 @@ static void ProcessKeys(u8 mode)
              && RemotePcAvailable())
     {
         if (CtrStorage_OpenRemote())
+        {
+            sPanelLatch = FALSE;
             LeaveFocus();
+        }
     }
     else if (down & DPAD_LEFT)
         MoveFocus(&sFocus, ColumnStep(sFocus, -1));
@@ -336,4 +341,58 @@ static void ProcessKeys(u8 mode)
         MoveFocus(&sFocus, sShown.screen < SCR_COUNT && ColumnItemAvailable(sShown.screen) ? sShown.screen : SCR_MAP);
     else if (down & A_BUTTON)
         ChooseColumnItem(mode, sFocus);
+}
+
+/*
+ * A single screen's window for the bottom screen (CtrBottom_PanelShown):
+ * opened with START, it stays up until the player closes it - B or START on
+ * the dock, the registered item, the Remote PC. Going from one of its tabs
+ * to another, through a game screen (the PokéNav, the party, the bag) and
+ * back, drops the dock's focus on the way, and the window went with it.
+ * Latched, it stays, and back on the field with nothing else going on the
+ * dock has the focus again, on the tab on show, as the START menu comes
+ * back from the game's own screens. What the game does with the field
+ * instead (a field move, an item used, a battle) closes it.
+ */
+static void PanelLatch(u8 mode)
+{
+    static u8 settle;
+
+    sPanelKeys = FALSE;
+    if (!CtrVideo_SingleScreen() || !sInGame || gMain.inBattle || sMapFly)
+    {
+        sPanelLatch = FALSE;
+        return;
+    }
+    if (sFocus != FOCUS_NONE || sInside != INSIDE_NONE)
+    {
+        sPanelLatch = TRUE;
+        settle = 0;
+        return;
+    }
+    if (!sPanelLatch || mode != MODE_FIELD)
+    {
+        settle = 0;
+        return;
+    }
+    /* On the field, its focus gone: on the way to or back from a game
+     * screen, the buttons still the window's. */
+    sPanelKeys = TRUE;
+    if (sSession.active || sPlan.kind != PLAN_NONE || sLeaveTo < SCR_COUNT || gPaletteFade.active
+        || gMain.callback2 != CB2_Overworld)
+    {
+        settle = 0;
+        return;
+    }
+    /* Something of the game's under way on the field: the window goes. */
+    if (ArePlayerFieldControlsLocked() || ScriptContext_IsEnabled())
+    {
+        sPanelLatch = sPanelKeys = FALSE;
+        return;
+    }
+    /* A few quiet frames, then the dock again. */
+    if (++settle < 4)
+        return;
+    settle = 0;
+    sFocus = sShown.screen < SCR_COUNT && ColumnItemAvailable(sShown.screen) ? sShown.screen : SCR_MAP;
 }

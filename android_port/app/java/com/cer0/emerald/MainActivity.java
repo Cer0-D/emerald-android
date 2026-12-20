@@ -124,6 +124,9 @@ public class MainActivity extends Activity {
     /* The game runs (nativeInit): until then the first-boot setup has the
      * screen (Setup), and nothing native is touched but the library. */
     private boolean mStarted;
+    // Development: `--ez single true` plays as on a phone with one screen,
+    // the second display left unused.
+    private boolean mForceSingle;
     private Setup mSetup;
     private boolean mResumed;
     static final int REQUEST_ROM = 1;
@@ -251,6 +254,7 @@ public class MainActivity extends Activity {
         // Development: `--ei width N` plays as if the window asked for N
         // columns (a multiple of 8), e.g. the Thor's 432 on another device.
         int forced = Languages.isDev(this) ? getIntent().getIntExtra("width", 0) : 0;
+        mForceSingle = Languages.isDev(this) && getIntent().getBooleanExtra("single", false);
         if (forced > 0) { topW = forced * 4; topH = 960; }
         nativeInit(Languages.root(this, code).getAbsolutePath(), Setup.ENGINE_DIR, topW, topH);
         handleIntent(getIntent());
@@ -321,6 +325,7 @@ public class MainActivity extends Activity {
 
     /* A second display for the bottom screen (the Thor's), or null. */
     private Display bottomDisplay() {
+        if (mForceSingle) return null;
         DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
         return ds.length > 0 ? ds[0] : null;

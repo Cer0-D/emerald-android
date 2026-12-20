@@ -740,6 +740,10 @@ static u8 sFocus = FOCUS_NONE, sInside, sOptFocus;
 static bool8 sSwallow;
 /* The update's window is up (3ds_bottom_update.inc): the buttons are its. */
 static bool8 sUpdateShown;
+/* A single screen's window for the bottom screen, opened by the player
+ * (START), stays up until the player closes it (PanelLatch, 3ds_bottom_focus.inc);
+ * sPanelKeys: on the field meanwhile, the buttons are the window's. */
+static bool8 sPanelLatch, sPanelKeys;
 static u32 sFrames;
 
 static bool8 RectsMeet(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1);
@@ -1317,6 +1321,7 @@ void CtrBottom_Frame(void)
         ? PadKeysHeld(sTouch.active, sTouch.lastX, sTouch.lastY) : 0;
     if (!sUpdateShown)
         ProcessKeys(mode);
+    PanelLatch(mode);
     SaveTick();
     OpenAsked(mode);
     RunPlan();
@@ -1338,6 +1343,11 @@ void CtrBottom_Frame(void)
         /* Not for the OPTIONS page: it is the player's own screen, nothing of
          * the game's being shown below, so the top screen is left alone. */
         && sScreen != SCR_OPTION;
+    /* On a single screen the window for the bottom screen covers the game
+     * and stops the player, whatever it shows: the game behind it darkens
+     * while it is up, OPTIONS too. */
+    if (CtrVideo_SingleScreen())
+        look = sPanelLatch || sFocus != FOCUS_NONE || sInside != INSIDE_NONE;
     CtrVideo_LookDown(look);
     CtrAudio_DuckMusic(hold || look);
     if (hold && mode != MODE_POKENAV && mode != MODE_STORAGE && mode != MODE_PARTY_MENU && mode != MODE_SUMMARY
@@ -1548,8 +1558,12 @@ bool CtrBottom_PanelShown(void)
     /* The update's window, wherever the game is. */
     if (sUpdateShown)
         return true;
+    /* Opened by the player: up until the player closes it. */
+    if (sPanelLatch && sInGame)
+        return true;
+    /* Before a game: only the OPTIONS page the main menu's OPTION opens. */
     if (!sInGame)
-        return false;
+        return CtrBottom_MenuOptionsOpen();
     return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sMapFly || sSession.active || CtrVideo_BottomInUse()
         || CtrVideo_BottomWhole();
 }

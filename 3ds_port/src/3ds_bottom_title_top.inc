@@ -120,7 +120,9 @@ static void TitleTopFrame(void)
     u16 *dst = sDst;
     int ox = sOX, oy = sOY, cx0 = sClipX0, cy0 = sClipY0, cx1 = sClipX1, cy1 = sClipY1;
 
-    if (!CtrMainMenu_CardUp())
+    /* On a single screen the menu's buttons, below, are not in sight
+     * (CtrBottom_PanelShown): the game's own menu stays on show, as it is. */
+    if (!CtrMainMenu_CardUp() || CtrVideo_SingleScreen())
     {
         sTitleTopShown = FALSE;
         return;
