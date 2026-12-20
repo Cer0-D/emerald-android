@@ -208,6 +208,8 @@ public class MainActivity extends Activity {
         mSetup.show();
         if (Languages.isDev(this))
             mSetup.devRom(devRom, Languages.carries(this, code) ? code : null);
+        else if (Languages.carries(this, code))
+            mSetup.autoRom(code);
     }
 
     /* A language's game: its library loaded, its engine files extracted,

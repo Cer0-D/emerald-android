@@ -35,6 +35,11 @@ import java.util.Locale;
  * and that language's recipe builds the pack into that language's own root
  * (PackBuilder); then the game starts in that language.
  *
+ * The ROM picked is remembered where it is (Android's lasting read grant on
+ * it, not a copy): when a new version of the app needs the pack built again,
+ * it is read from there by itself, and only when it is gone is the player
+ * asked to pick it once more.
+ *
  * A development install (debuggable) takes its ROMs from <files>/roms/,
  * pushed over adb by android_port/tools/dev_rom.sh, and keeps them: it builds
  * a language's pack again by itself when a new build changes its recipe.
@@ -45,6 +50,8 @@ final class Setup {
     static final String ENGINE_DIR = "engine";
     static final String PACK = "sdmc/3ds/emerald3ds/emerald3ds.pak";
     static final String DEV_ROMS = "roms";
+    /* Where each language's ROM was picked: "rom.<code>" = its document's URI. */
+    static final String PREFS = "setup";
 
     private final MainActivity mActivity;
     private final Handler mMain = new Handler(Looper.getMainLooper());
@@ -75,6 +82,7 @@ final class Setup {
     static final class Texts {
         final String locale;
         final String title, message, choose, readingRom, readingRecipe, failed;
+        String romGone;
 
         Texts(String locale, String title, String message, String choose, String readingRom,
               String readingRecipe, String failed) {
@@ -88,6 +96,18 @@ final class Setup {
         }
 
         static Texts of(String locale, String roms) {
+            Texts t = of0(locale, roms);
+            switch (t.locale) {
+                case "fr": t.romGone = "La ROM utilisée la dernière fois est introuvable. Choisissez-la à nouveau."; break;
+                case "de": t.romGone = "Die zuletzt benutzte ROM wurde nicht gefunden. Wähle sie erneut."; break;
+                case "es": t.romGone = "No se encontró la ROM usada la última vez. Vuelve a elegirla."; break;
+                case "it": t.romGone = "La ROM usata l'ultima volta non è stata trovata. Sceglila di nuovo."; break;
+                default: t.romGone = "The ROM used last time was not found. Choose it again."; break;
+            }
+            return t;
+        }
+
+        private static Texts of0(String locale, String roms) {
             switch (locale) {
                 case "fr":
                     return new Texts("fr", "Émeraude pour Android",
@@ -335,6 +355,8 @@ final class Setup {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
+        // Kept readable across restarts, to build again from it (remember).
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         mActivity.startActivityForResult(i, MainActivity.REQUEST_ROM);
     }
 
@@ -348,14 +370,53 @@ final class Setup {
 
     void onRom(Uri uri) {
         if (uri == null || mBusy) return;
+        try {
+            mActivity.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException e) {
+            Log.w(TAG, "ROM: no lasting access to " + uri + " (it will be asked for again)");
+        }
         busy();
         new Thread(() -> {
             try {
-                build(readAll(mActivity.getContentResolver().openInputStream(uri)));
+                build(readAll(mActivity.getContentResolver().openInputStream(uri)), uri);
             } catch (Throwable e) {
                 fail(e, null);
             }
         }, "pack-builder").start();
+    }
+
+    /* The ROM a language's pack was last built from, where it was picked. */
+    private static Uri rememberedRom(Context c, String code) {
+        String s = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("rom." + code, null);
+        return s == null ? null : Uri.parse(s);
+    }
+
+    private static void rememberRom(Context c, String code, Uri uri) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("rom." + code, uri.toString()).apply();
+    }
+
+    /*
+     * The pack of the language played last built again from its remembered
+     * ROM, with no question: true if there is one to try. Gone (moved, deleted,
+     * its access withdrawn), the screen asks for it as ever, saying why.
+     */
+    boolean autoRom(String code) {
+        Uri uri = code == null ? null : rememberedRom(mActivity, code);
+        if (uri == null || mBusy) return false;
+        busy();
+        new Thread(() -> {
+            byte[] rom;
+            try {
+                rom = readAll(mActivity.getContentResolver().openInputStream(uri));
+            } catch (Throwable e) {
+                Log.w(TAG, "ROM: the remembered one is gone (" + uri + "): " + e);
+                failText(mTexts.romGone);
+                return;
+            }
+            Log.i(TAG, "ROM: building again from the remembered one (" + uri + ")");
+            build(rom, uri);
+        }, "pack-builder").start();
+        return true;
     }
 
     /*
@@ -395,7 +456,7 @@ final class Setup {
                     });
                     return;
                 }
-                build(rom);
+                build(rom, null);
             } catch (Throwable e) {
                 fail(e, null);
             }
@@ -408,7 +469,7 @@ final class Setup {
 
     /* Which language the ROM is, its pack built into that language's root,
      * then the game in it. */
-    private void build(byte[] rom) {
+    private void build(byte[] rom, Uri from) {
         long start = System.currentTimeMillis();
         PackBuilder builder = null;
         String roms = romList(mActivity);
@@ -433,6 +494,7 @@ final class Setup {
             Log.i(TAG, code + ": data pack built in " + (System.currentTimeMillis() - start) + " ms ("
                     + builder.release() + ")");
             Languages.setActive(mActivity, code);
+            if (from != null) rememberRom(mActivity, code, from);
             final String chosen = code;
             mMain.post(() -> mActivity.startGame(chosen));
         } catch (Throwable e) {
