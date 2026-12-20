@@ -151,12 +151,32 @@ TEAL = {"top": (58, 156, 134), "mid": (70, 174, 148), "low": (44, 128, 112), "ri
         "mint": (156, 226, 206), "dots": (34, 108, 94)}
 
 
+# The Ayn Thor's bottom screen (320x280, Android): its own layout, the plates
+# taller and spaced so a focused one's ring and shadow keep clear of the next
+# (3ds_bottom_battleplate.inc, PLATFORM_ANDROID). Fixed: the screen is.
+THOR_SHAPES = {
+    "fight_w": (16, 195, 90, 90 * 0.36, 60, 0.5, 0),
+    "fight_f": (19, 300, 90, 90 * 0.36, 60, 0.5, 0),
+    "ball": (22, 90, 90, 7, 34, 0.5, 0),
+    "bottom": (25, 90, 90, 7, 24, 0.36, 0),
+    "move": (28, 142, 86, 7, 0, 0.5, 24),
+    "cancel": (31, 152, 26, 7, 0, 0.5, 0),
+    "target": (34, 142, 86, 7, 30, 0.5, 0),
+}
+# The bottom row's icons on the Thor's square plates: the 3DS's 1.22 times.
+THOR_ICON_AT = {"bag": (-57, 9, 46), "run": (-63, 9, 54), "near": (-56, 7, 46), "block": (-56, 10, 44)}
+
+
 def set_height(h):
     """A taller canvas (CTR_BOTTOM_HEIGHT, 280 on Android): the backdrop
-    as tall, its ball still in the middle of the menus (centred there)."""
-    global H, BALL_CY
+    as tall, its ball still in the middle of the menus (centred there), and
+    the Thor's plates."""
+    global H, BALL_CY, SHAPES, ICON_AT
     BALL_CY = 124 + (h - 240) // 2
     H = h
+    if h == 280:
+        SHAPES = THOR_SHAPES
+        ICON_AT = {k: (ICON_AT[k][0],) + THOR_ICON_AT[k] for k in ICON_AT}
 
 
 BALL_CY = 124

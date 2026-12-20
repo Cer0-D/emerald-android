@@ -1,5 +1,71 @@
 /* Part of 3ds_bottom_ui.c: the battle plates: tints, the pictures kept of each plate. */
 
+/*
+ * The battle menus' layout. The 3DS's for its 320x240; the Ayn Thor's for
+ * its 320x280 (Android), fixed as the screen is: one grid 10 pixels in from
+ * the screen's sides, the action menu's plates square (90) and 15 apart, the
+ * moves' 15 apart down and 16 across. A focused plate's ring (6 past its
+ * edge) and the shadow under one (7) so keep clear of the next plate's
+ * picture (DrawCached copies each with what lies under it).
+ * The sizes match scripts/gen_battle_art.py's (THOR_SHAPES on a 280 canvas).
+ * Rows are the view's own: the canvas's less the CTR_BOTTOM_EXTRA / 2 the
+ * battle menus are drawn under (sOY).
+ */
+#ifdef PLATFORM_ANDROID
+#define BATTLE_ROW(y) ((y) - CTR_BOTTOM_EXTRA / 2)
+#define ACT_Y BATTLE_ROW(42)
+#define ACT_H 90
+#define FIGHT_X_WIDE 10         /* over BAG and POKéMON */
+#define FIGHT_W_WIDE 195
+#define FIGHT_X_FULL 10
+#define FIGHT_W_FULL 300
+#define BALL_X 220              /* over RUN */
+#define BALL_W 90
+#define ROW_Y BATTLE_ROW(156)
+#define ROW_X(k) (10 + (k) * 105)
+#define ROW_W 90
+#define ROW_H 90
+/* The POKéMON plate's party balls (centres, 14 apart): across the plate's
+ * middle, halfway between its top and its label, clear of its Poké Ball. */
+#define ROW_BALLS_X ((ROW_W - 5 * 14) / 2)
+#define ROW_BALLS_Y 34
+#define MOVE_X(i) ((i) & 1 ? 168 : 10)
+#define MOVE_Y(i) ((i) & 2 ? BATTLE_ROW(125) : BATTLE_ROW(24))
+#define MOVE_W 142
+#define MOVE_H 86
+#define MOVE_MID 2              /* a move's or target's middle line, lower */
+#define MOVE_LOW 5              /* and its bottom one */
+#define CANCEL_X 84
+#define CANCEL_Y BATTLE_ROW(226)
+#else
+#define ACT_Y 32
+#define ACT_H 74
+#define FIGHT_X_WIDE 6
+#define FIGHT_W_WIDE 224
+#define FIGHT_X_FULL 18
+#define FIGHT_W_FULL 284
+#define BALL_X 236
+#define BALL_W 78
+#define ROW_Y 138
+#define ROW_X(k) (6 + (k) * 104)
+#define ROW_W 100
+#define ROW_H 72
+#define ROW_BALLS_X (ROW_W - 82)
+#define ROW_BALLS_Y 18
+#define MOVE_X(i) ((i) & 1 ? 164 : 6)
+#define MOVE_Y(i) ((i) & 2 ? 106 : 20)
+#define MOVE_W 150
+#define MOVE_H 80
+#define MOVE_MID 0
+#define MOVE_LOW 0
+#define CANCEL_X 84
+#define CANCEL_Y 192
+#endif
+#define CANCEL_W 152
+#define CANCEL_H 26
+/* FIGHT's Rayquaza, from the plate's right, down its middle. */
+#define FIGHT_RAY_DY ((ACT_H - 74) / 2)
+
 /* ------------------------------------------------------------------------ */
 /* Drawing: battle                                                          */
 /* ------------------------------------------------------------------------ */
@@ -94,7 +160,7 @@ static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
     bool8 wide = id >= BTA_FIGHT_WIDE && id < BTA_FIGHT_WIDE + 3, full = id >= BTA_FIGHT_FULL && id < BTA_FIGHT_FULL + 3;
     u8 clip = wide ? BTA_CLIP_FIGHT_WIDE : BTA_CLIP_FIGHT_FULL;
     int sink = (wide && id - BTA_FIGHT_WIDE == BTA_PRESSED) || (full && id - BTA_FIGHT_FULL == BTA_PRESSED) ? BTA_SINK : 0;
-    int plateW = wide ? 224 : 284;
+    int plateW = wide ? FIGHT_W_WIDE : FIGHT_W_FULL;
     const Rgb body = Shade(sHueFight, 82), lines = Shade(sHueFight, 66);
 
     if (!resume)
@@ -135,7 +201,7 @@ static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
                 /* FIGHT's watermark, over the colour, inside it. */
                 if (wide || full)
                 {
-                    int px = e->x + i, py = e->y + j, rx = px - (plateW - 84), ry = py - (sink - 1);
+                    int px = e->x + i, py = e->y + j, rx = px - (plateW - 84), ry = py - (sink - 1) - FIGHT_RAY_DY;
 
                     if (rx >= 0 && ry >= 0 && rx < RAY_SIZE && ry < RAY_SIZE)
                     {
@@ -336,11 +402,6 @@ static const u8 *Times(u32 n)
     return text;
 }
 
-#define ACT_Y 32
-#define ACT_H 74
-#define ROW_Y 138
-#define ROW_W 100
-#define ROW_H 72
 
 /*
  * Plate composites. A plate with its label and icons is the same picture
