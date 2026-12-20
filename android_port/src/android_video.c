@@ -82,6 +82,11 @@ static bool sFieldUi;
 static unsigned sCentred;
 static uint16_t sLineRegs[GBA_H][CTR_LINE_REGS];
 static unsigned sLineRegCount;
+/* A text layer's scroll line by line (CtrVideo_SetLineScroll): the title's
+ * and intro's waves, the battle intro's halves, moves that ripple or shake
+ * a layer. Indexed by scroll register (BG0HOFS, BG0VOFS, BG1HOFS, ...). */
+static uint16_t sLineScroll[8][GBA_H];
+static unsigned sLineScrollMask, sLineScrollCount;
 /* The 3D world is drawn this frame (the picture is its overlay). */
 static bool sFieldVoxel;
 
@@ -161,13 +166,35 @@ static inline uint32_t ToRGBA(uint16_t c)
 
 static inline uint16_t Pal(unsigned index) { return sMem.palette[index] & 0x7FFF; }
 
-/* A per-line register (HBlank DMA effects), or the latched one. */
+/* A per-line register (HBlank DMA effects), or the latched one. sLineY is
+ * the GBA line the row being drawn shows, also above or below the picture. */
 static unsigned sLine;
+static int sLineY;
+static inline uint16_t LineScroll(unsigned offset)
+{
+    unsigned reg = (offset - 0x10) >> 1;
+    int y = sLineY;
+
+    /* As 3ds_video.c (LineValue): a stage's lines above and below its
+     * picture carry the wave on with the same period; around the battle
+     * scene, the lines next to it (the intro's halves slide in from the
+     * screen's edges). */
+    if (sStage) y = ((y % GBA_H) + GBA_H) % GBA_H;
+    if (sBattle) y = y < 0 ? 0 : y > GBA_H - 1 ? GBA_H - 1 : y;
+    if (y >= 0 && (unsigned)y < sLineScrollCount)
+        return sLineScroll[reg][y];
+    return Reg(offset);
+}
 static inline uint16_t LReg(unsigned offset)
 {
     if (sLineRegCount && sLine < sLineRegCount && offset >= CTR_LINE_REG_FIRST
         && offset < CTR_LINE_REG_FIRST + CTR_LINE_REGS * 2)
         return sLineRegs[sLine][(offset - CTR_LINE_REG_FIRST) >> 1];
+    /* Not on the Pokédex page of a mon just caught, as on the 3DS
+     * (3ds_video.c LineBackgrounds). */
+    if (sLineScrollMask && offset >= 0x10 && offset < 0x20 && (sLineScrollMask >> ((offset - 0x10) >> 1) & 1)
+        && sCentred != CTR_CENTRED_POKEDEX_CAUGHT)
+        return LineScroll(offset);
     return Reg(offset);
 }
 
@@ -1396,6 +1423,7 @@ static void RenderPicture(int width, int height, int ox, int oy)
 
         /* Lines outside the picture take the latched registers. */
         sLine = gy >= 0 ? (unsigned)gy : 0xFFFFu;
+        sLineY = gy;
         if (forcedBlank)
         {
             for (int x = 0; x < width; x++)
@@ -1821,7 +1849,21 @@ void CtrVideo_SetLineRegisters(const uint16_t *regs, unsigned lines)
 }
 void CtrVideo_SetLineScroll(unsigned reg, bool wide, const void *values, unsigned lines)
 {
-    (void)reg; (void)wide; (void)values; (void)lines;
+    const uint16_t *source = values;
+    unsigned regs = wide ? 2 : 1;
+
+    sLineScrollMask = 0;
+    sLineScrollCount = 0;
+    if (!values || reg + regs * 2 > 16) return;
+    if (lines > GBA_H) lines = GBA_H;
+    /* The first line gets the register the VBlank handler wrote from entry
+     * 0; the DMA then fires at the end of every line, so line y shows entry
+     * y-1 (as 3ds_video.c). */
+    for (unsigned r = 0; r < regs; ++r)
+        for (unsigned y = 0; y < lines; ++y)
+            sLineScroll[reg / 2 + r][y] = source[(y ? y - 1 : 0) * regs + r];
+    sLineScrollMask = ((1u << regs) - 1) << (reg / 2);
+    sLineScrollCount = lines;
 }
 void CtrVideo_SetLineWindow(const uint16_t *values, unsigned lines, bool both)
 {
@@ -4353,7 +4395,9 @@ static void RecordScroll(void)
     for (unsigned bg = 0; bg < 4; ++bg)
     {
         uint32_t key = Reg(8 + bg * 2) | ((uint32_t)(Reg(0) & 7) << 16) | ((uint32_t)((Reg(0) >> (8 + bg)) & 1) << 20);
-        unsigned scroll = Reg(0x10 + bg * 4) & 511;
+        /* A horizontal scroll driven line by line is a wave, not a pan: the
+         * register only holds the first line of it (as 3ds_video.c). */
+        unsigned scroll = (sLineScrollMask & (1u << (bg * 2))) ? 0 : Reg(0x10 + bg * 4) & 511;
         int low = 0, high = 0;
 
         if (key != sSceneKey[bg])
