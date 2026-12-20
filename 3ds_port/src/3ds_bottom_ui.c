@@ -1321,12 +1321,12 @@ void CtrBottom_Frame(void)
         CtrVideo_HoldTop(hold);
         held = hold;
     }
-    /* The column in focus, or a section of its own up on the field (the
-     * card, SAVE, OPTIONS, the Nuzlocke tracker): the top screen points
-     * down here meanwhile; with the top held too, the music a little
-     * quieter. */
-    look = (sFocus != FOCUS_NONE || sInside != INSIDE_NONE
-            || (mode == MODE_FIELD && sScreen >= SCR_CARD && sScreen < SCR_COUNT))
+    /* The buttons here (the column in focus, or SAVE or OPTIONS taking
+     * them; a card or the Nuzlocke tracker opened by a tap takes the
+     * column's): the top screen points down here meanwhile; with the top
+     * held too, the music a little quieter. A section left up once the
+     * buttons are the game's again does not: the player is walking. */
+    look = (sFocus != FOCUS_NONE || sInside != INSIDE_NONE)
         /* Not for the OPTIONS page: it is the player's own screen, nothing of
          * the game's being shown below, so the top screen is left alone. */
         && sScreen != SCR_OPTION;

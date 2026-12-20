@@ -226,6 +226,12 @@ static void ProcessKeys(u8 mode)
      * window with the buttons in it (CtrBottom_PanelShown), and closes it. */
     bool8 x = (in->physicalDown & CTR_KEY_X) != 0
            || (CtrVideo_SingleScreen() && (in->physicalDown & CTR_KEY_START) != 0);
+    /* The section on show changed since the last frame (a tap on the dock
+     * comes before the buttons are read). */
+    static u8 seenScreen = SCR_MAP;
+    bool8 opened = sScreen != seenScreen;
+
+    seenScreen = sScreen;
 
     if (sSwallow && !(in->held & CTR_KEY_GAME) && !(in->physicalHeld & (CTR_KEY_X | CTR_KEY_Y)))
         sSwallow = FALSE;
@@ -250,6 +256,13 @@ static void ProcessKeys(u8 mode)
             LeaveFocus();
         return;
     }
+    /* The card and the Nuzlocke tracker opened by a tap take the buttons as
+     * the ones opened with X and A do: the top screen points down at them
+     * (CtrBottom_Frame), and the player stands still while it does. B or X
+     * gives the buttons back, the section staying up beside the game. */
+    if (opened && (sScreen == SCR_CARD || sScreen == SCR_NUZLOCKE) && sFocus == FOCUS_NONE
+        && sInside == INSIDE_NONE && mode == MODE_FIELD && FieldIdle())
+        sFocus = sScreen;
     if (sMapFly)
     {
         if (sShown.mapFly && (down & A_BUTTON))
