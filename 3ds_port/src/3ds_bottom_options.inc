@@ -217,8 +217,15 @@ static const OptCatDef sCats[CAT_COUNT] = {
     {CTR_TEXT("CHEATS", "TRUCOS", "ASTUCES", "TRUCCHI", "TRAPAÇAS", "CHEATS", "チート"), sGroupsCheats, ARRAY_COUNT(sGroupsCheats)},
 };
 
-#define OPT_GROUPS_MAX 4
+/* The most groups a category has: GAME's five on Android (MULTIPLAYER),
+ * room for eight in the group tabs' hits (HIT_GROUP .. HIT_HELP). Every
+ * category is checked against it: a tap on a group past it went unheard,
+ * and DrawGroupTabs wrote past its list. */
+#define OPT_GROUPS_MAX 8
 #define OPT_ROWS_MAX 6
+_Static_assert(ARRAY_COUNT(sGroupsGeneral) <= OPT_GROUPS_MAX && ARRAY_COUNT(sGroups3d) <= OPT_GROUPS_MAX
+               && ARRAY_COUNT(sGroupsWorld) <= OPT_GROUPS_MAX && ARRAY_COUNT(sGroupsGame) <= OPT_GROUPS_MAX
+               && ARRAY_COUNT(sGroupsCheats) <= OPT_GROUPS_MAX, "a category has more groups than OPT_GROUPS_MAX");
 
 #include "3ds_bottom_options_help.inc"
 
