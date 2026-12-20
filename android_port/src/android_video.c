@@ -4409,8 +4409,15 @@ static void RecordScroll(void)
     {
         uint32_t key = Reg(8 + bg * 2) | ((uint32_t)(Reg(0) & 7) << 16) | ((uint32_t)((Reg(0) >> (8 + bg)) & 1) << 20);
         /* A horizontal scroll driven line by line is a wave, not a pan: the
-         * register only holds the first line of it (as 3ds_video.c). */
-        unsigned scroll = (sLineScrollMask & (1u << (bg * 2))) ? 0 : Reg(0x10 + bg * 4) & 511;
+         * register only holds the first line of it (as 3ds_video.c). The
+         * wave's layer is judged by its vertical scroll instead: the title's
+         * clouds ripple sideways and drift up, art made to wrap. Seen as
+         * still, their wrap was decided by the tiles at their edges as they
+         * drifted, every few seconds otherwise for a few frames, and the
+         * title's black bars (its sky thinned out over the margins, only
+         * beside wrapping clouds) came and went with it. */
+        unsigned scroll = (sLineScrollMask & (1u << (bg * 2))) ? Reg(0x12 + bg * 4) & 511
+                                                                : Reg(0x10 + bg * 4) & 511;
         int low = 0, high = 0;
 
         if (key != sSceneKey[bg])
