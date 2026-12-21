@@ -38,8 +38,6 @@ Emerald 3DS 0.6.0, ported to Android, plus updates from inside the app.
 - **Battle menus laid out for the Thor's bottom screen**, and the POKéDEX,
   TRAINER CARD and SAVE tabs use its whole height.
 - **New on-screen controls**, drawn as pixel art.
-- **Multiplayer** asks for the Nearby devices permission only once, and
-  says so when it isn't granted.
 
 Updating from 0.5.0.4 keeps your save, but this once the app can't update
 itself: download 0.6.0.0 and install it over the old version. The app then
