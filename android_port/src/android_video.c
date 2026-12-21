@@ -823,11 +823,15 @@ static const uint16_t *ObjExtPalette(unsigned n);
 
 /*
  * Fly's bird and its rider over the voxel world (3ds_video.c,
- * PlaceScreenObject): the game lays them out round the player at the
- * picture's middle; they go where the camera shows the player - the Fly
+ * PlaceScreenObject): the game lays them out round the player on the GBA's
+ * own 240x160 picture, the player's tile centre at (120, 80) whatever the
+ * view's width; they go where the camera shows the player - the Fly
  * cinematic's camera dives, climbs and leads away - not projected, which
  * would bend the bird's arc, and zoomed about the player's sprite's middle
- * by how large the world draws a map sprite there. Once a frame.
+ * by how large the world draws a map sprite there. Once a frame. (Moved by
+ * the view's middle instead, they stood left of the player by half of what
+ * the view is wider than the GBA's, the rider jumping aside as they took
+ * off and back as they landed.)
  */
 static struct
 {
@@ -836,7 +840,7 @@ static struct
     float dx, dy, zoom, fx, fy;
 } sFlySpot;
 
-static bool FlySpot(int width, int height)
+static bool FlySpot(void)
 {
     float px, py, sx, sy;
 
@@ -846,8 +850,8 @@ static bool FlySpot(int width, int height)
     sFlySpot.on = sFieldVoxel && CtrVoxel_PlayerLightSpot(&px, &py, &sx, &sy);
     if (sFlySpot.on)
     {
-        sFlySpot.dx = px - width * 0.5f;
-        sFlySpot.dy = py - height * 0.5f;
+        sFlySpot.dx = px - GBA_W / 2;
+        sFlySpot.dy = py - GBA_H / 2;
         sFlySpot.zoom = fminf(fmaxf(sx, 0.5f), 2.5f);
         sFlySpot.fx = px;
         sFlySpot.fy = py - 8.0f;
@@ -950,7 +954,7 @@ static void ObjLine(int line, int width, int height)
                 y = OamUnwrapY((unsigned)n, y);
             else if (y >= height)
                 y -= 256;
-            if (Tagged(sFlyOam, (unsigned)n) && FlySpot(width, height))
+            if (Tagged(sFlyOam, (unsigned)n) && FlySpot())
             {
                 x += (int)lroundf(sFlySpot.dx);
                 y += (int)lroundf(sFlySpot.dy);
@@ -958,6 +962,14 @@ static void ObjLine(int line, int width, int height)
                 fx = sFlySpot.fx;
                 fy = sFlySpot.fy;
                 zoomed = fabsf(zoom - 1.0f) > 0.01f;
+            }
+            else if (Tagged(sFlyOam, (unsigned)n))
+            {
+                /* The 2D field: the GBA's picture where the field has it,
+                 * the player's tile at its (120, 80) (FIELD_VIEW_OFFSET_X,
+                 * whole metatiles, and _Y). */
+                x += ((width - GBA_W) / 2) & ~15;
+                y += (height - GBA_H) / 2 - 8;
             }
         }
         int lineY = line + (sWide ? sOrgY : 0);
