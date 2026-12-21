@@ -178,6 +178,109 @@ import voxel_relief_fixes  # noqa: E402
 
 PORT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
+
+def _record_reads(directory):
+    """With VOXEL_RELIEF_READS: what of the tilesets this run reads, in this
+    process and the workers it starts (each its own file in `directory`):
+    every tile it decodes and every metatile whose entries it read, by the
+    readers of the decomp's tilesets (dump_region_art's, voxel_art's and
+    voxel_building's). inherit_relief.py lets another language's tilesets
+    differ from English's where the relief reads none of it, and only there.
+    The readers are wrapped once a process: this module is imported again
+    under its own name (voxel_terraces) beside the script it runs as, and in
+    every worker."""
+    import dump_region_art as dra
+    import voxel_art as va
+    if getattr(dra.Tilesets, "_reads_recorded", False):
+        return
+    os.makedirs(directory, exist_ok=True)
+    seen = set()
+
+    def note(kind, tileset, index):
+        key = (kind, tileset, index)
+        if key in seen:
+            return
+        seen.add(key)
+        with open(os.path.join(directory, "reads.%d" % os.getpid()), "a") as out:
+            out.write("%s %s %d\n" % key)
+
+    def named(cls):
+        init = cls.__init__
+
+        def __init__(self, primary, secondary, *args, **kwargs):
+            init(self, primary, secondary, *args, **kwargs)
+            self._read_names = (primary, secondary)
+        cls.__init__ = __init__
+        cls._reads_recorded = True
+
+    def tiles(cls):
+        subtile = cls.subtile
+
+        def recorded(self, tile_id, palette_id):
+            which = 0 if tile_id < 512 else 1
+            note("T", self._read_names[which], tile_id - which * 512)
+            return subtile(self, tile_id, palette_id)
+        cls.subtile = recorded
+
+    named(dra.Tilesets)
+    tiles(dra.Tilesets)
+    named(va.Pair)
+    tiles(va.Pair)
+    pair_entries = va.Pair.entries
+
+    def pair_read(self, metatile):
+        which = 0 if metatile < 512 else 1
+        note("E", self._read_names[which], metatile - which * 512)
+        return pair_entries(self, metatile)
+    va.Pair.entries = pair_read
+
+    def layout_tileset(self, which):
+        return self.primary if which == 0 or not self.has_secondary else self.secondary
+
+    layout_entries = vb.LayoutArt.entries
+
+    def layout_read(self, m):
+        which = 0 if m < 512 else 1
+        note("E", layout_tileset(self, which), m - which * 512)
+        return layout_entries(self, m)
+    vb.LayoutArt.entries = layout_read
+    # a tile's bytes read past the subtiles (LayoutArt.tile_pixel): read too
+    tile_pixel = vb.LayoutArt.tile_pixel
+
+    def pixel_read(self, tile, pixel, frame=None):
+        if tile not in (frame or {}):
+            which = 0 if tile < 512 else 1
+            note("T", layout_tileset(self, which), tile - which * 512)
+        return tile_pixel(self, tile, pixel, frame)
+    vb.LayoutArt.tile_pixel = pixel_read
+
+
+def _clear_reads(directory):
+    """Another run's records (one that stopped half way) out of `directory`:
+    this process's own may be there already (what it read as it started)."""
+    if os.path.isdir(directory):
+        for name in os.listdir(directory):
+            if name != "reads.%d" % os.getpid():
+                os.remove(os.path.join(directory, name))
+
+
+def _write_reads(path, directory):
+    """What the run read (see _record_reads), all processes', into `path`."""
+    read = set()
+    if os.path.isdir(directory):
+        for name in os.listdir(directory):
+            with open(os.path.join(directory, name)) as f:
+                read.update(line.strip() for line in f if line.strip())
+            os.remove(os.path.join(directory, name))
+        os.rmdir(directory)
+    with open(path + ".tmp", "w") as f:
+        f.write("".join(r + "\n" for r in sorted(read)))
+    os.replace(path + ".tmp", path)
+
+
+if os.environ.get("VOXEL_RELIEF_READS"):
+    _record_reads(os.environ["VOXEL_RELIEF_READS"] + ".d")
+
 LEVEL = 16          # pixels per level: the rock band is drawn one cell tall
 STEP = 4            # lattice spacing in pixels
 PER_CELL = 16 // STEP
@@ -2332,7 +2435,8 @@ def drawn_prepare(name):
     if name in _PREP:
         return _PREP[name]
     cache = os.environ.get("VOXEL_RELIEF_CACHE")  # private developer cache
-    if cache:
+    # (not while recording what the run reads: a cached group reads nothing)
+    if cache and not os.environ.get("VOXEL_RELIEF_READS"):
         stamp = voxel_cache.fingerprint(vb.ROOT, PORT, voxel_relief_fixes.FIXES)
         key = (stamp, name, WRAP_GROUPS, os.environ.get("NO_WRAP"))
         path = os.path.join(cache, "prep_%s_%s.bin" % (name, stamp))
@@ -5005,6 +5109,9 @@ def main():
     ap.add_argument("--proof", default=None,
                     help="directory: each drawn group's terraces over its drawing")
     args = ap.parse_args()
+    reads = os.environ.get("VOXEL_RELIEF_READS")
+    if reads:
+        _clear_reads(reads + ".d")
     if args.terrace_jobs < 1:
         ap.error("--terrace-jobs must be positive")
     if args.base_input and (not args.output or args.layouts or args.preview or args.proof):
@@ -5059,6 +5166,8 @@ def main():
         # and risers ("STEP"); nothing above rewrites the file after this, or
         # it would drop the tables
         apply_tail_tables(args.output)
+    if reads:
+        _write_reads(reads, reads + ".d")
 
 
 if __name__ == "__main__":

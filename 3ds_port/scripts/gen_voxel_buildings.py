@@ -25,6 +25,7 @@ from PIL import Image, ImageChops, ImageFilter
 import json
 import math
 import os
+import pickle
 import struct
 import sys
 import types
@@ -34,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import voxel_building as vb  # noqa: E402
 import voxel_building_specs as specs  # noqa: E402
 import voxel_cells as vc  # noqa: E402
+import voxel_inherit  # noqa: E402
 import voxel_bridge  # noqa: E402
 import voxel_fence  # noqa: E402
 import gen_voxel_sign_masks  # noqa: E402
@@ -915,18 +917,45 @@ def place_reused(layout, ground, pit=(), modelled=()):
             own = p["spec"]["ground"][0]
             on = None if ground is None or own not in painted else own
             p["spec"].setdefault("reused_at", []).append((layout.id, x, y, on))
+            _REUSE_JOURNAL.append(("reused_at", _piece_key(p), (layout.id, x, y, on)))
         else:
             # found by its own pixels on another floor: it stands there bare,
             # without the marks of its own room's floor, and the room's own
             # paint round it is laid over the placement's floor, cell by cell
             p["spec"].setdefault("bare_at", []).append((layout.id, x, y))
             p["spec"]["own"] = p["pixels"]
+            _REUSE_JOURNAL.append(("bare_at", _piece_key(p), (layout.id, x, y)))
         pixels |= pts
         w, h = p["size"]
         cells |= {(x + i, y + j) for j in range(h) for i in range(w)}
         print("  reuse: %s stands in %s at %d,%d" % (p["spec"]["name"], layout.id, x, y))
     _REUSED_PIXELS[layout.id] = _REUSED_PIXELS.get(layout.id, set()) | pixels
+    _REUSE_JOURNAL.append(("pixels", layout.id, pixels))
     return pixels, cells
+
+
+def _piece_key(p):
+    return (p["layout"], p["spec"]["name"])
+
+
+# what place_reused wrote that is not the room's own: its marks on the pieces
+# of the rooms before it, and _REUSED_PIXELS - a room taken from English's
+# (Rooms) does it again on this tree's pieces
+_REUSE_JOURNAL = []
+
+
+def _replay_reuse(ops, own_keys):
+    """place_reused's writes `ops`, on this tree's _PIECES; those on the
+    room's own pieces (own_keys) are in its record already."""
+    by_key = {_piece_key(p): p for p in _PIECES}
+    for op, key, value in ops:
+        if op == "pixels":
+            _REUSED_PIXELS[key] = _REUSED_PIXELS.get(key, set()) | value
+        elif key not in own_keys:
+            p = by_key[key]
+            p["spec"].setdefault(op, []).append(value)
+            if op == "bare_at":
+                p["spec"]["own"] = p["pixels"]
 
 
 # layout -> the room's pixels the pieces found again in it draw: none of them
@@ -2145,6 +2174,18 @@ def prepare_interiors(indices, pool, jobs):
         yield pending.popleft().result()
 
 
+class _Parts:
+    """A room's piece's parts, read off its drawing once: the spec's "parts"
+    hands them over as they are (a callable, as every spec's). Not a
+    closure, so that a room's pieces can be recorded (Rooms)."""
+
+    def __init__(self, parts):
+        self.parts = parts
+
+    def __call__(self):
+        return self.parts
+
+
 def interior_specs(spec, prepared=None):
     """Expand an `interior` spec: a room cut into pieces, one model each.
 
@@ -2842,7 +2883,7 @@ def interior_specs(spec, prepared=None):
         out.append({"name": "%s_%s" % (spec["name"], pc["name"]), "layout": room["layout"],
                     "rect": (x0, y0, w, h), "ground": room["ground"], "art": art,
                     **({"owned": owned} if owned is not None else {}), **extra,
-                    "parts": (lambda ps: (lambda: ps))(parts),
+                    "parts": _Parts(parts),
                     "exact": [] if pc.get("flat") else [(0, 0, w * 16, h * 16)],
                     "interior": spec["name"],
                     "behind_wall": behind_wall,
@@ -3047,7 +3088,133 @@ def anim_table(anims, offset):
     return table + struct.pack("<I", offset) + b"ANIM"
 
 
-def expand_model_specs(layouts, prepared_rooms=None):
+class Rooms:
+    """The rooms' pieces (interior_specs), what each registered for the rooms
+    that repeat its pieces (_PIECES) and what it printed: recorded in
+    English's tree (VOXEL_ROOMS, build/buildings.rooms), taken from it in
+    another language's.
+
+    Most of the generator's time goes on the rooms, one after another (each
+    stands the furniture the rooms before it modelled). Another language's
+    rooms are English's but where its own drawing differs: the Department
+    Store's floors and the Battle Dome's room, drawn with translated tiles.
+    A room drawn as in English is read as in English, whatever the rooms
+    before it registered: a piece of theirs stands in it where the room
+    draws that piece's own pixels - which, where they are translated, it
+    does not. So another language takes English's every room but those
+    (voxel_inherit.same_inputs first: everything else it reads is English's),
+    and expands those here, in their place. Only those are prepared
+    (prepare_interiors): build_models asks `takes` of each room first."""
+
+    def __init__(self, path):
+        self.path = path
+        self.record = {} if path and not voxel_inherit.english_tree() else None
+        if self.record is not None and os.path.exists(path):
+            # none while this run makes them: a run that stops leaves no
+            # record of other rooms than its buildings.bin's
+            os.remove(path)
+        self.english = None
+        self.asked = False
+        self._takes = {}
+        self.taken = self.made = 0
+
+    def inherit(self):
+        """English's recorded rooms, when this is another language's tree and
+        they may be taken; a line says why not otherwise."""
+        english = voxel_inherit.english_tree()
+        if english is None:
+            return
+        token = os.environ.get("VOXEL_INHERIT_TOKEN")
+        ready = os.path.join(english, "build", "buildings.ready")
+        if token and not voxel_inherit.wait_for(ready, token, "voxel buildings"):
+            print("voxel buildings: the English tree was not built (or not in time): every room made here")
+            return
+        reason = voxel_inherit.same_inputs(english, PORT)
+        recorded = os.path.join(english, "build", "buildings.rooms")
+        if reason is None and not os.path.exists(recorded):
+            reason = "English recorded no rooms"
+        if reason:
+            print("voxel buildings: %s: every room made here" % reason)
+            return
+        with open(recorded, "rb") as f:
+            self.english = pickle.load(f)
+        self.drawing = (voxel_inherit.Drawing(os.path.dirname(english)),
+                        voxel_inherit.Drawing(os.path.dirname(PORT)))
+        self._alike = {}
+
+    def _drawn_alike(self, room):
+        """Whether the room's own drawing - its layout's metatiles and those
+        its other states lay - is English's."""
+        layout = vb.LayoutArt(room["layout"])
+        metatiles = {b & 0x3FF for b in layout.blocks} | set((room.get("draw") or {}).values())
+        for m in metatiles:
+            key = (layout.primary, layout.secondary, m)
+            if key not in self._alike:
+                self._alike[key] = voxel_inherit.drawn_alike(*self.drawing, layout.primary,
+                                                             layout.secondary, m)
+            if not self._alike[key]:
+                return False
+        return True
+
+    def takes(self, spec):
+        """Whether the room `spec` expands to is taken from English's."""
+        if not self.asked:
+            # here, at the first room: the models before it are made while
+            # English's rooms are
+            self.asked = True
+            self.inherit()
+        name = spec["name"]
+        if self.english is None or name not in self.english:
+            return False
+        if name not in self._takes:
+            self._takes[name] = self._drawn_alike(spec["interior"])
+        return self._takes[name]
+
+    def expand(self, spec, prepared_rooms=None):
+        """interior_specs(spec), or English's when it may be taken.
+        `prepared_rooms`: prepare_interiors' rooms, those not taken only."""
+        import contextlib
+        import io
+        name = spec["name"]
+        if self.takes(spec):
+            pieces, registered, printed, ops = pickle.loads(self.english[name])
+            _PIECES.extend(registered)
+            _replay_reuse(ops, {_piece_key(p) for p in registered})
+            sys.stdout.write(printed)
+            self.taken += 1
+            return pieces
+        if self.english is not None:
+            print("voxel buildings: room %s drawn otherwise: made here" % name)
+        prepared = next(prepared_rooms) if prepared_rooms is not None else None
+        self.made += 1
+        if self.record is None:
+            return interior_specs(spec, prepared)
+        before, journal = len(_PIECES), len(_REUSE_JOURNAL)
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            pieces = interior_specs(spec, prepared)
+        sys.stdout.write(text.getvalue())
+        # as it stands now, before the models change their specs
+        self.record[name] = pickle.dumps((pieces, _PIECES[before:], text.getvalue(),
+                                          _REUSE_JOURNAL[journal:]), protocol=5)
+        return pieces
+
+    def save(self):
+        if self.record is None:
+            return
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        with open(self.path + ".tmp", "wb") as f:
+            pickle.dump(self.record, f, protocol=5)
+        os.replace(self.path + ".tmp", self.path)
+        # English's rooms are recorded: the other languages of this run may
+        # take them now, while the models are checked and exported here (a
+        # check that fails here fails the run, theirs with it)
+        if os.environ.get("VOXEL_BUILT_TOKEN"):
+            with open(os.path.join(PORT, "build", "buildings.ready"), "w") as f:
+                f.write(os.environ["VOXEL_BUILT_TOKEN"] + "\n")
+
+
+def expand_model_specs(layouts, prepared_rooms=None, rooms=None):
     expanded = []
     for spec in specs.SPECS:
         if "components" in spec:
@@ -3059,8 +3226,11 @@ def expand_model_specs(layouts, prepared_rooms=None):
         elif "cable_car" in spec:
             expanded += voxel_cable.specs(spec)
         elif "interior" in spec:
-            room = next(prepared_rooms) if prepared_rooms is not None else None
-            expanded += interior_specs(spec, room)
+            if rooms is not None:
+                expanded += rooms.expand(spec, prepared_rooms)
+            else:
+                room = next(prepared_rooms) if prepared_rooms is not None else None
+                expanded += interior_specs(spec, room)
         elif "bridge" in spec:
             expanded += voxel_bridge.block_specs(spec)
         else:
@@ -3071,16 +3241,24 @@ def expand_model_specs(layouts, prepared_rooms=None):
 def build_models(only=None, *, jobs=1):
     models = []
     layouts = {}
+    rooms = Rooms(None if only else os.environ.get("VOXEL_ROOMS"))
     if jobs == 1:
-        expanded = expand_model_specs(layouts)
+        expanded = expand_model_specs(layouts, rooms=rooms)
     else:
         # The browser builder uses the serial path without multiprocessing.
         from concurrent.futures import ProcessPoolExecutor
         from multiprocessing import get_context
 
-        indices = [i for i, spec in enumerate(specs.SPECS) if "interior" in spec]
+        # the rooms made here, not those taken from English's (asked as the
+        # rooms are prepared: the first asks English)
+        indices = (i for i, spec in enumerate(specs.SPECS)
+                   if "interior" in spec and not rooms.takes(spec))
         with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context("spawn")) as pool:
-            expanded = expand_model_specs(layouts, prepare_interiors(indices, pool, jobs))
+            expanded = expand_model_specs(layouts, prepare_interiors(indices, pool, jobs), rooms)
+    rooms.save()
+    if rooms.english is not None:
+        print("voxel buildings: %d room(s) English's, %d made here" % (rooms.taken, rooms.made))
+    rooms.english = rooms.record = None     # every room is in `expanded` now
     reuse_everywhere()
     for spec in expanded:
         if only and not spec["name"].startswith(only):

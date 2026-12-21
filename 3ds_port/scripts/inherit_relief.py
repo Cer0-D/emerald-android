@@ -14,8 +14,10 @@ tiles drawn only in such cells:
     map's map.json and every tileset's palettes, attributes and animations
     are the same files;
   * where a tileset differs - a tile English's relief decoded, a metatile
-    whose entries it read (build/relief.reads: gen_voxel_relief.py's
-    VOXEL_RELIEF_READS, every reader of the tilesets recorded) - every map
+    whose entries it read (gen_voxel_relief.py's VOXEL_RELIEF_READS, every
+    reader of the tilesets recorded, in both of its runs: the terrain's solve,
+    build/relief_base.reads, and the terraces over it, build/relief.reads) -
+    every map
     cell drawing that tile or metatile is a cell a building's model owns,
     in both languages' buildings.bin, or a signpost (what the relief does
     not read can differ as it likes);
@@ -75,15 +77,17 @@ def why_not(english, mine):
 
     # what the relief read of the tilesets, where they differ: only on a
     # model or a signpost
-    reads_path = os.path.join(english, "build", "relief.reads")
-    if not os.path.exists(reads_path):
-        return "English's relief did not record what it reads (build/relief.reads)"
-    if os.path.getmtime(reads_path) < os.path.getmtime(os.path.join(english, "romfs", "voxel", "relief.bin")) - 60:
-        return "English's record of what its relief reads is older than its relief"
     tiles_read, entries_read = set(), set()
-    for line in open(reads_path):
-        kind, tileset, index = line.split()
-        (tiles_read if kind == "T" else entries_read).add((tileset, int(index)))
+    for reads, made in (("build/relief_base.reads", "build/voxel_relief_base.bin"),
+                        ("build/relief.reads", "romfs/voxel/relief.bin")):
+        reads_path, made_path = os.path.join(english, reads), os.path.join(english, made)
+        if not os.path.exists(reads_path):
+            return "English's relief did not record what it reads (%s)" % reads
+        if not os.path.exists(made_path) or os.path.getmtime(reads_path) < os.path.getmtime(made_path) - 60:
+            return "English's record of what its relief reads (%s) is older than %s" % (reads, made)
+        for line in open(reads_path):
+            kind, tileset, index = line.split()
+            (tiles_read if kind == "T" else entries_read).add((tileset, int(index)))
     import voxel_cells as vc
     import voxel_relief_fixes as vrf
     ed, md = Drawing(eroot), Drawing(mroot)

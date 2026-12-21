@@ -601,6 +601,10 @@ romfs/voxel/trees.rgba5551: scripts/gen_voxel_trees.py \
 # in any room - see build/buildings/interior_lint.txt.
 # verify-voxel-buildings runs the proofs alone, even when the file is
 # up to date: the release build asks for it.
+# Its rooms are recorded (build/buildings.rooms) for the other languages'
+# trees, which take every room drawn as in English's from it
+# (VOXEL_INHERIT_FROM, android_port/tools/build.sh; gen_voxel_buildings.py
+# Rooms).
 VOXEL_BUILDING_JOBS ?= 1
 romfs/voxel/buildings.bin romfs/voxel/windowlights.bin &: scripts/gen_voxel_buildings.py scripts/voxel_building.py scripts/voxel_night.py scripts/voxel_windows.py \
 		scripts/voxel_floor.py scripts/voxel_cache.py scripts/voxel_image.py \
@@ -609,10 +613,10 @@ romfs/voxel/buildings.bin romfs/voxel/windowlights.bin &: scripts/gen_voxel_buil
 		scripts/gen_voxel_relief.py \
 		scripts/voxel_defect_scan.py assets/voxel/interior_lint_allow.toml \
 		scripts/voxel_cells.py scripts/voxel_art.py scripts/gen_voxel_sign_masks.py \
-		scripts/voxel_sign_mask.py $(VOXEL_MAP_INPUTS) $(VOXEL_GFX_OUTPUTS)
-	@mkdir -p $(@D)
+		scripts/voxel_sign_mask.py scripts/voxel_inherit.py $(VOXEL_MAP_INPUTS) $(VOXEL_GFX_OUTPUTS)
+	@mkdir -p $(@D) build
 	@set -e; work=$$(mktemp -d "$(@D)/.buildings.XXXXXX"); trap 'rm -rf "$$work"' EXIT; \
-		"$(PYTHON)" scripts/gen_voxel_buildings.py --verify --diagnostics failures --jobs "$(VOXEL_BUILDING_JOBS)" --output "$$work/buildings.bin"; \
+		VOXEL_ROOMS=build/buildings.rooms "$(PYTHON)" scripts/gen_voxel_buildings.py --verify --diagnostics failures --jobs "$(VOXEL_BUILDING_JOBS)" --output "$$work/buildings.bin"; \
 		test -f "$$work/buildings.bin"; test -f "$$work/windowlights.bin"; \
 		mv -f "$$work/windowlights.bin" "$(@D)/windowlights.bin"; \
 		mv -f "$$work/buildings.bin" "$(@D)/buildings.bin"
@@ -624,17 +628,38 @@ verify-voxel-buildings:
 # Solve the terrain from the map art while the buildings are being verified.
 # The terrace pass reads the building footprints, so the finished relief
 # still waits for the verified buildings.
-build/voxel_relief_base.bin: scripts/gen_voxel_relief.py scripts/voxel_cells.py scripts/voxel_image.py scripts/voxel_props.py \
-		scripts/voxel_art.py scripts/voxel_building.py scripts/dump_region_art.py \
+# Both runs record what they read of the tilesets (build/relief_base.reads,
+# build/relief.reads) for the other languages' trees (see relief.bin).
+VOXEL_RELIEF_BASE_DEPS := scripts/gen_voxel_relief.py scripts/voxel_cells.py scripts/voxel_image.py \
+		scripts/voxel_props.py scripts/voxel_art.py scripts/voxel_building.py scripts/dump_region_art.py \
 		scripts/voxel_relief_fixes.py scripts/voxel_cache.py $(VOXEL_MAP_INPUTS)
+build/voxel_relief_base.bin: $(VOXEL_RELIEF_BASE_DEPS)
 	@mkdir -p $(@D)
-	"$(PYTHON)" scripts/gen_voxel_relief.py --base-output $@.tmp && mv -f $@.tmp $@
+	VOXEL_RELIEF_READS=build/relief_base.reads "$(PYTHON)" scripts/gen_voxel_relief.py --base-output $@.tmp && mv -f $@.tmp $@
 
 VOXEL_TERRACE_JOBS ?= 1
-romfs/voxel/relief.bin: build/voxel_relief_base.bin romfs/voxel/buildings.bin \
+VOXEL_RELIEF_DEPS := romfs/voxel/buildings.bin \
 		scripts/voxel_terraces.py scripts/voxel_image.py scripts/voxel_engine_view.py assets/voxel/relief_fixes.json
+ifeq ($(strip $(VOXEL_INHERIT_FROM)),)
+romfs/voxel/relief.bin: build/voxel_relief_base.bin $(VOXEL_RELIEF_DEPS)
 	@mkdir -p $(@D)
-	"$(PYTHON)" scripts/gen_voxel_relief.py --base-input $< --output $@.tmp --terrace-jobs "$(VOXEL_TERRACE_JOBS)" && mv -f $@.tmp $@
+	VOXEL_RELIEF_READS=build/relief.reads "$(PYTHON)" scripts/gen_voxel_relief.py --base-input $< --output $@.tmp \
+		--terrace-jobs "$(VOXEL_TERRACE_JOBS)" && mv -f $@.tmp $@
+else
+# Another language's tree (VOXEL_INHERIT_FROM: English's 3ds_port,
+# android_port/tools/build.sh): its relief is English's when everything the
+# relief reads is (scripts/inherit_relief.py: only translated tiles on
+# buildings and signposts differ, which the relief leaves to them), copied
+# without the terrain's solve; otherwise made here, solve and all.
+romfs/voxel/relief.bin: $(VOXEL_RELIEF_BASE_DEPS) $(VOXEL_RELIEF_DEPS) \
+		scripts/inherit_relief.py scripts/voxel_inherit.py
+	@mkdir -p $(@D) build
+	"$(PYTHON)" scripts/inherit_relief.py --output $@ || { \
+		"$(PYTHON)" scripts/gen_voxel_relief.py --base-output build/voxel_relief_base.bin.tmp \
+		&& mv -f build/voxel_relief_base.bin.tmp build/voxel_relief_base.bin \
+		&& "$(PYTHON)" scripts/gen_voxel_relief.py --base-input build/voxel_relief_base.bin --output $@.tmp \
+			--terrace-jobs "$(VOXEL_TERRACE_JOBS)" && mv -f $@.tmp $@; }
+endif
 
 # Maps modelled by hand (Blender, exported to assets/voxel/meshes/*.obj):
 # cut along their metatiles and checked at the GBA's 45 degrees against
