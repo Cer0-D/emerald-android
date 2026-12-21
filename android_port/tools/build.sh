@@ -367,7 +367,10 @@ done
 BOOT="$REPO/build/upstream/3ds_port/build/libemeraldboot.so"
 [[ -f "$BOOT" ]] || BOOT="$(dirname "${LIBS[0]#*=}")/libemeraldboot.so"
 if [[ "$MODE" == release ]]; then
-    APK="$OUT/emerald-android.apk"
+    # Named as the release's asset is (emerald-android-<version>.apk), the
+    # name the app's updater looks for (Updater.java).
+    VERSION="$(sed -n 's/^APP_VERSION := //p' "$REPO/3ds_port/Makefile").$(tr -d '[:space:]' < "$HERE/subversion.txt")"
+    APK="$OUT/emerald-android-$VERSION.apk"
     APK_OUT="$APK" ASSETS="$OUT/assets" RELEASE=1 bash "$HERE/build_apk.sh" "$BOOT" "${LIBS[@]}"
 else
     APK="$OUT/emerald-android-dev.apk"

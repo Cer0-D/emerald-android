@@ -68,6 +68,11 @@ final class Updater {
     // The release offered.
     private static String sVersion, sUrl, sDigest;
     private static long sSize;
+    // The installer's confirmation, while the game is not in front: Android
+    // does not let an app in the background open it, so it waits for
+    // MainActivity.onResume (resumed()).
+    private static Intent sConfirm;
+    private static boolean sResumed;
 
     static void attach(MainActivity a) {
         sActivity = a;
@@ -95,6 +100,17 @@ final class Updater {
             IntentFilter f = new IntentFilter(ACTION_INSTALLED);
             a.getApplicationContext().registerReceiver(new InstallReceiver(), f, Context.RECEIVER_NOT_EXPORTED);
             sReceiver = true;
+        }
+    }
+
+    /* MainActivity's onResume and onPause: the game in front or not. */
+    static void resumed(boolean resumed) {
+        sResumed = resumed;
+        if (resumed && sConfirm != null && sActivity != null) {
+            Intent confirm = sConfirm;
+            sConfirm = null;
+            Log.i(TAG, "update: the game is back, the installer asks the player");
+            sActivity.startActivity(confirm);
         }
     }
 
@@ -163,7 +179,9 @@ final class Updater {
                 for (int i = 0; assets != null && i < assets.length(); i++) {
                     JSONObject a = assets.getJSONObject(i);
                     String name = a.optString("name");
-                    if (name.startsWith("emerald-android-") && name.endsWith(".apk")) {
+                    // emerald-android-<version>.apk, as releases name it; the
+                    // build's own name, emerald-android.apk, too.
+                    if (name.startsWith("emerald-android") && name.endsWith(".apk")) {
                         url = a.getString("browser_download_url");
                         digest = a.optString("digest", null);
                         size = a.optLong("size", 0);
@@ -343,11 +361,10 @@ final class Updater {
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.getPackageName());
         params.setSize(apk.length());
-        // Once this app installed itself, Android may let later updates through
-        // without asking; it asks whenever it must.
-        if (Build.VERSION.SDK_INT >= 31)
-            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        // Android asks the player every time: installing closes the game, so
+        // never without their word.
         int id = installer.createSession(params);
+        boolean committed = false;
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (InputStream in = new FileInputStream(apk);
                  OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
@@ -360,6 +377,16 @@ final class Updater {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             show(INSTALLING, 0, 0, 0);
             session.commit(pi.getIntentSender());
+            committed = true;
+        } finally {
+            // A session that failed before it was handed over is not left behind.
+            if (!committed) {
+                try {
+                    installer.abandonSession(id);
+                } catch (Exception e) {
+                    Log.w(TAG, "update: session not abandoned", e);
+                }
+            }
         }
     }
 
@@ -372,10 +399,15 @@ final class Updater {
                         ? i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
                         : i.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm != null && sActivity != null) {
-                    Log.i(TAG, "update: the installer asks the player");
                     // Its own task: the game's coming to the front again (its
                     // icon, a launcher) does not close it.
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (!sResumed) {
+                        Log.i(TAG, "update: the installer's question waits for the game to be in front");
+                        sConfirm = confirm;
+                        return;
+                    }
+                    Log.i(TAG, "update: the installer asks the player");
                     sActivity.startActivity(confirm);
                     return;
                 }

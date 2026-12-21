@@ -344,6 +344,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         mResumed = true;
+        Updater.resumed(true);
         if (!mStarted) return;
         showBottom();
         nativePause(false);
@@ -351,6 +352,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() {
         mResumed = false;
+        Updater.resumed(false);
         if (mControls != null) mControls.releaseAll();
         if (mStarted) nativePause(true);
         super.onPause();
