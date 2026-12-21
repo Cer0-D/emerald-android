@@ -17,30 +17,35 @@ game on the top screen, and a touch interface on the bottom screen in place of
 the START menu. The optional **voxel overworld** lets you explore Hoenn from a
 new angle, rendered at the device's full resolution.
 
-## What's new in 0.5.0.4
+## What's new in 0.6.0.0
 
-- **Co-op multiplayer.** Up to four players can play together over
-  Bluetooth and see each other walking around the map. Walk up to another
-  player and press A to trade or battle. You can also team up against
-  trainers, gym leaders and even the Elite Four, turning the fight into a
-  co-op double battle.
-- **Full-screen view.** The game window adapts to your device's screen, so
-  the whole display shows the game.
-- **No more pop-in.** NPCs no longer pop into existence at the edge of the
-  screen. In 3D mode, buildings are drawn before they come into view instead
-  of suddenly appearing.
-- **The level-up stats box** now appears in full above the battle text box
-  instead of hidden behind it.
-- **Android 12 support.** The game now runs on Android 12 devices.
-- **Touch controls fix.** On some devices the on-screen controls wouldn't
-  appear even with no controller connected. Now touching the screen always
-  brings them up.
-- **Dark caves fix.** In 2D mode, caves that need Flash (Granite Cave,
-  Victory Road) showed a completely black screen. The circle of light around
-  the player now appears, and grows when you use Flash.
+Emerald 3DS 0.6.0, ported to Android, plus updates from inside the app.
 
-Updating from 0.5.0.3 keeps your save. The app asks for the ROM once more,
-as this version builds its game data anew.
+- **Emerald 3DS 0.6.0.** The event legendaries come to Hoenn. The touch
+  screen takes over the game's own menus, keyboards and minigames: a touch
+  keyboard for naming, new interfaces for the Berry Blender, contests and the
+  Battle Factory, and a Safari Zone panel. The 3D world gets nights lit by
+  the moon, shining water, the sun's shadows, tall grass that stands up and
+  many more reviewed maps. **ENHANCED FLYING** turns Fly into a flight over
+  Hoenn (3D → EFFECTS). OPTIONS are regrouped into fewer tabs, and a **?**
+  beside each of the port's options explains it. See Emerald 3DS's
+  [changelog](CHANGELOG.md) for everything.
+- **Updates in the app.** When a new version is out, the app offers it at
+  start and installs it after you confirm (GENERAL → SYSTEM: CHECK FOR
+  UPDATES, CHECK UPDATES AT START).
+- **The ROM is remembered.** After an update that changes the game data, the
+  app rebuilds it from the ROM you picked before, without asking again.
+- **Battle menus laid out for the Thor's bottom screen**, and the POKéDEX,
+  TRAINER CARD and SAVE tabs use its whole height.
+- **New on-screen controls**, drawn as pixel art.
+- **Single-screen devices:** the main menu, its OPTION page and the
+  bottom screen's window fit the one screen.
+- **Multiplayer** asks for the Nearby devices permission only once, and
+  says so when it isn't granted.
+
+Updating from 0.5.0.4 keeps your save, but this once the app can't update
+itself: download 0.6.0.0 and install it over the old version. The app then
+asks for the ROM once more. From 0.6.0.0 on, the app updates itself.
 
 ## Goal of the project
 
@@ -71,8 +76,19 @@ uploaded or sent anywhere. The APK itself contains no game content; it only
 holds the port's code and a *recipe* describing how to rebuild the game
 data from your own cartridge.
 
-After an update that changes the game data, the app asks for the ROM again
-and rebuilds it. Your save is kept.
+The app remembers the ROM you picked: after an update that changes the game
+data, it rebuilds the data from it, and only asks for the ROM again if it was
+moved or deleted. Your save is kept.
+
+### Updates
+
+At start the app asks this repository's [Releases](../../releases/latest)
+page whether a newer version is out. If one is, it offers it: it downloads
+the APK only once you say yes, checks it against the release's SHA-256, and
+Android asks you to confirm the install. Installing closes the game, so save
+first. Nothing is sent but the request itself. To check only when you ask,
+turn off OPTION → GENERAL → SYSTEM → **CHECK UPDATES AT START** and use
+**CHECK FOR UPDATES** there.
 
 ### Requirements
 
@@ -80,7 +96,8 @@ and rebuilds it. Your save is kept.
   (`arm64-v8a`).
 - Bluetooth LE for multiplayer (optional).
 - An internet connection once, for the follower Pokémon's sprites and texts
-  (optional: without it the game plays without a follower).
+  (optional: without it the game plays without a follower), and to find and
+  download updates (optional).
 - **Target device: the [Ayn Thor](https://www.ayntec.com/).** The port is
   developed, laid out and tested on it.
 - **Dual-screen devices** play with the bottom screen's interface on the
@@ -123,13 +140,13 @@ ROM hacks are not supported.
 | **Day/night lighting** | Optional outdoor lighting, lit windows and street lamps, and a faster clock, as in Emerald 3DS. |
 | **Co-op multiplayer** | Up to four players nearby see each other on the map over Bluetooth LE, trade, battle, and team up against trainers in co-op double battles. The Pokémon Center's link rooms work too. No router, no internet. |
 | **Enhancements** | Physical/special split, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible wild Pokémon, fast-forward (ZR/ZL) and more, all optional. |
-| **3D SPRITES** *(Android only)* | People and Pokémon in the voxel world drawn 1 to 3 voxels deep instead of flat (OPTION → WORLD → 3D). |
+| **3D SPRITES** *(Android only)* | People and Pokémon in the voxel world drawn 1 to 3 voxels deep instead of flat (OPTION → 3D → PICTURE). |
 
 ### A new perspective on Hoenn
 
 The voxel overworld is **off by default**. Open **OPTION** on the bottom
-screen and enable **VOXEL 3D** (WORLD → 3D), then adjust **3D ANGLE** and
-**3D ZOOM**. **3D SPRITES** gives the characters depth.
+screen and enable **VOXEL 3D** (3D → CAMERA), then adjust **3D ANGLE** and
+**3D ZOOM**. **3D SPRITES** (3D → PICTURE) gives the characters depth.
 
 > **3D mode is a work in progress** in Emerald 3DS itself: many towns and
 > routes have modelled buildings and relief, but large parts of the map and
@@ -152,9 +169,10 @@ simply plays without a follower until the files are there.
 
 Up to four devices with the app play together over Bluetooth, with no router
 or internet. The first time, the app asks for the **Nearby devices**
-permission, and to turn Bluetooth on if it is off.
+permission, and to turn Bluetooth on if it is off. If you don't allow it,
+multiplayer says so and asks again the next time you choose it.
 
-- **Multiplayer mode.** Turn it on in OPTION → MODES → **MULTIPLAYER** and
+- **Multiplayer mode.** Turn it on in OPTION → GAME → **MULTIPLAYER** and
   tap **JOIN** on each device. The other players then walk around the map
   with you, wherever each of you goes. Walk up to another player and press
   **A** to offer a trade or a battle.
@@ -197,6 +215,7 @@ What works and what does not yet, compared with Emerald 3DS:
 | Fast-forward | Working |
 | Day/night lighting | Working |
 | Building the game data in the app | Working, for every language below |
+| Updates from the app | Working from 0.6.0.0: offered at start, installed once you confirm |
 | English, French, Spanish | Working, tested on the Thor |
 | Italian, German | In the app; tested on the Android emulator, Thor testing pending |
 | Japanese, Brazilian Portuguese | Not ported yet (a Japanese ROM is recognized and reported as not supported) |
