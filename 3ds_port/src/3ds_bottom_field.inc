@@ -1127,18 +1127,24 @@ static void DrawMapFlyButton(const ViewState *s)
  * not won as dim shapes; FLIP turns it over to the link records the game's
  * card has on its back.
  */
-#define CARD_H 120
-#define CARD_BADGES_Y (AREA_Y + 124)
-#define CARD_BADGES_H 40
+/* The card over all the view's room on a taller canvas (VIEW_EX): its rows
+ * further apart, the trainer and the stars on the green clear of the
+ * slant's stripes. */
+#define CARD_Y (AREA_Y - VIEW_EX(20))
+#define CARD_H (120 + VIEW_EX(30))
+#define CARD_ROW_Y (6 + VIEW_EX(4))
+#define CARD_ROW_PITCH (22 + VIEW_EX(5))
+#define CARD_BADGES_Y (AREA_Y + 124 + VIEW_EX(10))
+#define CARD_BADGES_H (40 + VIEW_EX(10))
 #define CARD_FLIP_W 66
 
 /* A rule across a cream plate, a row of label and value under it. */
 static void CardRow(int i, int oy, const u8 *label, const u8 *value)
 {
-    int ry = oy + 6 + i * 22;
+    int ry = oy + CARD_ROW_Y + i * CARD_ROW_PITCH;
 
     if (i)
-        FillRgb(AREA_X + 8, ry - 1, AREA_W - 112, 1, sRule);
+        FillRgb(AREA_X + 8, ry - 1 - VIEW_EX(2), AREA_W - 112, 1, sRule);
     StyledStr(FitFont(&sSmall, label, 120), label, AREA_X + 10, TextY(ry, 20, &sSmall), STYLE_GRAY);
     StyledRight(FitFont(&sNormal, value, 110), value, AREA_X + AREA_W - 108, TextY(ry, 20, &sNormal), STYLE_INK);
 }
@@ -1167,9 +1173,13 @@ static const u8 *HoursMinutes(unsigned hours, unsigned minutes)
  * player's head where the game puts it, the facilities listed beside it
  * and the chosen one's description under them.
  */
+/* The pass keeps the card's 240-row size. */
+#define PASS_H 120
+#define PASS_FOOT_Y (AREA_Y + 124)
+#define PASS_FOOT_H 40
 #define PASS_MAIN_W (AREA_W - CARD_FLIP_W - 4)
 #define PASS_SIDE_X (AREA_X + AREA_W - CARD_FLIP_W)
-#define PASS_BUTTON_H ((CARD_H - 4) / 2)
+#define PASS_BUTTON_H ((PASS_H - 4) / 2)
 #define PASS_CREAM_W 150
 #define PASS_SYMBOL_X (AREA_X + 14)
 #define PASS_SYMBOL_PITCH 18
@@ -1195,19 +1205,19 @@ static const u8 *PassBackText(void)
 static void PassFooter(const ViewState *s, const u8 *text)
 {
     bool8 pressed = s->pressed == HIT_PASS_BACK;
-    int oy = Plate(AREA_X, CARD_BADGES_Y, PASS_MAIN_W, CARD_BADGES_H, sLight, PLATE_STATE_NORMAL);
+    int oy = Plate(AREA_X, PASS_FOOT_Y, PASS_MAIN_W, PASS_FOOT_H, sLight, PLATE_STATE_NORMAL);
 
     if (text)
     {
         int lines = TextLines(text, 0, 0, PASS_MAIN_W - 20, 15, 2, &sNormal, STYLE_INK, FALSE);
 
-        TextLines(text, AREA_X + 10, oy + (CARD_BADGES_H - 6 - lines * 15) / 2, PASS_MAIN_W - 20, 15, 2, &sNormal,
+        TextLines(text, AREA_X + 10, oy + (PASS_FOOT_H - 6 - lines * 15) / 2, PASS_MAIN_W - 20, 15, 2, &sNormal,
                   STYLE_INK, TRUE);
     }
-    oy = Plate(PASS_SIDE_X, CARD_BADGES_Y, CARD_FLIP_W, CARD_BADGES_H, pressed ? sEmerald : sCancelGrey,
+    oy = Plate(PASS_SIDE_X, PASS_FOOT_Y, CARD_FLIP_W, PASS_FOOT_H, pressed ? sEmerald : sCancelGrey,
                pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-    TextIn(PassBackText(), PASS_SIDE_X, oy, CARD_FLIP_W, CARD_BADGES_H, &sNormal, 'c', STYLE_WHITE, 4);
-    AddHit(PASS_SIDE_X, CARD_BADGES_Y, CARD_FLIP_W, CARD_BADGES_H, HIT_PASS_BACK);
+    TextIn(PassBackText(), PASS_SIDE_X, oy, CARD_FLIP_W, PASS_FOOT_H, &sNormal, 'c', STYLE_WHITE, 4);
+    AddHit(PASS_SIDE_X, PASS_FOOT_Y, CARD_FLIP_W, PASS_FOOT_H, HIT_PASS_BACK);
 }
 
 /* A facility's symbol: gold or silver as won, a dim shape where it is not. */
@@ -1236,8 +1246,8 @@ static void DrawFrontierPass(const ViewState *s)
     };
     bool8 mapPressed = s->pressed == HIT_PASS_MAP, recordPressed = s->pressed == HIT_PASS_RECORD;
     const u8 *text;
-    int oy = PlateEx(AREA_X, AREA_Y, PASS_MAIN_W, CARD_H, sFieldBlue, PLATE_STATE_NORMAL, PASS_CREAM_W, 25,
-                     PlateCut(CARD_H), 0);
+    int oy = PlateEx(AREA_X, AREA_Y, PASS_MAIN_W, PASS_H, sFieldBlue, PLATE_STATE_NORMAL, PASS_CREAM_W, 25,
+                     PlateCut(PASS_H), 0);
 
     /* The symbols: a zigzag of seven, as on the game's pass. */
     StyledStr(&sSmall, gText_SymbolsEarned, AREA_X + 10, TextY(oy + 6, 20, &sSmall), STYLE_GRAY);
@@ -1267,12 +1277,12 @@ static void DrawFrontierPass(const ViewState *s)
                mapPressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     TextIn(SectionName(SCR_MAP), PASS_SIDE_X, oy, CARD_FLIP_W, PASS_BUTTON_H, &sNormal, 'c', STYLE_WHITE, 4);
     AddHit(PASS_SIDE_X, AREA_Y, CARD_FLIP_W, PASS_BUTTON_H, HIT_PASS_MAP);
-    oy = Plate(PASS_SIDE_X, AREA_Y + CARD_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H,
+    oy = Plate(PASS_SIDE_X, AREA_Y + PASS_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H,
                recordPressed && s->passRecord ? sEmerald : s->passRecord ? sSlate : sOffGrey,
                recordPressed && s->passRecord ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     TextLines(gText_BattleRecord, PASS_SIDE_X + 6, oy + (PASS_BUTTON_H - 6 - 2 * 14) / 2, CARD_FLIP_W - 12, 14, 2,
               &sSmall, s->passRecord ? STYLE_WHITE : STYLE_GRAY, TRUE);
-    AddHit(PASS_SIDE_X, AREA_Y + CARD_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H, HIT_PASS_RECORD);
+    AddHit(PASS_SIDE_X, AREA_Y + PASS_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H, HIT_PASS_RECORD);
 
     if (s->passPick >= PASS_PICK_SYMBOL && s->passPick < PASS_PICK_SYMBOL + NUM_FRONTIER_FACILITIES)
         text = symbolTexts[s->passPick - PASS_PICK_SYMBOL];
@@ -1319,9 +1329,9 @@ static void DrawPassMapTile(u16 e, int x, int y)
 static void DrawFrontierMap(const ViewState *s)
 {
     const u8 *description = NULL;
-    int oy = Plate(AREA_X, AREA_Y, PASS_MAP_W, CARD_H, sFieldBlue, PLATE_STATE_NORMAL);
+    int oy = Plate(AREA_X, AREA_Y, PASS_MAP_W, PASS_H, sFieldBlue, PLATE_STATE_NORMAL);
     int tile = 8 * PASS_MAP_SCALE / 2;
-    int mx = AREA_X + (PASS_MAP_W - PASS_MAP_COLS * tile) / 2, my = oy + (CARD_H - 6 - PASS_MAP_ROWS * tile) / 2;
+    int mx = AREA_X + (PASS_MAP_W - PASS_MAP_COLS * tile) / 2, my = oy + (PASS_H - 6 - PASS_MAP_ROWS * tile) / 2;
 
     /* The map, as the game draws it from its tiles, half as big again. */
     if (sRes.passMapTiles && sRes.passMapMap)
@@ -1369,9 +1379,7 @@ static void DrawFrontierMap(const ViewState *s)
 static void DrawTrainerCard(const ViewState *s)
 {
     u8 text[32];
-    int oy = PlateEx(AREA_X, AREA_Y, AREA_W, CARD_H, sCardGreen, PLATE_STATE_NORMAL, AREA_W - 92, 25,
-                     PlateCut(CARD_H), 0);
-    int row = 0;
+    int oy, row = 0, stars = s->stars < 4 ? s->stars : 4;
 
     if (s->cardView == CARD_VIEW_PASS || s->cardView == CARD_VIEW_MAP)
     {
@@ -1381,6 +1389,7 @@ static void DrawTrainerCard(const ViewState *s)
             DrawFrontierMap(s);
         return;
     }
+    oy = PlateEx(AREA_X, CARD_Y, AREA_W, CARD_H, sCardGreen, PLATE_STATE_NORMAL, AREA_W - 92, 25, PlateCut(CARD_H), 0);
     if (!s->cardBack)
     {
         CardRow(row++, oy, Ascii(CTR_TEXT("NAME", "NOMBRE", "NOM", "NOME", "NOME", "NAME", "なまえ")), s->name);
@@ -1407,11 +1416,14 @@ static void DrawTrainerCard(const ViewState *s)
         CardRow(row++, oy, gText_PokeblocksWithFriends, Number(s->pokeblocks, 5, STR_CONV_MODE_LEFT_ALIGN));
         CardRow(row++, oy, gText_WonContestsWFriends, Number(s->contests, 3, STR_CONV_MODE_LEFT_ALIGN));
     }
-    /* The trainer, whole, on the green; a star a feat above. */
+    /* The trainer, whole, on the green right of the slant's stripes; a star a
+     * feat above, on the first row's line, the stars centred over it. */
     if (sRes.trainerPic[s->gender])
-        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + AREA_W - 80, oy + 28, sRes.trainerPicPal[s->gender].c);
-    for (int k = 0; k < s->stars && k < 4; ++k)
-        IconCentred(sArtStar, 2, 2 * (AREA_X + AREA_W - 74 + k * 14) + 11, 2 * (oy + 8) + 11, sArtPal2.c, FALSE);
+        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + AREA_W - 63, oy + 28 + VIEW_EX(15),
+                   sRes.trainerPicPal[s->gender].c);
+    for (int k = 0; k < stars; ++k)
+        IconCentred(sArtStar, 2, 2 * (AREA_X + AREA_W - 50 + k * 14 + (3 - stars) * 7) + 11,
+                    2 * (oy + 8 + VIEW_EX(7)) + 11, sArtPal2.c, FALSE);
 
     /* The badges: won ones as the game has them, the rest as dim shapes. */
     oy = Plate(AREA_X, CARD_BADGES_Y, AREA_W - CARD_FLIP_W - 4, CARD_BADGES_H, sLight, PLATE_STATE_NORMAL);
@@ -1424,7 +1436,7 @@ static void DrawTrainerCard(const ViewState *s)
         for (int i = 0; i < NUM_BADGES; ++i)
         {
             const u16 *pal = (s->badges & (1 << i)) ? sRes.badgePal.c : dim;
-            int x = AREA_X + 10 + i * 29, y = oy + 12;
+            int x = AREA_X + 10 + i * 29, y = oy + 12 + VIEW_EX(5);
 
             DrawTile(sRes.badgeTiles + (2 * i) * 32, x, y, pal, FALSE, FALSE);
             DrawTile(sRes.badgeTiles + (2 * i + 1) * 32, x + 8, y, pal, FALSE, FALSE);
@@ -1464,10 +1476,15 @@ static void DrawTrainerCard(const ViewState *s)
  * cream one beside it, the party under them (a fainted one grey), and the
  * question with YES and NO, or what the save did with OK.
  */
-#define SAVE_TOP_H 92
-#define SAVE_PARTY_Y (AREA_Y + 95)
-#define SAVE_PARTY_H 36
-#define SAVE_ASK_Y (AREA_Y + 134)
+/* Over all the view's room on a taller canvas (VIEW_EX), down to its foot. */
+#define SAVE_Y (AREA_Y - VIEW_EX(20))
+#define SAVE_TOP_H (92 + VIEW_EX(16))
+#define SAVE_ROW_Y (4 + VIEW_EX(2))
+#define SAVE_ROW_PITCH (17 + VIEW_EX(3))
+#define SAVE_PARTY_Y (AREA_Y + 95 - VIEW_EX(3))
+#define SAVE_PARTY_H (36 + VIEW_EX(10))
+#define SAVE_ASK_Y (AREA_Y + 134 + VIEW_EX(8))
+#define SAVE_BOTTOM (AREA_Y + AREA_H + VIEW_EX(20))
 #define SAVE_BUTTON_W 64
 
 static int StrLines(const u8 *str)
@@ -1496,7 +1513,7 @@ static void SaveButton(int x, int w, int y, int h, const u8 *label, Rgb colour, 
 
 static void SaveRow(int i, int x, int w, int oy, const u8 *label, const u8 *value)
 {
-    int ry = oy + 4 + i * 17;
+    int ry = oy + SAVE_ROW_Y + i * SAVE_ROW_PITCH;
 
     StyledStr(FitFont(&sSmall, label, 100), label, x + 10, TextY(ry, 17, &sSmall), STYLE_GRAY);
     StyledRight(FitFont(&sSmall, value, w - 130), value, x + w - 20, TextY(ry, 17, &sSmall), STYLE_INK);
@@ -1506,14 +1523,14 @@ static void DrawSave(const ViewState *s)
 {
     u8 text[32];
     int x = AREA_X + 84, w = AREA_W - 84, oy, lines = StrLines(s->text);
-    int askY = SAVE_ASK_Y, askH = AREA_Y + AREA_H - SAVE_ASK_Y, askW = AREA_W - 2 * SAVE_BUTTON_W - 6;
+    int askY = SAVE_ASK_Y, askH = SAVE_BOTTOM - SAVE_ASK_Y, askW = AREA_W - 2 * SAVE_BUTTON_W - 6;
     int sw = (AREA_W - 12) / PARTY_SIZE, badges = 0;
 
-    oy = PlateEx(AREA_X, AREA_Y, 80, SAVE_TOP_H, sEmerald, PLATE_STATE_NORMAL, 68, 15, PlateCut(SAVE_TOP_H), 0);
+    oy = PlateEx(AREA_X, SAVE_Y, 80, SAVE_TOP_H, sEmerald, PLATE_STATE_NORMAL, 68, 15, PlateCut(SAVE_TOP_H), 0);
     if (sRes.trainerPic[s->gender])
-        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + 4, oy + 14, sRes.trainerPicPal[s->gender].c);
+        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + 4, oy + 14 + VIEW_EX(8), sRes.trainerPicPal[s->gender].c);
 
-    oy = PlateEx(x, AREA_Y, w, SAVE_TOP_H, sCreamPlate, PLATE_STATE_NORMAL, w - 10, 30, PlateCut(SAVE_TOP_H), 0);
+    oy = PlateEx(x, SAVE_Y, w, SAVE_TOP_H, sCreamPlate, PLATE_STATE_NORMAL, w - 10, 30, PlateCut(SAVE_TOP_H), 0);
     if (s->mapsec != MAPSEC_NONE)
         GetMapName(text, s->mapsec, 0);
     else
@@ -1541,7 +1558,7 @@ static void DrawSave(const ViewState *s)
         tiles = MonIcon(mon->iconSpecies, mon->deoxys);
         pal = gMonIconPaletteIndices[mon->iconSpecies];
         if (tiles && pal < ARRAY_COUNT(sRes.monIconPal))
-            IconCentred(tiles, 4, 2 * (AREA_X + 6 + i * sw) + sw, 2 * (oy + 17), sRes.monIconPal[pal].c,
+            IconCentred(tiles, 4, 2 * (AREA_X + 6 + i * sw) + sw, 2 * (oy + 17 + VIEW_EX(6)), sRes.monIconPal[pal].c,
                         mon->fainted);
     }
 
@@ -1549,7 +1566,7 @@ static void DrawSave(const ViewState *s)
     if (lines > 2)
     {
         askH = lines * 14 + 4;
-        askY = AREA_Y + AREA_H - askH;
+        askY = SAVE_BOTTOM - askH;
     }
     oy = Plate(AREA_X, askY, askW, askH, sCreamPlate, PLATE_STATE_NORMAL);
     {
@@ -1569,7 +1586,9 @@ static void DrawSave(const ViewState *s)
                 n = sizeof(line) - 1;
             memcpy(line, start, n);
             line[n] = EOS;
-            StyledStr(FitFont(&sSmall, line, askW - 16), line, AREA_X + 8, oy + 1 + i * 14, STYLE_INK);
+            /* On the taller plate, the lines centred in it. */
+            StyledStr(FitFont(&sSmall, line, askW - 16), line, AREA_X + 8,
+                      oy + 1 + VIEW_EX(askH - 4 - lines * 14) / 2 + i * 14, STYLE_INK);
             if (g == 0xFFFF)
                 break;
         }

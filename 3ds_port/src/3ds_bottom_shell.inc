@@ -60,6 +60,9 @@
  * laid out in 240 rows, centred in the room between the header and the dock.
  * A touch on a view is taken back by it to the view's own coordinates. */
 #define VIEW_OY (CTR_BOTTOM_EXTRA / 2)
+/* n of a taller canvas's 40 extra rows (none on the 3DS): how much a view
+ * laid out for 240 rows grows, or moves, to use all its room. */
+#define VIEW_EX(n) ((n) * CTR_BOTTOM_EXTRA / 40)
 
 /* The map's window, the map 1:1 inside its 2px frame. */
 #define MAP_WIN_X 34

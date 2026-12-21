@@ -295,17 +295,28 @@ static void DrawPartyBox(const ViewState *s, int slot, int by)
     AddHit(x, by, w, PARTY_ROW_H, HIT_NAT_SLOT + slot);
 }
 
-/* A dot in the cream end of an entry: the game's cursor emerald. */
-static void EntryDot(int cx, int cy, Rgb colour)
+/* A round dot with a dark green ring: what is inside the squared distance
+ * fill its colour, the ring out to ring. */
+static void RingDot(int cx, int cy, int fill, int ring, Rgb colour)
 {
-    for (int dy = -3; dy <= 3; ++dy)
-        for (int dx = -3; dx <= 3; ++dx)
+    int span = 1;
+
+    while ((span + 1) * (span + 1) <= ring)
+        ++span;
+    for (int dy = -span; dy <= span; ++dy)
+        for (int dx = -span; dx <= span; ++dx)
         {
             int d = dx * dx + dy * dy;
 
-            if (d <= 10)
-                Put(cx + dx, cy + dy, d > 5 ? PackRgb(24, 88, 56) : PackRgb(colour.r, colour.g, colour.b));
+            if (d <= ring)
+                Put(cx + dx, cy + dy, d > fill ? PackRgb(24, 88, 56) : PackRgb(colour.r, colour.g, colour.b));
         }
+}
+
+/* A dot in the cream end of an entry: the game's cursor emerald. */
+static void EntryDot(int cx, int cy, Rgb colour)
+{
+    RingDot(cx, cy, 5, 10, colour);
 }
 
 static void DrawPartyEntries(const ViewState *s, int bottom)
@@ -1044,7 +1055,8 @@ static void DrawBagPocket(const ViewState *s)
     if (slot >= 0)
         DrawSprite(sBagPic.tiles, 8, 8, x + (BAG_LEFT_W - 64) / 2, GV_Y + 26 + BAG_MORE / 2, sBagPic.pal.c);
     for (int k = 0; k < POCKETS_COUNT; ++k)
-        EntryDot(x + BAG_LEFT_W / 2 + (2 * k - (POCKETS_COUNT - 1)) * 5, GV_Y + 100 + BAG_MORE, k == v->pocket ? sEmerald : sLight);
+        RingDot(x + BAG_LEFT_W / 2 + (2 * k - (POCKETS_COUNT - 1)) * 7, GV_Y + 100 + BAG_MORE, 10, 20,
+                k == v->pocket ? sEmerald : sLight);
 }
 
 static void DrawBagList(const ViewState *s)
@@ -1345,10 +1357,18 @@ enum
 #define DEX_LEFT_W 104
 #define DEX_LIST_X (AREA_X + DEX_LEFT_W + 4)
 #define DEX_LIST_W (AREA_W - DEX_LEFT_W - 4 - 12)
-#define DEX_LIST_Y (AREA_Y + 23)
-#define DEX_LIST_H (AREA_H - 23)
+/* The list over all the view's room on a taller canvas (VIEW_EX), its rows
+ * further apart; on the left the lens its size, centred above SEEN and OWN. */
+#define DEX_TOP_Y (AREA_Y - VIEW_EX(20))
+#define DEX_LIST_Y (DEX_TOP_Y + 23)
+#define DEX_LIST_H (AREA_H + VIEW_EX(40) - 23)
 #define DEX_BAR_X (DEX_LIST_X + DEX_LIST_W + 2)
-#define DEX_ROW_H 27
+#define DEX_ROW_H (27 + VIEW_EX(8))
+#define DEX_LENS_Y (AREA_Y + 52 - VIEW_EX(7))
+#define DEX_SEEN_Y (AREA_Y + 108 + VIEW_EX(2))
+#define DEX_SEEN_H (26 + VIEW_EX(4))
+#define DEX_SEARCH_Y (AREA_Y + 137 + VIEW_EX(7))
+#define DEX_SEARCH_H (27 + VIEW_EX(13))
 #define DEX_ROWS_Y (DEX_LIST_Y + 3)
 #define DEX_TAB_H 18
 
@@ -1404,10 +1424,10 @@ static void DrawDexList(const ViewState *s)
     int x = DEX_LIST_X, w = DEX_LIST_W, oy;
     const u8 *ball = CtrPokedex_CaughtBallGfx();
 
-    DrawLens(AREA_X + DEX_LEFT_W / 2, AREA_Y + 52, 50);
-    DrawDexPic(v->species, AREA_X + DEX_LEFT_W / 2, AREA_Y + 52);
-    AddHit(AREA_X, AREA_Y, DEX_LEFT_W, 104, HIT_DEX_LENS);
-    oy = Plate(AREA_X, AREA_Y + 108, DEX_LEFT_W, 26, sLight, PLATE_STATE_NORMAL);
+    DrawLens(AREA_X + DEX_LEFT_W / 2, DEX_LENS_Y, 50);
+    DrawDexPic(v->species, AREA_X + DEX_LEFT_W / 2, DEX_LENS_Y);
+    AddHit(AREA_X, DEX_LENS_Y - 52, DEX_LEFT_W, 104, HIT_DEX_LENS);
+    oy = Plate(AREA_X, DEX_SEEN_Y, DEX_LEFT_W, DEX_SEEN_H, sLight, PLATE_STATE_NORMAL) + VIEW_EX(2);
     StyledStr(&sSmall, Ascii(CTR_TEXT("SEEN", "VISTOS", "VUS", "VISTI", "VISTOS", "GESEHEN", "みつけた")), AREA_X + 6, oy + 1, STYLE_GRAY);
     StyledRight(&sSmall, Number(v->seen, 3, STR_CONV_MODE_LEFT_ALIGN), AREA_X + DEX_LEFT_W - 6, oy + 1, STYLE_INK);
     StyledStr(&sSmall, Ascii(CTR_TEXT("OWN", "CAPTUR.", "PRIS", "PRESI", "CAPTUR.", "GEFANGEN", "つかまえた")), AREA_X + 6, oy + 12, STYLE_GRAY);
@@ -1415,14 +1435,14 @@ static void DrawDexList(const ViewState *s)
     {
         bool8 pressed = s->pressed == HIT_DEX_SEARCH;
 
-        oy = Plate(AREA_X, AREA_Y + 137, DEX_LEFT_W, 27, pressed ? sEmerald : sSlate,
+        oy = Plate(AREA_X, DEX_SEARCH_Y, DEX_LEFT_W, DEX_SEARCH_H, pressed ? sEmerald : sSlate,
                    pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-        TextIn(Ascii(CTR_TEXT("SEARCH", "BUSCAR", "CHERCHER", "CERCA", "BUSCAR", "SUCHEN", "さがす")), AREA_X, oy, DEX_LEFT_W, 27, &sNormal, 'c',
-               STYLE_WHITE, 4);
-        AddHit(AREA_X, AREA_Y + 137, DEX_LEFT_W, 27, HIT_DEX_SEARCH);
+        TextIn(Ascii(CTR_TEXT("SEARCH", "BUSCAR", "CHERCHER", "CERCA", "BUSCAR", "SUCHEN", "さがす")), AREA_X, oy, DEX_LEFT_W,
+               DEX_SEARCH_H, &sNormal, 'c', STYLE_WHITE, 4);
+        AddHit(AREA_X, DEX_SEARCH_Y, DEX_LEFT_W, DEX_SEARCH_H, HIT_DEX_SEARCH);
     }
     /* The dex and its order. */
-    oy = Plate(x, AREA_Y, AREA_W - DEX_LEFT_W - 4, 20, sDexRed, PLATE_STATE_NORMAL);
+    oy = Plate(x, DEX_TOP_Y, AREA_W - DEX_LEFT_W - 4, 20, sDexRed, PLATE_STATE_NORMAL);
     TextIn(v->national ? gText_DexNatTitle : gText_DexHoennTitle, x, oy, 120, 20, &sSmall, 'l', STYLE_WHITE, 8);
     {
         static const u8 *const order[] = {gText_DexSortNumericalTitle, gText_DexSortAtoZTitle,
