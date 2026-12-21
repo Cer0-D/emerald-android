@@ -196,6 +196,7 @@ static struct
     /* Asked for by the game, done by the thread. */
     bool startAsked, leaveAsked;
     volatile bool woke; /* the system woke from sleep: the service starts again */
+    volatile uint8_t refused; /* LOCAL_REFUSED_*: the last start's no (LocalLink_TakeRefusal) */
     uint8_t askedKind;
 
     uint8_t state; /* LOCAL_SESSION_* */
@@ -620,6 +621,17 @@ static bool StartUds(void)
         if (tries)
             svcSleepThread(250000000LL);
         ret = udsInit(SHAREDMEM_SIZE, NULL);
+        if (ret == LOCAL_UDS_NO_PERMISSION || ret == LOCAL_UDS_REFUSED_ON)
+        {
+            /* The player said no to the system's question: asked on every
+             * try instead, its windows piled up. The pause the question made
+             * wasn't a sleep either. */
+            sL.woke = false;
+            sL.refused = ret == LOCAL_UDS_NO_PERMISSION ? LOCAL_REFUSED_PERMISSION : LOCAL_REFUSED_WIRELESS_ON;
+            CtrLog_Write(CTR_LOG_ERROR, "local: the player said no (%s)",
+                         ret == LOCAL_UDS_NO_PERMISSION ? "permission" : "wireless on");
+            return false;
+        }
         if (R_SUCCEEDED(ret))
         {
             if (tries)
@@ -1403,6 +1415,14 @@ void LocalLink_LeaveSession(void)
     }
     LightLock_Unlock(&sL.lock);
     Wake();
+}
+
+uint8_t LocalLink_TakeRefusal(void)
+{
+    uint8_t refused = sL.refused;
+
+    sL.refused = LOCAL_REFUSED_NONE;
+    return refused;
 }
 
 void LocalLink_AfterWake(void)

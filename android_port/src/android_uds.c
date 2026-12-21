@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "3ds_local.h"
 #include "3ds_log.h"
 #include "3ds_platform.h"
 
@@ -176,7 +177,7 @@ jint AndroidUds_OnLoad(JavaVM *vm, JNIEnv *env)
     (*env)->DeleteLocalRef(env, cls);
     if ((*env)->RegisterNatives(env, sClass, methods, 1) != 0)
         return JNI_ERR;
-    sStart = (*env)->GetStaticMethodID(env, sClass, "start", "()Z");
+    sStart = (*env)->GetStaticMethodID(env, sClass, "start", "()I");
     sStop = (*env)->GetStaticMethodID(env, sClass, "stop", "()V");
     sScan = (*env)->GetStaticMethodID(env, sClass, "scan", "(I)[[B");
     sHost = (*env)->GetStaticMethodID(env, sClass, "host", "(I[B)Z");
@@ -203,15 +204,19 @@ static void ClearException(JNIEnv *env, const char *what)
     }
 }
 
-static bool CallBool(jmethodID m, const char *what)
+static int CallInt(jmethodID m, const char *what, int fallback)
 {
     JNIEnv *env = Env();
-    jboolean r;
+    jint r;
 
     if (env == NULL)
-        return false;
-    r = (*env)->CallStaticBooleanMethod(env, sClass, m);
-    ClearException(env, what);
+        return fallback;
+    r = (*env)->CallStaticIntMethod(env, sClass, m);
+    if ((*env)->ExceptionCheck(env))
+    {
+        ClearException(env, what);
+        return fallback;
+    }
     return r;
 }
 
@@ -299,7 +304,19 @@ Result udsInit(size_t sharedmem_size, const char *username)
 {
     (void)sharedmem_size; (void)username;
     BuildId();
-    return CallBool(sStart, "start") ? 0 : -1;
+    /* LocalBluetooth.start: 0 ready, 2 permission denied, 3 Bluetooth left
+     * off (the player asked once, then 3ds_local.c tries no more). */
+    switch (CallInt(sStart, "start", 1))
+    {
+    case 0:
+        return 0;
+    case 2:
+        return LOCAL_UDS_NO_PERMISSION;
+    case 3:
+        return LOCAL_UDS_REFUSED_ON;
+    default:
+        return -1;
+    }
 }
 
 void udsExit(void)

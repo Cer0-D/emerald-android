@@ -581,6 +581,18 @@ static const char *const sHelpCheatsOff = CTR_TEXT(
     "A aba TRAPAÇAS está oculta de novo. As trapaças ativadas continuam funcionando.",
     "Der Reiter CHEATS ist wieder versteckt. Eingeschaltete Cheats bleiben aktiv.",
     "チート タブを また かくしました. オンの チートは そのままです.");
+#ifdef PLATFORM_ANDROID
+/* MULTIPLAYER, when the player didn't grant the app the Bluetooth
+ * permissions (Android calls them Nearby devices). */
+static const char *const sHelpNoPermission = CTR_TEXT(
+    "Multiplayer failed: the app was not allowed to find nearby devices. Choose it again to be asked again, or allow Nearby devices in the app's Android settings.",
+    "El multijugador falló: la app no tiene permiso para buscar dispositivos cercanos. Elígelo otra vez para que te lo pida, o permite Dispositivos cercanos en los ajustes de la app.",
+    "Le multijoueur a échoué: l'appli n'a pas le droit de trouver les appareils à proximité. Choisissez-le encore pour qu'elle le redemande, ou autorisez Appareils à proximité dans ses paramètres.",
+    "Il multigiocatore non è partito: l'app non ha il permesso di trovare i dispositivi vicini. Sceglilo di nuovo per una nuova richiesta, o consenti Dispositivi nelle vicinanze nelle impostazioni dell'app.",
+    "O multijogador falhou: o app não tem permissão para encontrar dispositivos por perto. Escolha de novo para ser perguntado, ou permita Dispositivos por perto nas configurações do app.",
+    "Mehrspieler fehlgeschlagen: Die App darf keine Geräte in der Nähe suchen. Wähle es erneut, um wieder gefragt zu werden, oder erlaube Geräte in der Nähe in den Einstellungen der App.",
+    "つうしん できません: ちかくの きかいを さがす きょかが ありません. もう いちど えらぶと また ききます. または アプリの せっていで きょか してください.");
+#endif
 static const char *const sHelpConfirmTitle = CTR_TEXT("CANNOT BE UNDONE", "IRREVERSIBLE", "IRRÉVERSIBLE", "IRREVERSIBILE",
                                                  "IRREVERSÍVEL", "UNUMKEHRBAR", "もとに もどせません");
 static const char *const sHelpConfirm = CTR_TEXT(

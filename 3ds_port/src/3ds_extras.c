@@ -285,6 +285,9 @@ static const u8 *MultiplayerText(void)
     case NET_PRESENCE_FAILED:
         snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("NO WIRELESS", "SIN CONEXIÓN", "PAS DE LIAISON", "NESSUN SEGNALE", "SEM CONEXÃO", "KEINE VERBIND.", "つうしん できない"));
         break;
+    case NET_PRESENCE_NO_PERMISSION:
+        snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("NO PERMISSION", "SIN PERMISO", "NON AUTORISÉ", "SENZA PERMESSO", "SEM PERMISSÃO", "NICHT ERLAUBT", "きょか なし"));
+        break;
     case NET_PRESENCE_OTHER_BUILD:
         snprintf(ascii, sizeof(ascii), "%s", CTR_TEXT("OTHER VERSION", "OTRA VERSIÓN", "AUTRE VERSION", "ALTRA VERSIONE", "OUTRA VERSÃO", "ANDERE VERSION", "ちがう バージョン"));
         break;

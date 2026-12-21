@@ -19,8 +19,9 @@ enum
     NET_PRESENCE_OFF,         /* not wanted */
     NET_PRESENCE_LOOKING,     /* wanted: looking for the others, or hosting alone */
     NET_PRESENCE_IN,          /* in the session (NetPresence_Players: how many) */
-    NET_PRESENCE_FAILED,      /* the wireless couldn't be started (off, no permission) */
+    NET_PRESENCE_FAILED,      /* the wireless couldn't be started (off) */
     NET_PRESENCE_OTHER_BUILD, /* the players nearby have another build */
+    NET_PRESENCE_NO_PERMISSION, /* the player didn't grant the app the permissions (Android) */
 };
 
 #define NET_PRESENCE_MAX_PEERS 3   /* four players */
@@ -38,6 +39,9 @@ void NetPresence_Start(void);
 void NetPresence_Stop(void);
 bool NetPresence_Wanted(void);
 uint8_t NetPresence_Status(void);
+/* Once, after an attempt failed for want of the permissions: a window says
+ * so (3ds_bottom_options.inc). */
+bool NetPresence_TakeNoPermissionNotice(void);
 int NetPresence_Players(void);   /* in the session, us included; 0 if not in one */
 /* Once a frame from the field: keeps the session, joining it again when it
  * ended (a link counter took the wireless, the app was paused) and mayJoin. */

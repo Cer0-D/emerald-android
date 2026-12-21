@@ -310,6 +310,17 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == REQUEST_ROM && mSetup != null)
             mSetup.onRom(result == RESULT_OK && data != null ? data.getData() : null);
+        if (request == LocalBluetooth.REQUEST_ENABLE)
+            LocalBluetooth.answered(request, result == RESULT_OK);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        // Whether they were granted, LocalBluetooth.start asks Android itself;
+        // here only that the player answered (none, when the question was
+        // cancelled).
+        if (request == LocalBluetooth.REQUEST_PERMISSIONS)
+            LocalBluetooth.answered(request, results.length > 0);
     }
 
     // Debug: `am start -n com.cer0.emerald.dev/com.cer0.emerald.MainActivity --ez capture true`

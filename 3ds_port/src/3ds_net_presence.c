@@ -30,7 +30,8 @@ static struct
     bool hold;
     bool wanted;
     bool ours;       /* the session asked for last was ours */
-    uint8_t error;   /* NET_PRESENCE_FAILED / OTHER_BUILD when the last attempt failed */
+    uint8_t error;   /* NET_PRESENCE_FAILED / OTHER_BUILD / NO_PERMISSION when the last attempt failed */
+    bool notice;     /* NO_PERMISSION not yet told (NetPresence_TakeNoPermissionNotice) */
     uint32_t retryAt;
 } sP;
 
@@ -106,8 +107,10 @@ void NetPresence_Start(void)
         return;
     sP.wanted = true;
     sP.error = 0;
+    sP.notice = false;
     sP.ours = false;
     sP.retryAt = 0;
+    LocalLink_TakeRefusal(); /* a no from before this one */
     CtrLog_Write(CTR_LOG_GAME, "presence: multiplayer on");
 }
 
@@ -126,6 +129,14 @@ void NetPresence_Stop(void)
 bool NetPresence_Wanted(void)
 {
     return sP.wanted;
+}
+
+bool NetPresence_TakeNoPermissionNotice(void)
+{
+    bool notice = sP.notice;
+
+    sP.notice = false;
+    return notice;
 }
 
 uint8_t NetPresence_Status(void)
@@ -153,6 +164,26 @@ void NetPresence_Update(bool mayJoin)
         return;
     state = LocalLink_GetSession();
     kind = LocalLink_GetSessionKind();
+    /* The player said no to what the system asked: off until they choose
+     * MULTIPLAYER again. Tried again instead (the system's window pauses
+     * the game, which ends the failed session as if nothing had happened),
+     * the system asked over and over. */
+    switch (LocalLink_TakeRefusal())
+    {
+    case LOCAL_REFUSED_PERMISSION:
+        sP.wanted = false;
+        sP.ours = false;
+        sP.error = NET_PRESENCE_NO_PERMISSION;
+        sP.notice = true;
+        CtrLog_Write(CTR_LOG_GAME, "presence: the app wasn't granted the permissions");
+        return;
+    case LOCAL_REFUSED_WIRELESS_ON:
+        sP.wanted = false;
+        sP.ours = false;
+        sP.error = NET_PRESENCE_FAILED;
+        CtrLog_Write(CTR_LOG_GAME, "presence: the wireless was left off");
+        return;
+    }
     if (state == LOCAL_SESSION_OFF)
     {
         sP.wanted = false;

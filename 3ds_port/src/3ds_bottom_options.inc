@@ -367,6 +367,16 @@ static void SnapshotOptionRows(ViewState *s)
     OptRow rows[OPT_ROWS_MAX];
     int n = ShownRows(rows);
 
+#ifdef PLATFORM_ANDROID
+    /* MULTIPLAYER failed because the app wasn't granted the permissions:
+     * said in a window, over the options it was chosen from. */
+    if (sOptPopup == OPT_POPUP_NONE && NetPresence_TakeNoPermissionNotice())
+    {
+        sOptPopup = OPT_POPUP_NO_PERMISSION;
+        s->optPopup = sOptPopup;
+    }
+#endif
+
     for (int i = 0; i < n && i < OPT_ROWS_SHOWN; ++i)
         s->rows[i] = RowShownValue(&rows[i], s->options);
 }
@@ -973,6 +983,13 @@ static void DrawOptionPopup(const ViewState *s)
         StringCopy(title, Ascii(sHelpConfirmTitle));
         text = sHelpConfirm;
         break;
+#ifdef PLATFORM_ANDROID
+    case OPT_POPUP_NO_PERMISSION:
+        StringCopy(title, Ascii(CTR_TEXT("MULTIPLAYER", "MULTIJUGADOR", "MULTIJOUEUR", "MULTIGIOCATORE", "MULTIJOGADOR",
+                                         "MEHRSPIELER", "みんなで あそぶ")));
+        text = sHelpNoPermission;
+        break;
+#endif
     default:
         StringCopy(title, Ascii(sCats[CAT_CHEATS].name));
         text = s->optPopup == OPT_POPUP_CHEATS_ON ? sHelpCheatsOn : sHelpCheatsOff;

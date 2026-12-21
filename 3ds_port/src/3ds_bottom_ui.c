@@ -165,6 +165,7 @@
 #include "3ds_clock_store.h"
 #include "3ds_input.h"
 #include "3ds_local.h"
+#include "3ds_net_presence.h"
 #include "3ds_nuzlocke_ui.h"
 #include "3ds_game_views.h"
 #include "3ds_log.h"
@@ -689,7 +690,7 @@ static u8 sOptPage;
 static u8 sOptSub;
 /* A window over the options (3ds_bottom_options.inc): an option's help, a
  * Pokédex cheat's confirmation, or the hidden CHEATS tab found or hidden. */
-enum { OPT_POPUP_NONE, OPT_POPUP_HELP, OPT_POPUP_CONFIRM, OPT_POPUP_CHEATS_ON, OPT_POPUP_CHEATS_OFF };
+enum { OPT_POPUP_NONE, OPT_POPUP_HELP, OPT_POPUP_CONFIRM, OPT_POPUP_CHEATS_ON, OPT_POPUP_CHEATS_OFF, OPT_POPUP_NO_PERMISSION };
 static u8 sOptPopup, sOptPopupRow, sOptPopupSel;
 /* The trainer card's back is up. */
 static bool8 sCardBack;

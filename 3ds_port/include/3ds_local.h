@@ -83,4 +83,19 @@ void LocalLink_LeaveBeforeSleep(void);
 /* And it woke: the wireless service is started again for the next session. */
 void LocalLink_AfterWake(void);
 
+/* Android: the wireless couldn't start because the player said no to what
+ * the system asked (android_uds.c's udsInit returns these), so it is not
+ * tried again; LocalLink_TakeRefusal says which, once (0 when none). The
+ * session's own state can't: the pause the system's window made ends the
+ * failed session (LOCAL_SESSION_NONE) after it. */
+#define LOCAL_UDS_NO_PERMISSION ((int32_t)0xC8A0F001) /* the Bluetooth permissions */
+#define LOCAL_UDS_REFUSED_ON ((int32_t)0xC8A0F002)    /* Bluetooth left off */
+enum
+{
+    LOCAL_REFUSED_NONE,
+    LOCAL_REFUSED_PERMISSION,
+    LOCAL_REFUSED_WIRELESS_ON,
+};
+uint8_t LocalLink_TakeRefusal(void);
+
 #endif /* CTR_LOCAL_H */

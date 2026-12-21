@@ -66,7 +66,11 @@ public final class LocalBluetooth {
     /* A join that hasn't connected by then: the host is gone (connect). A
      * good one takes well under 2 s. */
     private static final long CONNECT_TIMEOUT_MS = 5000;
-    private static final int REQUEST_PERMISSIONS = 4242;
+    static final int REQUEST_PERMISSIONS = 4242, REQUEST_ENABLE = 4243;
+    /* What start() says (android_uds.c's udsInit). */
+    private static final int START_OK = 0, START_FAILED = 1, START_NO_PERMISSION = 2, START_REFUSED_ON = 3;
+    /* Bluetooth just allowed on: this long to come up. */
+    private static final long ENABLE_WAIT_MS = 5000;
 
     private static Activity sActivity;
     private static final Object sLock = new Object();
@@ -121,10 +125,63 @@ public final class LocalBluetooth {
         return sActivity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Whether the radio can be used now. When not, asks for what is missing
-     *  (the permissions, Bluetooth on) and the session fails this time. */
-    static boolean start() {
-        if (sActivity == null) return false;
+    // The player's answer to a question of Android's (the permissions,
+    // Bluetooth on): set by MainActivity, waited for by ask().
+    private static final Object sAnswerLock = new Object();
+    private static int sAsked;      // the request waited on, 0 when none
+    private static boolean sAnswer;
+
+    /* MainActivity's onRequestPermissionsResult and onActivityResult. */
+    static void answered(int request, boolean yes) {
+        synchronized (sAnswerLock) {
+            if (request != sAsked) return;
+            sAsked = 0;
+            sAnswer = yes;
+            sAnswerLock.notifyAll();
+        }
+    }
+
+    /* Asks once (ask runs on the UI thread) and waits for the player's
+     * answer: the session's thread waits while Android's window is up. Asked
+     * again and again instead (the start tried a few times, every try
+     * asking), the windows piled up over each other. */
+    private static boolean ask(int request, Runnable ask) {
+        synchronized (sAnswerLock) {
+            sAsked = request;
+            sAnswer = false;
+        }
+        sActivity.runOnUiThread(() -> {
+            try {
+                ask.run();
+            } catch (Exception e) {
+                Log.w(TAG, "local: cannot ask", e);
+                answered(request, false);
+            }
+        });
+        synchronized (sAnswerLock) {
+            while (sAsked == request) {
+                Activity a = sActivity;
+                if (a == null || a.isDestroyed()) {
+                    sAsked = 0;
+                    return false;
+                }
+                try {
+                    sAnswerLock.wait(500);
+                } catch (InterruptedException e) {
+                    sAsked = 0;
+                    return false;
+                }
+            }
+            return sAnswer;
+        }
+    }
+
+    /** Whether the radio can be used now (START_OK). When not, asks the
+     *  player once for what is missing (the permissions, Bluetooth on) and
+     *  waits for the answer; a no is START_NO_PERMISSION or START_REFUSED_ON,
+     *  and the session fails this time without asking again. */
+    static int start() {
+        if (sActivity == null) return START_FAILED;
         String[] needed = {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
                            Manifest.permission.BLUETOOTH_CONNECT};
         List<String> missing = new ArrayList<>();
@@ -132,27 +189,37 @@ public final class LocalBluetooth {
             if (!granted(p)) missing.add(p);
         if (!missing.isEmpty()) {
             Log.i(TAG, "local: asking for the Bluetooth permissions");
-            final String[] ask = missing.toArray(new String[0]);
-            sActivity.runOnUiThread(() -> sActivity.requestPermissions(ask, REQUEST_PERMISSIONS));
-            return false;
+            final String[] want = missing.toArray(new String[0]);
+            ask(REQUEST_PERMISSIONS, () -> sActivity.requestPermissions(want, REQUEST_PERMISSIONS));
+            for (String p : needed)
+                if (!granted(p)) {
+                    Log.w(TAG, "local: the Bluetooth permissions were not granted");
+                    return START_NO_PERMISSION;
+                }
+            Log.i(TAG, "local: the Bluetooth permissions were granted");
         }
         BluetoothAdapter a = adapter();
         if (a == null) {
             Log.w(TAG, "local: no Bluetooth on this device");
-            return false;
+            return START_FAILED;
         }
         if (!a.isEnabled()) {
             Log.i(TAG, "local: Bluetooth is off, asking to turn it on");
-            sActivity.runOnUiThread(() -> {
-                try {
-                    sActivity.startActivity(new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
-                } catch (Exception e) {
-                    Log.w(TAG, "local: cannot ask to turn Bluetooth on", e);
-                }
-            });
-            return false;
+            if (!ask(REQUEST_ENABLE, () -> sActivity.startActivityForResult(
+                    new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE))) {
+                Log.w(TAG, "local: Bluetooth stays off");
+                return START_REFUSED_ON;
+            }
+            long until = SystemClock.elapsedRealtime() + ENABLE_WAIT_MS;
+            while (!a.isEnabled() && SystemClock.elapsedRealtime() < until)
+                SystemClock.sleep(100);
+            if (!a.isEnabled()) {
+                Log.w(TAG, "local: Bluetooth did not come on");
+                return START_FAILED;
+            }
+            Log.i(TAG, "local: Bluetooth is on");
         }
-        return true;
+        return START_OK;
     }
 
     static void stop() {
