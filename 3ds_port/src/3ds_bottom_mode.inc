@@ -231,6 +231,11 @@ void CtrBottom_MenuOptions(bool8 on)
  */
 bool8 CtrMenu_ShownBelow(void)
 {
+    /* A single screen with its window for the bottom screen closed (as it is
+     * while the game runs a script): no buttons are seen, so the game's menu
+     * stays on the top screen, as on the GBA (the shop's BUY/SELL/QUIT). */
+    if (CtrVideo_SingleScreen() && !CtrBottom_PanelShown())
+        return FALSE;
     return sRes.ready
         && (sShown.mode == MODE_OFF || sShown.mode == MODE_FIELD || sShown.mode == MODE_PAD);
 }
