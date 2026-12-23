@@ -222,6 +222,7 @@ void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh) { (vo
 void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture) { (void)picture; }
 void CtrVideo_MainMenu(const CtrMainMenuPicture *picture) { (void)picture; }
 void CtrVideo_Popup(const uint32_t *pixels, int w, int h, int margin, bool fresh) { (void)pixels; (void)w; (void)h; (void)margin; (void)fresh; }
+void CtrVideo_HoldSceneAlone(void) {}
 void CtrVideo_Bind(CtrVideoMemory memory)
 {
     sMemory = memory;

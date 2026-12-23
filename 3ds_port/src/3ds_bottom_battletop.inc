@@ -15,6 +15,10 @@
  * The controllers ask for them and read their buttons as they do for the
  * bottom screen's (CtrBattleMenu_*Input); the order across is this layout's
  * (sTopRow). There is no touch, and no CANCEL plate: B goes back.
+ *
+ * A YES/NO question of the battle's (CtrBattle_YesNoTouch) has its two answers
+ * there too, one over the other in the same rows: the bottom screen's buttons
+ * for it (DrawFieldMenu), beside a longer text box.
  */
 #define BT_MARGIN 6             /* room left of and over the plates for ring and shadow */
 #define BT_SIDE 4               /* and right of them, the screen's edge */
@@ -28,6 +32,8 @@
 #define BT_BALL_X (BT_MARGIN + BT_W - TOP_BALL_W)
 #define BT_MOVE_X(i) (BT_MARGIN + ((i) & 1) * (BT_W - TOP_MOVE_W))
 #define BT_LINE 21              /* a move's lower half, its middle */
+#define BT_YESNO_W 100
+#define BT_YESNO_PIC_W (BT_MARGIN + BT_YESNO_W + BT_SIDE)
 /* Between two menus nothing is asked for a few frames: the last one stays,
  * unless the text box has something to say. */
 #define BT_HOLD 14
@@ -48,6 +54,29 @@ static void BattleTopPrompt(u8 *prompt)
     line[i] = EOS;
     if (GetStringWidth(FONT_NORMAL, line, 0) <= CTR_GAME_WIDTH - BT_W - BT_BOX_EDGES)
         StringCopy(prompt, line);
+}
+
+/*
+ * A question answered with YES or NO, before it is printed: its last page (the
+ * trainer's next Pokémon is told before it) on one line, if the message's
+ * window, narrower than its box, has the room for it.
+ */
+#define BT_MESSAGE_W (26 * 8 - 1)
+void CtrBattleMenu_YesNoPrompt(u8 *text)
+{
+    u8 line[128], *page = text;
+    int n = 0;
+
+    if (!CtrBottom_NewMenus())
+        return;
+    for (u8 *c = text; *c != EOS; ++c)
+        if (*c == CHAR_PROMPT_CLEAR || *c == CHAR_PROMPT_SCROLL)
+            page = c + 1;
+    for (; page[n] != EOS && n < (int)sizeof(line) - 1; ++n)
+        line[n] = page[n] == CHAR_NEWLINE ? CHAR_SPACE : page[n];
+    line[n] = EOS;
+    if (page[n] == EOS && GetStringWidth(FONT_NORMAL, line, 0) <= BT_MESSAGE_W)
+        StringCopy(page, line);
 }
 
 static u32 sBattleTopPic[BT_PIC_W * BT_PIC_H];
@@ -224,21 +253,50 @@ static bool8 DrawBattleTop(const void *v)
     return TRUE;
 }
 
+static bool8 DrawBattleYesNo(const void *v)
+{
+    const u8 *cursor = v;
+
+    for (int i = 0; i < 2; ++i)
+    {
+        int oy = Plate(BT_MARGIN, BT_ROW(i), BT_YESNO_W, TOP_PLATE_H, i ? sCancelGrey : sSlate,
+                       *cursor == i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
+
+        TextIn(i ? gText_No : gText_Yes, BT_MARGIN, oy, BT_YESNO_W, TOP_PLATE_H, &sNormal, 'c', STYLE_WHITE, 4);
+    }
+    return TRUE;
+}
+
 /* Every frame: the menu a controller asked for in the last one. */
 static void BattleTopFrame(void)
 {
     static ViewState now, shown;
     static bool8 up;
-    static u8 wait;
+    static u8 wait, kind, answer;
     bool8 fresh, icons = sIconBudget;
 
-    if (!sBta.file || !gMain.inBattle || !CtrBottom_NewMenus())
+    if (!gMain.inBattle || !CtrBottom_NewMenus() || (!sBta.file && sAsked.kind != ASK_YESNO))
         wait = BT_HOLD;
+    else if (sAsked.kind == ASK_YESNO)
+    {
+        fresh = !up || kind != ASK_YESNO || answer != sAsked.cursor;
+        if (fresh)
+        {
+            ResolveFonts();
+            answer = sAsked.cursor;
+            OverlayPicture(DrawBattleYesNo, &answer, sBattleTopPic, BT_YESNO_PIC_W, BT_PIC_H);
+        }
+        kind = ASK_YESNO;
+        up = TRUE;
+        wait = 0;
+        CtrVideo_BattleMenu(sBattleTopPic, BT_YESNO_PIC_W, BT_PIC_H, fresh);
+        return;
+    }
     else if (sAsked.kind != ASK_NONE)
     {
         Snapshot(&now, sAsked.kind == ASK_ACTION ? MODE_BATTLE_ACTION : sAsked.kind == ASK_MOVE ? MODE_BATTLE_MOVE
                        : MODE_BATTLE_TARGET, HIT_NONE);
-        fresh = !up || memcmp(&now, &shown, sizeof(now)) != 0;
+        fresh = !up || kind == ASK_YESNO || memcmp(&now, &shown, sizeof(now)) != 0;
         if (fresh)
         {
             ResolveFonts();
@@ -247,12 +305,15 @@ static void BattleTopFrame(void)
             sIconBudget = icons;
             shown = now;
         }
+        kind = sAsked.kind;
         up = TRUE;
         wait = 0;
         CtrVideo_BattleMenu(sBattleTopPic, BT_PIC_W, BT_PIC_H, fresh);
         return;
     }
-    if (up && (gPaletteFade.active || IsTextPrinterActive(B_WIN_MSG) || ++wait > BT_HOLD))
+    /* Gone at once when a question is answered, and for the bag or the party,
+     * which have the scene alone. */
+    if (up && (kind == ASK_YESNO || (sSession.active && BattleWindows()) || gPaletteFade.active || IsTextPrinterActive(B_WIN_MSG) || ++wait > BT_HOLD))
     {
         up = FALSE;
         CtrVideo_BattleMenu(NULL, 0, 0, FALSE);

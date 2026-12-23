@@ -156,11 +156,12 @@ static u16 EnabledScreens(void)
  * every frame they run (CtrBattleMenu_*Input); last frame's call is what the
  * bottom screen shows.
  */
-enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET };
+enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET, ASK_YESNO };
 
 typedef struct
 {
     u8 kind, battler;
+    u8 cursor;                 /* ASK_YESNO: 0 YES, 1 NO */
 } BattleAsk;
 
 static BattleAsk sAsk, sAsked;
@@ -261,6 +262,41 @@ bool8 CtrBottom_MenuOptionsOpen(void)
 /* MODE_PAD was the last of the game's screens: whatever follows it short of the field is one too. */
 static bool8 sPadFollows;
 
+/*
+ * A single screen's battle with NEW SINGLE-SCREEN MENUS: its party menu, bag
+ * and summary run hidden, as with two screens, and are drawn in the menu
+ * window over the battle (WindowFrame, 3ds_bottom_startmenu.inc). With the
+ * classic menus they are the game's own, on the whole screen.
+ */
+static bool8 BattleWindows(void)
+{
+    return gMain.inBattle && CtrBottom_NewMenus() && CtrExtras_Get("classic_menus") != 1;
+}
+
+static bool8 PartyMenuRuns(void)
+{
+    if (FuncIsActiveTask(Task_HandleChooseMonInput))
+        sPartyMenuCallback = gMain.callback2;
+    return (sPartyMenuCallback && gMain.callback2 == sPartyMenuCallback) || CtrParty_Building();
+}
+
+/* Of those three, or the page of a mon just caught, the one up, else MODE_BATTLE_INFO: the battle itself is the
+ * top screen's (3ds_bottom_battletop.inc). */
+static u8 BattleWindowMode(void)
+{
+    if (!BattleWindows())
+        return MODE_BATTLE_INFO;
+    if (CtrSummary_InWindow())
+        return MODE_SUMMARY;
+    if (gMain.callback2 == CB2_BagMenuRun && gBagMenu && CtrBag_InWindow())
+        return MODE_BAG_MENU;
+    if (PartyMenuRuns() && CtrParty_InWindow())
+        return MODE_PARTY_MENU;
+    if (CtrPokedex_IsCaughtMonPage())
+        return MODE_DEX_CAUGHT;
+    return MODE_BATTLE_INFO;
+}
+
 static u8 CurrentMode(void)
 {
     /* Before the field is reached too: the player's name is asked in the
@@ -289,10 +325,10 @@ static u8 CurrentMode(void)
     if (CtrVideo_StageZoomed())
         return MODE_OFF;
     /* A single screen: the PC's boxes (and the summary and bag they open)
-     * and battles (their menus, bag and party) are the top screen's, as on
-     * the GBA, and no session of this one. */
+     * and battles are the top screen's, as on the GBA, and no session of
+     * this one; but for the battle's own party menu, summary and bag. */
     if (CtrBottom_Vanilla())
-        return gMain.inBattle ? MODE_BATTLE_INFO : MODE_FIELD;
+        return gMain.inBattle ? BattleWindowMode() : MODE_FIELD;
     /* The Pokédex page of a mon just caught, over the battle. */
     if (CtrPokedex_IsCaughtMonPage())
         return MODE_DEX_CAUGHT;
@@ -314,9 +350,7 @@ static u8 CurrentMode(void)
     /* A summary opened from the boxes is on the whole screen too. */
     if (CtrStorage_IsOpen() || CtrVideo_BottomWhole())
         return MODE_STORAGE;
-    if (FuncIsActiveTask(Task_HandleChooseMonInput))
-        sPartyMenuCallback = gMain.callback2;
-    if ((sPartyMenuCallback && gMain.callback2 == sPartyMenuCallback) || CtrParty_Building())
+    if (PartyMenuRuns())
         return MODE_PARTY_MENU;
     if (gMain.inBattle)
     {
@@ -391,6 +425,11 @@ static void BeginSession(bool8 battle)
 
 static bool8 sBoxesUp;
 
+/* The page of a mon just caught in the menu window (CtrBottom_CaughtPage):
+ * from the fade before it to the end of the one after. It runs within the
+ * battle's own callback, which would end the session at once. */
+static bool8 sCaughtPage;
+
 /* The PC's boxes and what they open, until the field is back: on the top
  * screen where that is the only one (CtrBottom_Vanilla, CtrBottom_PanelShown). */
 static void UpdateBoxesUp(void)
@@ -428,6 +467,8 @@ static bool8 UpdateSession(u8 mode, bool8 planRunning)
     if (home)
     {
         sSession.away = 0;
+        if (sCaughtPage)
+            return TRUE;
         /* A screen asked for by the game (the shop's BUY, the bag to sell
          * from) starts a frame after the fade out: not the session's end. */
         if (sSession.awaitMenu && !sSession.entered && sSession.frames < 180)

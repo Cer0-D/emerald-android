@@ -782,6 +782,9 @@ static struct
     u32 money;
     u8 name[PLAYER_NAME_LENGTH + 1];
 } sMainMenu;
+/* The menu window alone in the middle, with no start menu beside it: a
+ * battle's hidden menus, to the end of the session. */
+static bool8 sWindowAlone;
 /* R in it: the Remote PC, once the field is free. */
 static bool8 sMenuRemotePc;
 static void MenuWindowBack(bool8 menu);
@@ -1000,6 +1003,7 @@ void CtrBattleMenu_HoldScene(void)
         BeginSession(TRUE);
     sSession.awaitMenu = TRUE;
     CtrVideo_HoldTop(TRUE);
+    HoldBattleScene();
 }
 
 /*
@@ -1247,7 +1251,7 @@ void CtrBottom_SoftReset(void)
     sFocus = FOCUS_NONE;
     sInside = INSIDE_NONE;
     sSwallow = FALSE;
-    sBoxesUp = FALSE;
+    sBoxesUp = sCaughtPage = FALSE;
     sPanelLatch = sPanelFromMenu = sPanelStay = sPanelVeil = sPanelQuit = sMenuReopen = sMenuRemotePc = FALSE;
     sMenuChosen = SCR_COUNT;
     sScreen = SCR_MAP;
@@ -1371,6 +1375,8 @@ void CtrBottom_Frame(void)
     if (!sUpdateShown)
         ProcessKeys(mode);
     StartMenuFrame(mode);
+    if (!gMain.inBattle)
+        sCaughtPage = FALSE;
     BattleTopFrame();
     PanelLatch(mode);
     MainMenuFrame(mode);
@@ -1614,7 +1620,7 @@ bool CtrBottom_PanelShown(void)
     if (sUpdateShown && !CtrBottom_NewMenus())
         return true;
     /* The menu's own window has the section (CtrVideo_MenuWindow). */
-    if (sMw)
+    if (sMw || sWindowAlone)
         return false;
     /* The single screen's own start menu is up, or its window has nothing to
      * show: a screen of the game's is on its way, or has just closed. */

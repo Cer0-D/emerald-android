@@ -55,7 +55,8 @@ uint16_t CtrBottom_FilterKeys(uint16_t held);
 bool CtrBottom_PanelShown(void);
 /* On a single screen, the game's screens that stay on the top one as on the
  * GBA instead of going to the bottom screen: the PC's boxes and what they
- * open, and battles with their menus, bag and party. */
+ * open, and battles with their menus, bag and party (the last two in the menu
+ * window instead with NEW SINGLE-SCREEN MENUS: BattleWindows). */
 bool CtrBottom_Vanilla(void);
 #ifdef CTR_TEST_SWOOP
 void CtrBottom_TestSwoop(unsigned step);

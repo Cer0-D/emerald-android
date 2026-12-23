@@ -437,7 +437,11 @@ static void PartyHints(const ViewState *s, Hints *h)
         AddHint(h, "B", HINT_MENU);
         return;
     }
-    AddHint(h, "A", HINT_CHOOSE);
+    AddHint(h, "A", s->inBattle && v->state == CTR_PARTY_VIEW_LIST && !v->yesNo
+                    && gPartyMenu.action != PARTY_ACTION_USE_ITEM ? HINT_ACTIONS : HINT_CHOOSE);
+    /* One has to go in after a faint: no way back but from its menu. */
+    if (s->inBattle && v->state == CTR_PARTY_VIEW_LIST && gPartyMenu.action == PARTY_ACTION_SEND_OUT)
+        return;
     AddHint(h, "B", v->moving >= 0 && v->state == CTR_PARTY_VIEW_LIST ? HINT_CANCEL : HINT_BACK);
 }
 
@@ -478,7 +482,7 @@ static void BagHints(const ViewState *s, Hints *h)
     switch (v->state)
     {
     case CTR_BAG_VIEW_LIST:
-        AddHint(h, "A", v->item == ITEM_NONE ? HINT_CHOOSE : s->winTop ? HINT_ACTIONS : HINT_CHOOSE);
+        AddHint(h, "A", v->item != ITEM_NONE && (s->winTop || s->inBattle) ? HINT_ACTIONS : HINT_CHOOSE);
         if (v->pocketSwitch)
             AddHint(h, "L/R", CTR_TEXT("POCKET", "BOLSILLO", "POCHE", "TASCA", "BOLSO", "TASCHE", "ポケット"));
         if (s->winTop)
@@ -538,6 +542,9 @@ static void DexHints(const ViewState *s, Hints *h)
         else
             AddHint(h, "A", HINT_CHOOSE);
         AddHint(h, "B", HINT_LIST);
+        return;
+    case CTR_DEX_VIEW_CAUGHT:
+        AddHint(h, "A", HINT_ON);
         return;
     }
     AddHint(h, "A", HINT_CHOOSE);

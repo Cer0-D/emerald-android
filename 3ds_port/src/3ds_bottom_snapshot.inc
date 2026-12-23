@@ -467,7 +467,7 @@ static void SnapshotNative(ViewState *s)
         if (sMw && ((kind == NATIVE_PARTY && s->pv.yesNo) || (kind == NATIVE_BAG && s->bv.state == CTR_BAG_VIEW_YESNO)))
             s->winFocus = Menu_GetCursorPos();
         if (sMw)
-            s->winTop = kind == NATIVE_PARTY ? gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
+            s->winTop = kind == NATIVE_PARTY ? !s->inBattle && gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
                       : kind == NATIVE_BAG ? gBagPosition.location == ITEMMENULOCATION_FIELD : FALSE;
     }
     else if (sShown.native == kind)

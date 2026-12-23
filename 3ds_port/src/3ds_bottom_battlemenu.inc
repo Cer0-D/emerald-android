@@ -48,6 +48,18 @@ bool8 CtrBattleMenu_TakeQuickBall(void)
 }
 
 static void BattleTopPrompt(u8 *prompt);
+void CtrBattleMenu_HoldScene(void);
+
+/* A single screen keeps the battle in sight round the menu window: from the
+ * frame the hold begins, its picture without the text box and the info
+ * boxes, which would stick out from behind it. */
+static void HoldBattleScene(void)
+{
+    if (!BattleWindows())
+        return;
+    CtrVideo_HoldTop(TRUE);
+    CtrVideo_HoldSceneAlone();
+}
 
 /* "What will X do?", in the message box: the one thing left on top. */
 void CtrBattleMenu_ShowPrompt(void)
@@ -81,6 +93,28 @@ void CtrBattleMenu_ShowAction(void)
 void CtrBattleMenu_ShowMove(void)
 {
     ShowBattleAsk(ASK_MOVE);
+}
+
+/* A YES/NO question of the battle's waits for its answer, every frame
+ * (CtrBattle_YesNoTouch): a single screen's two buttons. With two screens
+ * they are the bottom one's menu (CtrFieldMenu_GetView). */
+void CtrBattleMenu_ShowYesNo(u8 cursor)
+{
+    if (!CtrBottom_NewMenus())
+        return;
+    sAsk.kind = ASK_YESNO;
+    sAsk.battler = gActiveBattler;
+    sAsk.cursor = cursor;
+}
+
+/* The battle fades out for the page of a mon just caught (on), and is back
+ * after it: a single screen has the page in the menu window, the battle held
+ * round it meanwhile, as for the bag. */
+void CtrBottom_CaughtPage(bool8 on)
+{
+    sCaughtPage = on && BattleWindows();
+    if (sCaughtPage)
+        CtrBattleMenu_HoldScene();
 }
 
 static u8 TakeBattleTap(u8 kind)
@@ -171,7 +205,8 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
         *cursor = tap - HIT_ACTION;
         gMain.newKeys |= A_BUTTON;
     }
-    /* BAG and POKéMON open menus that run hidden (a single screen shows them). */
+    /* BAG and POKéMON open menus that run hidden (a single screen's session
+     * begins as they do, CtrBattleMenu_HoldScene). */
     if (!CtrVideo_SingleScreen() && (gMain.newKeys & A_BUTTON) && !safari && (*cursor == 1 || *cursor == 2))
         BeginSession(TRUE);
 }

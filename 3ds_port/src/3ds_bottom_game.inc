@@ -1727,37 +1727,40 @@ static void DrawDexInfo(const ViewState *s)
  * red where the header would be, the entry as INFO shows it, a little taller,
  * and its description in the dock's room too. A tap anywhere goes on, as A
  * or B (CtrPokedex_CaughtTap); the top screen has the device with the mon.
+ * On a single screen it is the menu window's, a little lower for its foot.
  */
-#define DEX_CAUGHT_Y (AREA_Y + 2)
-#define DEX_CAUGHT_H 112
+#define DEX_CAUGHT_Y (AREA_Y + (sMw ? 0 : 2))
+#define DEX_CAUGHT_H (sMw ? 106 : 112)
+#define DEX_CAUGHT_LEFT (sMw ? 112 : 120)
 #define DEX_CAUGHT_DESC_Y (DEX_CAUGHT_Y + DEX_CAUGHT_H + 4)
-#define DEX_CAUGHT_DESC_H (H - 6 - DEX_CAUGHT_DESC_Y)
+#define DEX_CAUGHT_DESC_H ((sMw ? AREA_Y + AREA_H : H - 6) - DEX_CAUGHT_DESC_Y)
 
 static void DrawDexCaught(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int y = DEX_CAUGHT_Y, x = AREA_X + 120, w = AREA_W - 120, oy, lines;
+    int y = DEX_CAUGHT_Y, x = AREA_X + DEX_CAUGHT_LEFT, w = AREA_W - DEX_CAUGHT_LEFT, oy, lines;
+    int lens = sMw ? 54 : 58, up = sMw ? 1 : 0;      /* the lines closer by `up`, then 3 and 4 of it */
 
     oy = Plate(AREA_X, HEAD_Y, AREA_W, HEAD_H, sDexRed, PLATE_STATE_NORMAL);
     TextIn(gText_PokedexRegistration, AREA_X, oy, AREA_W, HEAD_H, &sNormal, 'c', STYLE_WHITE, 8);
-    DrawLens(AREA_X + 58, y + DEX_CAUGHT_H / 2, 54);
-    DrawDexPic(v->species, AREA_X + 58, y + DEX_CAUGHT_H / 2);
+    DrawLens(AREA_X + lens, y + DEX_CAUGHT_H / 2, sMw ? 51 : 54);
+    DrawDexPic(v->species, AREA_X + lens, y + DEX_CAUGHT_H / 2);
     oy = Plate(x, y, w, DEX_CAUGHT_H, sCreamPlate, PLATE_STATE_NORMAL);
     StyledStr(&sSmall, v->number, x + 8, oy + 7, STYLE_GRAY);
     if (v->species)
         StyledStr(FitFont(&sNormal, gSpeciesNames[v->species], w - 54), gSpeciesNames[v->species], x + 44, oy + 4,
                   STYLE_INK);
-    StyledStr(FitFont(&sSmall, v->category, w - 16), v->category, x + 8, oy + 26, STYLE_GREEN);
-    StyledStr(&sSmall, gText_HTHeight, x + 8, oy + 49, STYLE_GRAY);
-    StyledStr(&sNormal, v->height, x + 60, oy + 46, STYLE_INK);
-    StyledStr(&sSmall, gText_WTWeight, x + 8, oy + 69, STYLE_GRAY);
-    StyledStr(&sNormal, v->weight, x + 60, oy + 66, STYLE_INK);
-    DrawFootprint(v->footprint, x + w - 34, oy + 54);
+    StyledStr(FitFont(&sSmall, v->category, w - 16), v->category, x + 8, oy + 26 - up, STYLE_GREEN);
+    StyledStr(&sSmall, gText_HTHeight, x + 8, oy + 49 - 3 * up, STYLE_GRAY);
+    StyledStr(&sNormal, v->height, x + 60, oy + 46 - 3 * up, STYLE_INK);
+    StyledStr(&sSmall, gText_WTWeight, x + 8, oy + 69 - 4 * up, STYLE_GRAY);
+    StyledStr(&sNormal, v->weight, x + 60, oy + 66 - 4 * up, STYLE_INK);
+    DrawFootprint(v->footprint, x + w - 34, oy + 54 - 4 * up);
     if (v->species)
     {
-        DrawTypeIcon(gSpeciesInfo[v->species].types[0], x + 8, oy + 90);
+        DrawTypeIcon(gSpeciesInfo[v->species].types[0], x + 8, oy + 90 - 6 * up);
         if (gSpeciesInfo[v->species].types[1] != gSpeciesInfo[v->species].types[0])
-            DrawTypeIcon(gSpeciesInfo[v->species].types[1], x + 44, oy + 90);
+            DrawTypeIcon(gSpeciesInfo[v->species].types[1], x + 44, oy + 90 - 6 * up);
     }
     /* The description in the middle of its plate, however many lines. */
     oy = Plate(AREA_X, DEX_CAUGHT_DESC_Y, AREA_W, DEX_CAUGHT_DESC_H, sLight, PLATE_STATE_NORMAL);

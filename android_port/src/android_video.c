@@ -1836,7 +1836,48 @@ static void RenderTop(void)
 
 /* ── Hints (3ds_video.h) ──────────────────────────────────────────────── */
 void CtrVideo_Bind(CtrVideoMemory memory) { sMem = memory; }
-void CtrVideo_HoldTop(bool hold) { sHoldTop = hold; }
+/* CtrVideo_HoldSceneAlone: asked for, then drawn and held. sAloneNow: this
+ * frame is that picture. */
+static enum { ALONE_NO, ALONE_ASKED, ALONE_HELD } sAlone;
+static bool sAloneNow;
+static uint16_t sExtPalettes[CTR_EXT_PALETTES][16];
+
+void CtrVideo_HoldTop(bool hold)
+{
+    sHoldTop = hold;
+    if (!hold)
+        sAlone = ALONE_NO;
+}
+
+/* The palettes as the hold was asked for: by the time of the frame the game
+ * has begun its fade to black, which would stay in the picture. */
+#define SCENE_PALETTE 1024
+static struct
+{
+    uint16_t palette[SCENE_PALETTE / 2], ext[CTR_EXT_PALETTES][16];
+} sScenePalettes;
+
+void CtrVideo_HoldSceneAlone(void)
+{
+    if (sAlone != ALONE_NO || !sMem.palette)
+        return;
+    sAlone = ALONE_ASKED;
+    memcpy(sScenePalettes.palette, sMem.palette, SCENE_PALETTE);
+    memcpy(sScenePalettes.ext, sExtPalettes, sizeof(sExtPalettes));
+}
+
+/* Those in place of the game's, and back: the voxel world reads the memory. */
+static void SwapScenePalettes(void)
+{
+    static uint16_t palette[SCENE_PALETTE / 2], ext[CTR_EXT_PALETTES][16];
+
+    memcpy(palette, sMem.palette, SCENE_PALETTE);
+    memcpy(ext, sExtPalettes, sizeof(ext));
+    memcpy((void *)sMem.palette, sScenePalettes.palette, SCENE_PALETTE);
+    memcpy(sExtPalettes, sScenePalettes.ext, sizeof(ext));
+    memcpy(sScenePalettes.palette, palette, SCENE_PALETTE);
+    memcpy(sScenePalettes.ext, ext, sizeof(ext));
+}
 bool CtrVideo_TopHeld(void) { return sHoldTop; }
 void CtrVideo_SetStage(bool stage) { sStage = stage; }
 void CtrVideo_SetStageFaded(bool faded) { (void)faded; }
@@ -2783,6 +2824,8 @@ void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh)
         sBattleMenuStep = 0;
         return;
     }
+    if (w != sBattleMenuW || h != sBattleMenuH)
+        sBattleMenuLeft = 0;    /* another menu: its own place */
     sBattleMenuW = w;
     sBattleMenuH = h;
     sBattleMenuFresh |= fresh;
@@ -2792,6 +2835,7 @@ void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh)
 
 static void DrawBattleMenu(int w, int h, float place[4])
 {
+    static int texW, texH;
     int px, py, vw, vh, pw = sBattleMenuW, ph = sBattleMenuH;
     float k, x, y, below = 1.0f - (float)sBattleMenuStep / BATTLE_MENU_RISE;
 
@@ -2799,8 +2843,15 @@ static void DrawBattleMenu(int w, int h, float place[4])
     k = (float)vh / TOP_H;
     x = (px + vw < w ? px + vw : w) - pw * k;
     y = (py + vh < h ? py + vh : h) - ph * k;
+    if (sBattleMenuTex && (texW != pw || texH != ph))
+    {
+        glDeleteTextures(1, &sBattleMenuTex);
+        sBattleMenuTex = 0;
+    }
     if (!sBattleMenuTex)
     {
+        texW = pw;
+        texH = ph;
         sBattleMenuTex = Texture(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
         sBattleMenuFresh = true;
     }
@@ -4364,7 +4415,7 @@ static void HudFrame(void)
     /* Covered, or likely to be: the game's own boxes this frame, in the
      * scene with whatever is in front of them. The places stay noted, so
      * the render tells when they are clear again. */
-    crisp = HudCrispPossible();
+    crisp = HudCrispPossible() || sAloneNow;
     if (crisp != lastCrisp)
         CtrLog_Write(CTR_LOG_VIDEO, "HUD boxes %s (covered %d)", crisp ? "in HD" : "the game's own", sHudCovered);
     lastCrisp = crisp;
@@ -4691,6 +4742,8 @@ static void BattlePictureOver(void)
          BATTLE_SCENE_X + (GBA_W + mx) * CTR_BATTLE_ZOOM, BATTLE_SCENE_Y + GBA_H * CTR_BATTLE_ZOOM, 0, 0, u1, v1,
          1, 1, 1, 1, 1, 1);
     BlendOver();
+    if (sAloneNow)
+        return;
     HudDraw();
     {
         int down;
@@ -4805,6 +4858,10 @@ static void BattleRender(void)
     sLevelUpBoxNow = sBattle && LevelUpBoxShown();
     if (sLevelUpBoxNow)
         sExcludeLayers |= 2;
+    /* The Yes/No box of the question that opened a menu is on BG0, with the
+     * text; other boxes on BG1. */
+    if (sAloneNow)
+        sExcludeLayers |= 1 | 2;
     sBannerOut = sBattle && sLevelUpBanner && (Reg(0) & 0x400);
     sBattleSliding = CtrBattleIntro_Sliding() != 0;
     for (unsigned bg = 0; bg < 4; ++bg)
@@ -5609,6 +5666,15 @@ void CtrVideo_Present(void)
     }
     /* The top screen keeps what it showed while the game's screen is below. */
     bool holdTop = sHoldTop || sBottomInUse;
+    sAloneNow = holdTop && sAlone == ALONE_ASKED && sBattle && sMem.regs
+             && (sSurf[0] != EGL_NO_SURFACE || sSurf[1] != EGL_NO_SURFACE);
+    if (sAlone == ALONE_ASKED)
+        sAlone = ALONE_HELD;
+    if (sAloneNow)
+    {
+        holdTop = false;
+        SwapScenePalettes();
+    }
     if (!holdTop)
         sHeldFrames = 0;
     else if (sHeldFrames < LOOK_DOWN_AFTER)
@@ -5786,6 +5852,11 @@ void CtrVideo_Present(void)
                 CaptureComposite();
             }
             Capture();
+        }
+        if (sAloneNow)
+        {
+            SwapScenePalettes();
+            sAloneNow = false;
         }
         uint64_t screenStart = svcGetSystemTick();
         /* Up to here: the update and the world's and screens' draws issued. */

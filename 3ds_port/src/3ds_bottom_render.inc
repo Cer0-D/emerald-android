@@ -372,14 +372,16 @@ static void Render(const ViewState *s)
     {
         /* The page of a mon just caught: drawn here, or the game's in the
          * window with the classic menus; the backdrop alone while it loads. */
-        CopyCache(s->native || !sCache[CACHE_GAME] ? CACHE_MENU : CACHE_GAME);
+        CopyCache(sMw ? CACHE_WINDOW : s->native || !sCache[CACHE_GAME] ? CACHE_MENU : CACHE_GAME);
         phase[1] = CtrPlatform_Ticks();
         sOY = VIEW_OY;
         if (s->native)
             DrawGameView(s);
-        else
+        else if (!sMw)
             DrawDexCaughtClassic(s);
         sOY = 0;
+        if (sMw)
+            DrawWindowFoot(s);
         phase[2] = CtrPlatform_Ticks();
     }
     else if (!s->dock)

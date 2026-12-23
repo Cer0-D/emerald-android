@@ -408,6 +408,10 @@ void CtrVideo_FlyCancel(void);
 
 /* Keep showing the last top-screen frame instead of the game's screen. */
 void CtrVideo_HoldTop(bool hold);
+/* After CtrVideo_HoldTop(true) in a battle (a single screen's menu window,
+ * 3ds_bottom_battlemenu.inc): the frame held is one more picture of the
+ * battle, without its info boxes and text box. */
+void CtrVideo_HoldSceneAlone(void);
 bool CtrVideo_TopHeld(void);
 /* The top screen darkened under an arrow to the bottom screen, which has the
  * player's attention (a held top is darkened anyway, a few frames in). */

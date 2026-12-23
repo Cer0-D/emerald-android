@@ -362,6 +362,10 @@ static void SetWindowLayout(bool8 in)
  * stay on show while it is up or on its way in or out. A screen of the
  * game's own that fills the whole screen (a letter) or is not one of the
  * menu's has the window for the bottom screen instead, as without this menu.
+ *
+ * A battle's party menu, bag and summary have the window too, alone in the
+ * middle: no plates, nothing to go back to but the battle. So has the page
+ * of a mon just caught, once the game has it up.
  */
 static void WindowFrame(u8 mode)
 {
@@ -374,7 +378,15 @@ static void WindowFrame(u8 mode)
         CtrVideo_MenuWindow(sMainMenu.saved || sMenuOptions ? WindowPicture() : NULL);
         return;
     }
-    if (!sPanelFromMenu || !sInGame || !CtrBottom_NewMenus() || CtrVideo_BottomWhole())
+    if (!sSession.active)
+        sWindowAlone = FALSE;
+    if (BattleWindows())
+    {
+        in = mode == MODE_PARTY_MENU || mode == MODE_BAG_MENU || mode == MODE_SUMMARY || mode == MODE_DEX_CAUGHT;
+        if (in)
+            sWindowAlone = TRUE;
+    }
+    else if (!sPanelFromMenu || !sInGame || !CtrBottom_NewMenus() || CtrVideo_BottomWhole())
         in = FALSE;
     else if (mode == MODE_PAD || mode == MODE_NAMING || mode == MODE_STORAGE || mode == MODE_DEX_CAUGHT
              || mode >= MODE_BATTLE_INFO)
@@ -384,11 +396,12 @@ static void WindowFrame(u8 mode)
     SetWindowLayout(in);
     if (mode != MODE_FIELD || !sPanelVeil)
         sWinSection = SCR_COUNT;        /* there */
-    window = sMw && !covered && (!sPanelVeil || sWinSection < SCR_COUNT);
+    window = sMw && !covered && (!sPanelVeil || sWinSection < SCR_COUNT)
+          && (mode != MODE_DEX_CAUGHT || (sState.mode == MODE_DEX_CAUGHT && sState.win && sState.native == NATIVE_DEX));
     CtrVideo_MenuWindow(window ? WindowPicture() : NULL);
     if (sStartMenuShown)
         return;
-    plates = sMenuView.count && !covered
+    plates = sMenuView.count && !covered && !sWindowAlone
           && (window || sMenuReopen || sMenuChosen < SCR_COUNT
               || (sPanelVeil && sPanelFromMenu && sPanelQuit != PANEL_QUIT_GAME));
     if (plates)
