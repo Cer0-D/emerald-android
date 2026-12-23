@@ -46,3 +46,12 @@ session-*.md
 
 # Android port outputs (APK, captures)
 android_port/build/
+*.apk
+*.aab
+*.idsig
+*.so
+
+# Signing keys and local SDK paths: never commit
+*.jks
+*.keystore
+local.properties
