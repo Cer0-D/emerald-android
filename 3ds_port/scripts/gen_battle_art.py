@@ -164,6 +164,24 @@ THOR_SHAPES = {
     "target": (34, 142, 86, 7, 30, 0.5, 0),
 }
 # The bottom row's icons on the Thor's square plates: the 3DS's 1.22 times.
+# A single screen's battle menus (3ds_bottom_battletop.inc): the same plates,
+# small, beside the text box on the top screen. No touches there: no pressed
+# look. FIGHT alone and beside the quick ball, the quick ball, the row under
+# them (each as wide as its word needs), a move or a target.
+TOP_SHAPES = {
+    "top_fight_f": (64, 204, 28, 8, 44, 0.5, 0),
+    "top_fight_w": (67, 145, 28, 8, 40, 0.5, 0),
+    "top_ball": (70, 56, 28, 6, 26, 0.5, 0),
+    "top_bag": (73, 68, 28, 6, 24, 0.36, 0),
+    "top_run": (82, 60, 28, 6, 24, 0.36, 0),
+    "top_mon": (89, 70, 28, 6, 24, 0.36, 0),
+    "top_move": (76, 100, 28, 6, 0, 0.5, 14),
+}
+TOP_CLIPS = {"top_fight_f": 80, "top_fight_w": 81}
+# id, its plate, from the plate's right edge, down, size
+TOP_ICONS = {"bag": (84, "top_bag", -18, 6, 15), "run": (85, "top_run", -22, 5, 18), "near": (86, "top_mon", -19, 6, 15),
+             "block": (87, "top_bag", -18, 6, 15)}
+ID_TOP_MON = 88
 THOR_ICON_AT = {"bag": (-57, 9, 46), "run": (-63, 9, 54), "near": (-56, 7, 46), "block": (-56, 10, 44)}
 
 
@@ -177,6 +195,7 @@ def set_height(h):
     if h == 280:
         SHAPES = THOR_SHAPES
         ICON_AT = {k: (ICON_AT[k][0],) + THOR_ICON_AT[k] for k in ICON_AT}
+        SHAPES = dict(SHAPES, **TOP_SHAPES)
 
 
 BALL_CY = 124
@@ -307,8 +326,10 @@ def plate(pic, x, y, shape, state, base, F, paint=True):
     sh = poly(pic, chamfer_pts(x, y + (SINK - 0.5 if pressed else 3.5), w, h - (SINK if pressed else 0), c))
     pic.paint((10, 50, 44), sh.filter(ImageFilter.GaussianBlur(1.2 * SS)), 0.55)
     if state == "focus":
-        ring = poly(pic, chamfer_pts(x - 2.5, oy - 2.5, w + 5, hh + 5, c + 1))
-        pic.paint(F, ring.filter(ImageFilter.GaussianBlur(1.6 * SS)), 0.9)
+        # thinner on the small plates: close to each other and the info boxes
+        t, blur = (1.5, 0.8) if shape in TOP_SHAPES else (2.5, 1.6)
+        ring = poly(pic, chamfer_pts(x - t, oy - t, w + 2 * t, hh + 2 * t, c + 1))
+        pic.paint(F, ring.filter(ImageFilter.GaussianBlur(blur * SS)), 0.9)
         pic.paint(F, ring)
     pic.paint(INK, outer)
     face_base = base
@@ -328,6 +349,11 @@ def plate(pic, x, y, shape, state, base, F, paint=True):
         r = 21 if shape.startswith("fight") else (13 if shape == "ball" else 12)
         cx = x + (31 if shape.startswith("fight") else (15 if shape == "ball" else 13))
         cy = oy + (hh / 2 - 1 if shape.startswith("fight") else (hh / 2 if shape == "ball" else 16))
+        if shape in TOP_SHAPES:
+            # whole inside the cream, with room round it
+            r = 10 if shape.startswith("top_fight") else 9
+            cx = x + (cream_w * 0.5 if shape.startswith("top_fight") else 12.2)
+            cy = oy + hh / 2
         faint_ball(pic, cx, cy, r, cream, 0.9 if shape.startswith("fight") else (0.8 if shape == "ball" else 0.85))
     if head:
         face = mul(poly(pic, [(x, oy + head), (x + w, oy + head), (x + w, oy + hh), (x, oy + hh)]), inner)
@@ -514,10 +540,13 @@ def build():
     for name, (base_id, w, h, *_rest) in SHAPES.items():
         size = (w + ml + mr, h + mt + mb)
         for k, state in enumerate(STATES):
+            if name in TOP_SHAPES and state == "pressed":
+                continue
             px = decompose(lambda pic, base, F: plate(pic, ml, mt, name, state, base, F), size)
             parts.append(element(base_id + k, px, size[0], size[1], ml, mt, with_r=state == "focus"))
     # FIGHT's colour area, where its watermark may go
-    for name, eid in (("fight_w", ID_CLIP_FIGHT_W), ("fight_f", ID_CLIP_FIGHT_F)):
+    clips = [("fight_w", ID_CLIP_FIGHT_W), ("fight_f", ID_CLIP_FIGHT_F)]
+    for name, eid in clips + [(n, i) for n, i in TOP_CLIPS.items() if n in SHAPES]:
         _, w, h, *_ = SHAPES[name]
         pic = Pic(w + ml + mr, h + mt + mb, (0, 0, 0))
         colour, _, _ = plate(pic, ml, mt, name, "normal", (0, 0, 0), (0, 0, 0), paint=False)
@@ -533,6 +562,23 @@ def build():
             colour, _, _ = plate(pic, ml, mt, "bottom", "normal", base, F, paint=False)
             fn(pic, ml + bw + dx, mt + dy, s, tones(base), colour)
         parts.append(element(eid, decompose(draw, (bw + ml + mr, bh + mt + mb)), bw + ml + mr, bh + mt + mb, ml, mt))
+    if "top_mon" in SHAPES:
+        for name, (eid, under, dx, dy, s) in TOP_ICONS.items():
+            fn = ICON_AT[name][0]
+            _, bw, bh, *_ = SHAPES[under]
+            size = (bw + ml + mr, bh + mt + mb)
+
+            def draw(pic, base, F, fn=fn, under=under, bw=bw, dx=dx, dy=dy, s=s):
+                colour, _, _ = plate(pic, ml, mt, under, "normal", base, F, paint=False)
+                fn(pic, ml + bw + dx, mt + dy, s, tones(base), colour)
+            parts.append(element(eid, decompose(draw, size), *size, ml, mt))
+
+        _, bw, bh, *_ = SHAPES["top_mon"]
+        size = (bw + ml + mr, bh + mt + mb)
+
+        def draw(pic, base, F):
+            party_ball(pic, ml + bw - 12, mt + bh / 2 - 0.5, "ok", tones(base), r=7)
+        parts.append(element(ID_TOP_MON, decompose(draw, size), *size, ml, mt))
     # party balls, anchored at their centre
     for name, eid in BALLS.items():
         def draw(pic, base, F, name=name):

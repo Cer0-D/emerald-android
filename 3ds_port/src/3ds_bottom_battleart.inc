@@ -22,7 +22,14 @@ enum
     BTA_CLIP_FIGHT_WIDE = 40, BTA_CLIP_FIGHT_FULL = 41,
     BTA_ICON_BAG = 48, BTA_ICON_RUN, BTA_ICON_NEAR, BTA_ICON_BLOCK,
     BTA_PARTY_OK = 56, BTA_PARTY_STATUS, BTA_PARTY_FAINT, BTA_PARTY_EMPTY,
-    BTA_COUNT = 64,
+    /* The same, small, for a single screen's top one (3ds_bottom_battletop.inc);
+     * none has a pressed look. */
+    BTA_TOP_FIGHT_FULL = 64, BTA_TOP_FIGHT_WIDE = 67, BTA_TOP_BALL = 70, BTA_TOP_BAG = 73, BTA_TOP_MOVE = 76,
+    BTA_CLIP_TOP_FIGHT_FULL = 80, BTA_CLIP_TOP_FIGHT_WIDE = 81,
+    BTA_TOP_RUN = 82,
+    BTA_TOP_ICON_BAG = 84, BTA_TOP_ICON_RUN, BTA_TOP_ICON_NEAR, BTA_TOP_ICON_BLOCK, BTA_TOP_ICON_MON,
+    BTA_TOP_MON = 89,
+    BTA_COUNT = 96,
 };
 /* A plate's id plus its state. */
 enum { BTA_NORMAL, BTA_FOCUS, BTA_PRESSED };

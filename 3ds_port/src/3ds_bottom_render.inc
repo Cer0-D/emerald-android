@@ -24,11 +24,12 @@ static void BuildBackgroundCaches(void)
         FillRect(CTR_BOTTOM_WIN_X, CTR_BOTTOM_WIN_Y, 240, 160, 0);
         sOY = 0;
     }
+    BuildWindowCaches();
     sDst = sCanvas;
 }
 
 /* The section's backdrop: the map's window, the game's, or the plain one. */
-static int SectionCache(const ViewState *s)
+static int BottomSectionCache(const ViewState *s)
 {
     if (s->native)
         return CACHE_MENU;
@@ -56,6 +57,18 @@ static int SectionCache(const ViewState *s)
         break;
     }
     return CACHE_MENU;
+}
+
+/* ... and in the menu window, that window's own. */
+static int SectionCache(const ViewState *s)
+{
+    int which = BottomSectionCache(s);
+
+    if (sMw && which == CACHE_MENU)
+        return CACHE_WINDOW;
+    if (sMw && which == CACHE_GAME)
+        return sCache[CACHE_WINDOW_GAME] ? CACHE_WINDOW_GAME : CACHE_WINDOW;
+    return which;
 }
 
 /* A part of the canvas to the screen; with the game's picture in its window,
@@ -365,7 +378,7 @@ static void Render(const ViewState *s)
     {
         if (!s->native && s->screen == SCR_MAP && !s->encView && !s->sz.on && !s->fm.count && !s->fl.count)
             EnsureMapCache(s);
-        CopyCache(s->fm.count || s->fl.count ? CACHE_MENU : SectionCache(s));
+        CopyCache(!s->fm.count && !s->fl.count ? SectionCache(s) : sMw ? CACHE_WINDOW : CACHE_MENU);
         phase[1] = CtrPlatform_Ticks();
         /* The views centred between the header and the dock; the map's
          * window has the whole content area (RMAP_WIN_*). */
@@ -400,8 +413,16 @@ static void Render(const ViewState *s)
          * (OpenAsked): the cache's. */
         sOY = 0;
         phase[2] = CtrPlatform_Ticks();
-        DrawHeader(s);
-        DrawDock(s);
+        if (sMw)
+        {
+            DrawWindowHeader(s);
+            DrawWindowFoot(s);
+        }
+        else
+        {
+            DrawHeader(s);
+            DrawDock(s);
+        }
     }
     phase[3] = CtrPlatform_Ticks();
     phase[4] = CtrPlatform_Ticks();

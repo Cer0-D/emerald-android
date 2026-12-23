@@ -66,6 +66,10 @@ void AndroidVideo_SetSingleScreen(bool single);
 /* That window: whether it is shown, and where in a w x h top view. */
 bool AndroidVideo_PanelShown(void);
 void AndroidVideo_PanelRect(int w, int h, int *x, int *y, int *vw, int *vh);
+/* The single screen's start menu, as drawn: the on-screen buttons over it turn
+ * more transparent. Two rectangles - its plates, the one in the other corner -
+ * as left, top, right and bottom, parts of the top view; empty: not shown. */
+void AndroidHost_MenuPlaced(const float place[8]);
 void AndroidVideo_BottomViewport(int w, int h, int *x, int *y, int *vw, int *vh);
 void AndroidVideo_WholeTouch(float *x, float *y);
 

@@ -251,7 +251,7 @@ $(ROMFS_ASSET_OUTS): build/$(TARGET).map
 # Game data for the romfs backend (CTR_DATA_BACKEND=1): what the 3DSX's own
 # RomFS carries in a development build, the voxel world's included.
 ROMFS_ANDROID := $(ROMFS_ASSET_OUTS) $(ROMFS_MAP_OUT) $(ROMFS_SCRIPT_OUTS) $(ROMFS_SOUND_OUTS) \
-	romfs/bottom/battle.bin romfs/bottom/menu.bin romfs/battle/hud.bin romfs/stage/leaves.bin \
+	romfs/bottom/battle.bin romfs/bottom/menu.bin romfs/bottom/window.bin romfs/battle/hud.bin romfs/stage/leaves.bin \
 	$(ROMFS_SHADER_OUTS) $(ROMFS_GAMEDATA_OUTS)
 # The voxel world's vertex programs are GLSL in the Citro3D shim
 # (android_port/src/android_c3d.c): its "shbin" names them, in the order the

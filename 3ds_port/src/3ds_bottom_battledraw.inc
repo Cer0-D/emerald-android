@@ -212,6 +212,18 @@ static void DrawBattleMoves(const ViewState *s)
  * have them). One the move cannot reach is grey through and through and
  * takes no tap; an empty place has no plate at all.
  */
+/* The health box's bar: green over half, yellow over a fifth, then red. */
+static void TargetHpBar(const TargetView *t, int bx, int by, int bw, u16 dim)
+{
+    int fill = t->maxHp ? (t->hp * (bw - 2) + t->maxHp - 1) / t->maxHp : 0;
+    u16 bar = !t->live ? PackRgb(176, 176, 180) : t->hp * 2 > t->maxHp ? PackRgb(88, 208, 128)
+            : t->hp * 5 > t->maxHp ? PackRgb(248, 224, 0) : PackRgb(248, 88, 40);
+
+    FillRect(bx, by, bw, 6, dim);
+    FillRect(bx + 1, by + 1, bw - 2, 4, t->live ? PackRgb(80, 104, 88) : PackRgb(120, 120, 126));
+    FillRect(bx + 1, by + 1, fill, 4, bar);
+}
+
 static void TargetBody(const ViewState *s, int i)
 {
     const TargetView *t = &s->targets[i];
@@ -254,16 +266,7 @@ static void TargetBody(const ViewState *s, int i)
             DrawStr(&sSmall, text, tx + 4, oy + 32 + MOVE_MID, t->gender == MON_FEMALE ? TXT_RED : TXT_BLUE,
                     t->gender == MON_FEMALE ? TXT_LRED : TXT_LBLUE);
     }
-    /* The health box's bar: green over half, yellow over a fifth, then red. */
-    {
-        int bx = x + 50, by = oy + 48 + MOVE_LOW / 2, bw = MOVE_W - 60, fill = t->maxHp ? (t->hp * (bw - 2) + t->maxHp - 1) / t->maxHp : 0;
-        u16 bar = !t->live ? PackRgb(176, 176, 180) : t->hp * 2 > t->maxHp ? PackRgb(88, 208, 128)
-                : t->hp * 5 > t->maxHp ? PackRgb(248, 224, 0) : PackRgb(248, 88, 40);
-
-        FillRect(bx, by, bw, 6, dim);
-        FillRect(bx + 1, by + 1, bw - 2, 4, t->live ? PackRgb(80, 104, 88) : PackRgb(120, 120, 126));
-        FillRect(bx + 1, by + 1, fill, 4, bar);
-    }
+    TargetHpBar(t, x + 50, oy + 48 + MOVE_LOW / 2, MOVE_W - 60, dim);
     if (GetBattlerSide(GetBattlerAtPosition(sTargetPlatePos[i])) == B_SIDE_PLAYER)
     {
         StringCopy(text, Number(t->hp, 3, STR_CONV_MODE_LEFT_ALIGN));

@@ -60,6 +60,7 @@ typedef struct
     float fade;
     uint32_t fadeColour;
     bool used;
+    bool player;        /* one of the player's side */
 } CtrHudBox;
 
 /* ---- Told by battle_interface.c (PLATFORM_3DS), by healthbox sprite. ---- */

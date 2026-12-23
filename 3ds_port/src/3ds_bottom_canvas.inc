@@ -23,10 +23,30 @@ static int sOX;
  */
 static int sOY;
 
+/*
+ * The sections in a single screen's menu window (3ds_bottom_window.inc)
+ * instead of on the bottom screen: the same views, on a part of this canvas,
+ * laid out for its size (AREA_* and what follows from LAY_EXTRA) and for
+ * buttons only. Set for a whole frame, before its snapshot.
+ */
+static bool8 sMw;
+static u8 sWinFocus;
+/* The map there: alone in the middle, beside the wild Pokemon's column, or
+ * zoomed in over the whole width (RMAP_*). */
+enum { WIN_MAP_ALONE, WIN_MAP_WILD, WIN_MAP_ZOOM };
+static u8 sWinMap;
+/* The Frontier Pass: its two buttons, then what it only describes. */
+enum { WIN_PASS_MAP, WIN_PASS_RECORD, WIN_PASS_POINTS, WIN_PASS_SYMBOL /* + facility */ };
+/* NUZLOCKE: the area's three, the party, the two marks. */
+enum { WIN_NUZ_STATUS, WIN_NUZ_SLOT = 3, WIN_NUZ_FALLEN = 9, WIN_NUZ_FAINTED, WIN_NUZ_COUNT, WIN_NONE = 200 };
+/* The canvas's rows over the 3DS's 240 that the views have: none in the window. */
+#define LAY_EXTRA (sMw ? 0 : CTR_BOTTOM_EXTRA)
+
 /* The menu's backdrop; the party menu's background, under a battle without
  * its art; the backdrop with the map's window; with the game's window; and
- * CACHE_BATTLE, the battle art's backdrop itself, in this layout already. */
-enum { CACHE_MENU, CACHE_WIDE, CACHE_MAP, CACHE_GAME, CACHE_BATTLE, CACHE_COUNT };
+ * CACHE_BATTLE, the battle art's backdrop itself, in this layout already; the
+ * menu window, bare and with the game's window in it. */
+enum { CACHE_MENU, CACHE_WIDE, CACHE_MAP, CACHE_GAME, CACHE_BATTLE, CACHE_WINDOW, CACHE_WINDOW_GAME, CACHE_COUNT };
 static u16 *sCache[CACHE_COUNT];
 
 /*

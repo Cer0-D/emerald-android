@@ -677,6 +677,11 @@ romfs/bottom/menu.bin: scripts/gen_menu_art.py scripts/gen_battle_art.py
 	@mkdir -p $(@D)
 	"$(PYTHON)" scripts/gen_menu_art.py --output $@ $(BOTTOM_ART_FLAGS)
 
+# The single screen's menu window (Android).
+romfs/bottom/window.bin: scripts/gen_menu_art.py scripts/gen_battle_art.py
+	@mkdir -p $(@D)
+	"$(PYTHON)" scripts/gen_menu_art.py --window --output $@
+
 romfs/bottom/menu_top.bin: scripts/gen_menu_art.py scripts/gen_battle_art.py
 	@mkdir -p $(@D)
 	"$(PYTHON)" scripts/gen_menu_art.py --top --output $@

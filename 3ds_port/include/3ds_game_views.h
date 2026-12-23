@@ -788,4 +788,39 @@ bool8 CtrFieldList_GetView(struct CtrFieldListView *view);
  * CTR_FL_SCROLL: value rows down (up if negative). serial is the view's: a tap on a list that is gone is dropped. */
 void CtrFieldList_Pick(u8 kind, s16 value, u8 serial);
 
+/* ------------------------------------------------------------ the single screen's start menu */
+
+#define CTR_SM_ENTRIES 9
+#define CTR_SM_INFO 64
+
+/*
+ * The start menu of a device with one screen (NEW SINGLE-SCREEN MENUS): run by
+ * start_menu.c as the original's, drawn by the bottom screen's code over the
+ * game's picture (3ds_bottom_startmenu.inc).
+ */
+struct CtrStartMenuView
+{
+    u8 count, cursor;
+    u8 action[CTR_SM_ENTRIES];  /* start_menu.c's MENU_ACTION_* */
+    u16 grey;                   /* bit per entry: there, but it opens nothing yet */
+    u8 info[CTR_SM_INFO];       /* the Safari Balls left or the Pyramid's floor, two lines; empty for none */
+};
+
+/* start_menu.c. FALSE: it is not on show. */
+bool8 CtrStartMenu_GetView(struct CtrStartMenuView *view);
+void CtrStartMenu_Open(void);
+/* The bottom screen's: whether START opens that menu, and an entry chosen in
+ * it, to open as a section in the bottom screen's window. */
+bool8 CtrBottom_NewMenus(void);
+/* The game's screens are in the single screen's menu window, walked with the
+ * buttons alone (3ds_bottom_window.inc): no CANCEL to go to in the party. */
+bool8 CtrBottom_MenuWindow(void);
+/* The rows of the bag's list on show, CTR_BAG_ROWS at most. */
+u8 CtrBottom_BagRows(void);
+/* The PokéNav's own menu is up: B there leaves it. */
+bool8 CtrPokenav_AtMainMenu(void);
+void CtrBottom_MenuChosen(u8 action);
+bool8 CtrBottom_MenuRemotePc(void);
+int CtrNuzlockeUi_Enabled(void);
+
 #endif

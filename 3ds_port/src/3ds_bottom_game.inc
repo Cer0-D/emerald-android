@@ -94,14 +94,16 @@ static const u8 *HpText(u16 hp, u16 maxHp)
  * 3DS, 38 with the Thor's extra 40. The lead's plate, the prompt and CANCEL
  * on the left share the extra rows likewise. A box that tall has room for
  * its level and HP in the normal font (PARTY_SUB). */
-#define PARTY_ROW_H (30 + CTR_BOTTOM_EXTRA / 5)
+/* In the menu window without CANCEL: the prompt ends the left column. */
+#define PARTY_ROW_H (30 + LAY_EXTRA / 5)
 #define PARTY_ROW (PARTY_ROW_H + 3)
 #define PARTY_PAD ((PARTY_ROW_H - 30) / 2)
-#define PARTY_SUB (CTR_BOTTOM_EXTRA ? &sNormal : &sSmall)
-#define PARTY_LEAD_H (84 + CTR_BOTTOM_EXTRA * 2 / 5)
+#define PARTY_SUB (LAY_EXTRA ? &sNormal : &sSmall)
+#define PARTY_LEAD_SUB (LAY_EXTRA || sMw ? &sNormal : &sSmall)
+#define PARTY_LEAD_H (sMw ? 117 : 84 + LAY_EXTRA * 2 / 5)
 #define PARTY_LEAD_PAD ((PARTY_LEAD_H - 84) / 2)
 #define PARTY_PROMPT_Y (GV_Y + PARTY_LEAD_H + 3)
-#define PARTY_PROMPT_H (44 + CTR_BOTTOM_EXTRA * 3 / 10)
+#define PARTY_PROMPT_H (44 + LAY_EXTRA * 3 / 10)
 #define PARTY_CANCEL_Y (PARTY_PROMPT_Y + PARTY_PROMPT_H + 3)
 #define PARTY_CANCEL_H (GV_BOTTOM - PARTY_CANCEL_Y)
 #define PARTY_LINE 15
@@ -183,6 +185,9 @@ static u8 PartyBoxState(const ViewState *s, int slot)
         return PLATE_STATE_PRESSED;
     if (v->state == CTR_PARTY_VIEW_LIST && v->moving >= 0 && slot == v->cursor && slot != v->moving)
         return PLATE_STATE_FOCUS;
+    /* The menu window has its cursor ringed, as everywhere in it. */
+    if (sMw && v->state == CTR_PARTY_VIEW_LIST && slot == v->cursor && !v->yesNo && !v->message)
+        return PLATE_STATE_FOCUS;
     return PLATE_STATE_NORMAL;
 }
 
@@ -238,7 +243,7 @@ static void DrawPartyLead(const ViewState *s, int slot)
     if (!mon->isEgg)
     {
         if (!PartyStatusIcon(mon, x + 66, oy + 8))
-            StyledRight(PARTY_SUB, LevelText(mon->level), x + 98, oy + 6, STYLE_WHITE);
+            StyledRight(PARTY_LEAD_SUB, LevelText(mon->level), x + 98, oy + 6, STYLE_WHITE);
         GenderSign(x + 88, oy + 20 + p, mon->gender);
     }
     StyledStr(FitFont(&sNormal, mon->nick, 90), mon->nick, x + 8, oy + 40 + 2 * p, STYLE_WHITE);
@@ -251,7 +256,7 @@ static void DrawPartyLead(const ViewState *s, int slot)
     else if (!mon->isEgg)
     {
         HpBar(x + 8, oy + 60 + 2 * p, 88, mon->hp, mon->maxHp);
-        StyledRight(PARTY_SUB, HpText(mon->hp, mon->maxHp), x + 98, oy + 67 + 2 * p - (p ? 2 : 0), STYLE_WHITE);
+        StyledRight(PARTY_LEAD_SUB, HpText(mon->hp, mon->maxHp), x + 98, oy + 67 + 2 * p - (p ? 2 : 0), STYLE_WHITE);
     }
     if (tappable)
         AddHit(x, GV_Y, PARTY_LEFT_W, PARTY_LEAD_H, HIT_NAT_SLOT + slot);
@@ -272,10 +277,11 @@ static void DrawPartyBox(const ViewState *s, int slot, int by)
     /* A taller box (PARTY_PAD): the icon in its middle, the name and the
      * level (normal font) a line each, the HP bar and its numbers likewise. */
     const int p = PARTY_PAD, cy = oy + PARTY_ROW_H / 2;
+    const int HP_BAR_X = w - (sMw ? 64 : 74), HP_BAR_W = sMw ? 56 : 68;
 
     PartyIconAt(s, slot, x + 18 + p, cy);
     PartyHeldSign(s, slot, x + 18 + p, cy);
-    StyledStr(FitFont(&sNormal, mon->nick, 80), mon->nick, x + 44 + p, TextY(oy, 16, &sNormal) + 1 + p / 2, STYLE_WHITE);
+    StyledStr(FitFont(&sNormal, mon->nick, HP_BAR_X - 48), mon->nick, x + 44 + p, TextY(oy, 16, &sNormal) + 1 + p / 2, STYLE_WHITE);
     if (!mon->isEgg)
     {
         bool8 status = PartyStatusIcon(mon, x + 44 + p, oy + 17 + p);
@@ -285,11 +291,11 @@ static void DrawPartyBox(const ViewState *s, int slot, int by)
         GenderSign((status ? x + 80 : x + 76) + 2 * p, oy + 15 + 3 * p / 2, mon->gender);
     }
     if (v->desc[slot] != CTR_PARTY_DESC_NONE)
-        TextIn(CtrParty_DescText(v->desc[slot]), x + 120, oy, w - 120, PARTY_ROW_H, &sNormal, 'r',
+        TextIn(CtrParty_DescText(v->desc[slot]), x + HP_BAR_X - 10, oy, w - HP_BAR_X + 10, PARTY_ROW_H, &sNormal, 'r',
                DescIsYes(v->desc[slot]) ? STYLE_WHITE : STYLE_SOFT, 10);
     else if (!mon->isEgg)
     {
-        HpBar(x + 130, oy + 8 + p / 2, 68, mon->hp, mon->maxHp);
+        HpBar(x + HP_BAR_X, oy + 8 + p / 2, HP_BAR_W, mon->hp, mon->maxHp);
         StyledRight(PARTY_SUB, HpText(mon->hp, mon->maxHp), x + w - 8, oy + 14 + p, STYLE_WHITE);
     }
     AddHit(x, by, w, PARTY_ROW_H, HIT_NAT_SLOT + slot);
@@ -324,16 +330,19 @@ static void DrawPartyEntries(const ViewState *s, int bottom)
     const struct CtrPartyView *v = &s->pv;
     int n = v->numEntries, pitch = n <= 5 ? PARTY_ROW : (GV_H + 3) / (n ? n : 1), h = pitch - 3;
 
-    for (int i = 0; i < n; ++i)
+    for (int k = 0; k < n; ++k)
     {
+        /* The menu window's ringed one last, over its neighbours. */
+        int i = sMw && v->entryCursor >= 0 && v->entryCursor < n ? (v->entryCursor + 1 + k) % n : k;
         int by = GV_Y + i * pitch, oy;
         bool8 pressed = s->pressed == HIT_NAT_ENTRY + i;
         Rgb colour = i == v->cancelEntry ? sCancelGrey : (v->fieldMove >> i) & 1 ? sFieldMove : sSlate;
 
         if (by + h > bottom)
-            break;
+            continue;
         oy = PlateEx(PARTY_RIGHT_X, by, PARTY_RIGHT_W, h, pressed ? sEmerald : colour,
-                     pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL, 36, 30, PlateCut(h), 0);
+                     pressed ? PLATE_STATE_PRESSED : sMw && i == v->entryCursor && !v->yesNo && !v->message
+                     ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL, 36, 30, PlateCut(h), 0);
         EntryDot(PARTY_RIGHT_X + 16, oy + h / 2, i == v->entryCursor ? sEmerald : colour);
         TextIn(v->entries[i], PARTY_RIGHT_X + 40, oy, PARTY_RIGHT_W - 40, h, &sNormal, 'l', STYLE_WHITE, 6);
         AddHit(PARTY_RIGHT_X, by, PARTY_RIGHT_W, h, HIT_NAT_ENTRY + i);
@@ -374,7 +383,8 @@ static int DrawPartyMessage(const ViewState *s)
             int bx = PARTY_RIGHT_X + i * (bw + 4);
 
             oy = Plate(bx, by, bw, PARTY_ROW_H, pressed ? sEmerald : i ? sCancelGrey : sSlate,
-                       pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+                       pressed ? PLATE_STATE_PRESSED : s->win && s->winFocus == i ? PLATE_STATE_FOCUS
+                       : PLATE_STATE_NORMAL);
             TextIn(i ? gText_No : gText_Yes, bx, oy, bw, PARTY_ROW_H, &sNormal, 'c', STYLE_WHITE, 4);
             AddHit(bx, by, bw, PARTY_ROW_H, id);
         }
@@ -434,10 +444,12 @@ static void DrawGameParty(const ViewState *s)
     bool8 menu = v->state == CTR_PARTY_VIEW_MENU, stats = v->state == CTR_PARTY_VIEW_STATS;
     int lead = (menu || stats) && v->chosen >= 0 && v->chosen < PARTY_SIZE ? v->chosen : 0, oy, bottom;
 
-    DrawPartyLead(s, lead);
+    if (!sMw)
+        DrawPartyLead(s, lead);
     oy = Plate(AREA_X, PARTY_PROMPT_Y, PARTY_LEFT_W, PARTY_PROMPT_H, sCreamPlate, PLATE_STATE_NORMAL);
     TextLines(v->prompt, AREA_X + 8, oy + 5 + (PARTY_PROMPT_H - 44) / 2, PARTY_LEFT_W - 14, PARTY_LINE, 2, &sNormal,
               STYLE_INK, TRUE);
+    if (!sMw)
     {
         /* Choosing a team: CONFIRM and CANCEL side by side, the cursor's
          * button lit as a box is. */
@@ -460,6 +472,8 @@ static void DrawGameParty(const ViewState *s)
                             : gText_Cancel2, cx, oy, bw, PARTY_CANCEL_H, &sNormal, 'c', STYLE_WHITE, 4);
         AddHit(cx, PARTY_CANCEL_Y, bw, PARTY_CANCEL_H, HIT_CANCEL);
     }
+    if (sMw)
+        DrawPartyLead(s, lead);     /* its ring over the prompt */
     if (stats)
     {
         DrawPartyStats(s);
@@ -471,13 +485,14 @@ static void DrawGameParty(const ViewState *s)
         DrawPartyEntries(s, bottom);
         return;
     }
-    for (int k = 1; k < PARTY_SIZE; ++k)
+    for (int i = 1; i < PARTY_SIZE; ++i)
     {
+        /* The menu window's ringed one last, over its neighbours. */
+        int k = sMw && v->cursor > 0 && v->cursor < PARTY_SIZE ? (v->cursor + i - 1) % (PARTY_SIZE - 1) + 1 : i;
         int by = GV_Y + (k - 1) * PARTY_ROW;
 
-        if (by + PARTY_ROW_H > bottom)
-            break;
-        DrawPartyBox(s, k, by);
+        if (by + PARTY_ROW_H <= bottom)
+            DrawPartyBox(s, k, by);
     }
 }
 
@@ -535,7 +550,8 @@ enum
 #define SUM_TAB_H 18
 #define SUM_Y (AREA_Y + SUM_TAB_H + 3)
 #define SUM_H (AREA_H - SUM_TAB_H - 3)
-#define SUM_LEFT_W 100
+#define SUM_LEFT_W (sMw ? 92 : 100)
+#define SUM_VALUE_X (sMw ? 70 : 90)
 #define SUM_RIGHT_X (AREA_X + SUM_LEFT_W + 4)
 #define SUM_RIGHT_W (AREA_W - SUM_LEFT_W - 4)
 
@@ -572,6 +588,18 @@ static void DrawSummaryTabs(const ViewState *s)
     int n = 4, x = AREA_X, gap = 2, tw = (AREA_W - gap * (n - 1)) / n;
     int first = 0, count = n;
 
+    /* The menu window: its L and R at the ends, no CANCEL (B is). */
+    if (sMw)
+    {
+        int w = AREA_W;
+
+        if (!cancel)
+            TabKeys(AREA_Y, SUM_TAB_H, &x, &w);
+        else
+            x += 17, w -= 34;
+        tw = (w - gap * (n - 1)) / n;
+        cancel = FALSE;
+    }
     if (cancel)
     {
         bool8 lastShown = v->page == n - 1 || (!picking && n - 1 >= v->minPage && n - 1 <= v->maxPage);
@@ -678,7 +706,7 @@ static void DrawSummaryMon(const ViewState *s)
     if (!v->isEgg)
     {
         StyledStr(&sSmall, LevelText(v->level), x + 8, oy + 88, STYLE_INK);
-        GenderSign(x + 70, oy + 88, v->gender);
+        GenderSign(x + (sMw ? 58 : 70), oy + 88, v->gender);
         if (v->ball)
             DrawItemIcon(v->ball, x + 6, oy + 104);
         if (v->dexNum != 0xFFFF)
@@ -688,7 +716,7 @@ static void DrawSummaryMon(const ViewState *s)
             ConvertIntToDecimalStringN(text + 2, v->dexNum, STR_CONV_MODE_LEADING_ZEROS, 3);
             StyledStr(&sSmall, text, x + 32, oy + 110, STYLE_GRAY);
         }
-        DrawStatusIcon(v->ailment, x + 58, oy + 125);
+        DrawStatusIcon(v->ailment, x + SUM_LEFT_W - 42, oy + 125);
     }
     if (v->canChangeMon)
     {
@@ -699,9 +727,9 @@ static void DrawSummaryMon(const ViewState *s)
 
 static void SummaryRow(int x, int w, int ry, int h, const u8 *label, const u8 *value)
 {
-    StyledStr(FitFont(&sSmall, label, 78), label, x + 8, TextY(ry, h, &sSmall), STYLE_GRAY);
+    StyledStr(FitFont(&sSmall, label, SUM_VALUE_X - 12), label, x + 8, TextY(ry, h, &sSmall), STYLE_GRAY);
     if (value)
-        StyledStr(FitFont(&sSmall, value, w - 98), value, x + 90, TextY(ry, h, &sSmall), STYLE_INK);
+        StyledStr(FitFont(&sSmall, value, w - SUM_VALUE_X - 8), value, x + SUM_VALUE_X, TextY(ry, h, &sSmall), STYLE_INK);
 }
 
 static void DrawSummaryInfo(const struct CtrSummaryView *v, int x, int y, int w, int h)
@@ -723,9 +751,9 @@ static void DrawSummaryInfo(const struct CtrSummaryView *v, int x, int y, int w,
                 FillRect(x + 8, ry, w - 16, 1, PackRgb(228, 218, 202));
         }
         SummaryRow(x, w, rowsY, rowH, Ascii(CTR_TEXT("TYPE", "TIPO", "TYPE", "TIPO", "TIPO", "TYP", "タイプ")), NULL);
-        DrawTypeIcon(v->types[0], x + 90, rowsY + 1);
+        DrawTypeIcon(v->types[0], x + SUM_VALUE_X, rowsY + 1);
         if (v->types[1] != v->types[0])
-            DrawTypeIcon(v->types[1], x + 124, rowsY + 1);
+            DrawTypeIcon(v->types[1], x + SUM_VALUE_X + 34, rowsY + 1);
         SummaryRow(x, w, rowsY + rowH, rowH, Ascii(CTR_TEXT("OT", "EO", "DO", "AO", "TO", "OT", "おや")), v->ot);
         SummaryRow(x, w, rowsY + 2 * rowH, rowH, Ascii(CTR_TEXT("ID No.", "Nº ID", "No. ID", "N. ID", "Nº ID", "ID-Nr.", "IDNo.")),
                    Number(v->otId, 5, STR_CONV_MODE_LEADING_ZEROS));
@@ -784,6 +812,8 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
      * SPEED; its IVs and EVs in the stat order (SPEED fourth). */
     static const u8 order[6] = {STAT_HP, STAT_ATK, STAT_DEF, STAT_SPATK, STAT_SPDEF, STAT_SPEED};
     int oy, ry;
+    /* The menu window: closer, so that NEXT LV. stands clear of the ability. */
+    const int top = sMw ? 3 : 4, pitch = sMw ? 15 : 16, expY = sMw ? 93 : 102, abH = sMw ? 18 : 20;
 
     if (extra)
         StyledRight(&sSmall, Ascii(v->statsMode == 1 ? "IV" : "EV"), x + w - 10, y + 2, STYLE_GRAY);
@@ -791,7 +821,7 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
     {
         const u8 *value = i == 0 ? HpText(v->hp, v->maxHp) : Number(v->stats[i - 1], 3, STR_CONV_MODE_LEFT_ALIGN);
 
-        ry = y + 4 + i * 16 + (extra ? 6 : 0);
+        ry = y + top + i * pitch + (extra ? 6 : 0);
         StyledStr(FitFont(&sSmall, SummaryStatName(i), 80), SummaryStatName(i), x + 8, TextY(ry, 16, &sSmall),
                   SummaryStatStyle(v, i));
         StyledRight(&sSmall, value, x + 120, TextY(ry, 16, &sSmall), STYLE_INK);
@@ -804,23 +834,31 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
         }
     }
     if (!extra)
-        HpBar(x + 128, y + 9, 70, v->hp, v->maxHp);
+        HpBar(x + 128, y + 9, sMw ? w - 136 : 70, v->hp, v->maxHp);
     if (CtrExtras_Get("ivs_evs"))
         AddHit(x, y, w, 6 * 16 + 8, HIT_SUM_STATS);
-    ry = y + 102 + (extra ? 4 : 0);
+    ry = y + expY + (extra ? 4 : 0);
     StyledStr(&sSmall, Ascii(CTR_TEXT("EXP. POINTS", "PUNTOS EXP.", "POINTS EXP.", "PUNTI ESP.", "PONTOS EXP.", "E.-PUNKTE", "けいけんち")), x + 8,
               TextY(ry, 16, &sSmall), STYLE_GRAY);
     StyledRight(&sSmall, Number(v->exp, 7, STR_CONV_MODE_LEFT_ALIGN), x + w - 8, TextY(ry, 16, &sSmall), STYLE_INK);
     if (!extra)
     {
-        ry += 15;
+        ry += sMw ? 13 : 15;
         StyledStr(&sSmall, Ascii(CTR_TEXT("NEXT LV.", "SIG. NV.", "N. SUIV.", "LV SUCC.", "PRÓX. NV.", "NÄCHST. LV", "つぎの レベルまで")), x + 8,
                   TextY(ry, 16, &sSmall), STYLE_GRAY);
         StyledRight(&sSmall, Number(v->toNextLevel, 7, STR_CONV_MODE_LEFT_ALIGN), x + w - 8, TextY(ry, 16, &sSmall),
                     STYLE_INK);
     }
-    oy = Plate(x + 4, y + h - 24, w - 8, 20, sLight, PLATE_STATE_NORMAL);
-    if (v->abilityName)
+    oy = Plate(x + 4, y + h - 4 - abH, w - 8, abH, sLight, PLATE_STATE_NORMAL);
+    if (v->abilityName && sMw)
+    {
+        /* Narrower: the name its own width, the rest the description's. */
+        int nw = StrWidth(&sSmall, v->abilityName) + 12, dw = w - 8 - nw;
+
+        TextIn(v->abilityName, x + 4, oy, nw, abH, &sSmall, 'l', STYLE_GREEN, 6);
+        TextIn(v->abilityDesc, x + 4 + nw, oy, dw, abH, FitFont(&sSmall, v->abilityDesc, dw - 6), 'l', STYLE_INK, 2);
+    }
+    else if (v->abilityName)
     {
         TextIn(v->abilityName, x + 4, oy, 80, 20, &sSmall, 'l', STYLE_GREEN, 6);
         TextIn(v->abilityDesc, x + 84, oy, w - 92, 20, &sSmall, 'l', STYLE_INK, 2);
@@ -1073,7 +1111,7 @@ enum
 /* The list as many rows as CTR_BAG_ROWS (ten on the Thor: the description
  * under it a little taller too). */
 #define BAG_LIST_TOP (GV_Y + 3)
-#define BAG_LIST_H (CTR_BAG_ROWS * BAG_ROW_H + 6)
+#define BAG_LIST_H (CtrBottom_BagRows() * BAG_ROW_H + 6)
 #define BAG_FOOT_Y (GV_Y + BAG_LIST_H + 3)
 #define BAG_FOOT_H (GV_BOTTOM - BAG_FOOT_Y)
 /* The left column's room over the 3DS's eight rows. */
@@ -1089,11 +1127,17 @@ static bool8 BagListShown(const struct CtrBagView *v)
 static void DrawBagPocket(const ViewState *s)
 {
     const struct CtrBagView *v = &s->bv;
-    int x = AREA_X, oy, slot = BagPic(v->female, v->bagFrame);
+    int x = AREA_X, oy, slot = BagPic(v->female, v->bagFrame), px = x, pw = BAG_LEFT_W;
 
-    oy = Plate(x, GV_Y, BAG_LEFT_W, 20, sEmerald, PLATE_STATE_NORMAL);
-    TextIn(gPocketNamesStringsTable[v->pocket], x + 10, oy, BAG_LEFT_W - 20, 20, &sSmall, 'c', STYLE_WHITE, 2);
-    if (v->pocketSwitch && BagListShown(v))
+    /* The menu window has L and R where the arrows are. */
+    if (v->pocketSwitch)
+        TabKeys(GV_Y, 20, &px, &pw);
+    oy = Plate(px, GV_Y, pw, 20, sEmerald, PLATE_STATE_NORMAL);
+    if (sMw)
+        TextIn(gPocketNamesStringsTable[v->pocket], px, oy, pw, 20, &sSmall, 'c', STYLE_WHITE, 2);
+    else
+        TextIn(gPocketNamesStringsTable[v->pocket], x + 10, oy, BAG_LEFT_W - 20, 20, &sSmall, 'c', STYLE_WHITE, 2);
+    if (!sMw && v->pocketSwitch && BagListShown(v))
     {
         DrawArrow(x + 5, oy + 6, -1, PackRgb(255, 255, 255));
         DrawArrow(x + BAG_LEFT_W - 9, oy + 6, 1, PackRgb(255, 255, 255));
@@ -1113,15 +1157,18 @@ static void DrawBagList(const ViewState *s)
     int x = BAG_LIST_X, w = BAG_LIST_W;
 
     FlatPlate(x, GV_Y, w, BAG_LIST_H);
-    for (int i = 0; i < v->numRows; ++i)
+    for (int k = 0; k < v->numRows; ++k)
     {
+        /* The menu window's ringed one last, over its neighbours. */
+        int i = sMw && v->cursor < v->numRows ? (v->cursor + 1 + k) % v->numRows : k;
         int ry = BAG_LIST_TOP + i * BAG_ROW_H, oy = ry;
         bool8 moving = v->state == CTR_BAG_VIEW_SWAP && i == v->swapRow;
         bool8 chosen = v->state == CTR_BAG_VIEW_SWAP ? moving : i == v->cursor;
         u8 style = chosen ? STYLE_WHITE : STYLE_INK;
 
         if (chosen)
-            oy = PlateEx(x + 4, ry, w - 8, BAG_ROW_H, sEmerald, PLATE_STATE_NORMAL, 0, 30, 3, 0);
+            oy = PlateEx(x + 4, ry, w - 8, BAG_ROW_H, sEmerald,
+                         sMw && v->state == CTR_BAG_VIEW_LIST ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL, 0, 30, 3, 0);
         else if (i & 1)
             FillRect(x + 4, ry, w - 8, BAG_ROW_H, PackRgb(sOddRow.r, sOddRow.g, sOddRow.b));
         /* TextY keeps a small font a row into its room: a row this low
@@ -1177,7 +1224,7 @@ static void DrawBagDesc(const ViewState *s)
     if (lines < 1)
         lines = 1;
     ty = oy + 2 + (BAG_FOOT_H - 4 - (3 * 13 + 2)) / 2 + (3 - lines) * 13 / 2;
-    if (ty < oy + 2 || !CTR_BOTTOM_EXTRA)
+    if (ty < oy + 2 || (!LAY_EXTRA && !sMw))
         ty = oy + 2;
     DrawItemIcon(v->item != ITEM_NONE ? v->item : ITEM_LIST_END, AREA_X + 8, oy + (BAG_FOOT_H - 24) / 2);
     TextLinesFit(text, AREA_X + 40, ty, descW - 48, 13, 3, &sNormal, STYLE_INK, TRUE);
@@ -1206,8 +1253,10 @@ static void DrawBagActions(const ViewState *s)
     const struct CtrBagView *v = &s->bv;
     int n = v->numEntries ? v->numEntries : 1, aw = (AREA_W - (n - 1) * 2) / n;
 
-    for (int i = 0; i < v->numEntries; ++i)
+    for (int k = 0; k < v->numEntries; ++k)
     {
+        /* The ringed one last in the menu window, over its neighbours. */
+        int i = sMw && v->entryCursor >= 0 ? (v->entryCursor + 1 + k) % v->numEntries : k;
         int bx = AREA_X + i * (aw + 2), oy;
         bool8 pressed = s->pressed == HIT_BAG_ENTRY + i, cancel = i == v->numEntries - 1;
         u8 state = pressed ? PLATE_STATE_PRESSED : i == v->entryCursor ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL;
@@ -1223,7 +1272,8 @@ static void BagFootButton(const ViewState *s, int x, int w, Rgb colour, const u8
 {
     bool8 pressed = s->pressed == id;
     int oy = Plate(x, BAG_FOOT_Y, w, BAG_FOOT_H, pressed ? sEmerald : colour,
-                   pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+                   pressed ? PLATE_STATE_PRESSED : s->win && id == (s->winFocus ? HIT_NO : HIT_YES)
+                   ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
 
     TextIn(text, x, oy, w, BAG_FOOT_H, font, 'c', STYLE_WHITE, 2);
     AddHit(x, BAG_FOOT_Y, w, BAG_FOOT_H, id);
@@ -1244,6 +1294,16 @@ static void DrawBagQuantity(const ViewState *s)
     int bx = AREA_X + 100, oy;
     u8 count[8] = {CHAR_MULT_SIGN};
 
+    /* The menu window has the number alone: the D-pad counts. */
+    if (sMw)
+    {
+        bx = AREA_X + AREA_W - 80;
+        BagPrompt(v->text, AREA_W - 84);
+        ConvertIntToDecimalStringN(count + 1, v->count, STR_CONV_MODE_LEADING_ZEROS, v->max >= 100 ? 3 : 2);
+        oy = Plate(bx, BAG_FOOT_Y, 80, BAG_FOOT_H, sLight, PLATE_STATE_FOCUS);
+        TextIn(count, bx, oy, 80, BAG_FOOT_H, &sNormal, 'c', STYLE_INK, 2);
+        return;
+    }
     BagPrompt(v->text, 96);
     AddHit(AREA_X, BAG_FOOT_Y, 96, BAG_FOOT_H, HIT_CANCEL);
     for (int k = 0; k < 4; ++k)
@@ -1336,10 +1396,10 @@ static int sBagDownX, sBagDownY;
 static bool8 BagListTouch(const ViewState *s, u8 phase, int x, int y, bool8 start)
 {
     const struct CtrBagView *v = &s->bv;
-    s32 row256 = (y - CTR_BOTTOM_EXTRA / 2 - BAG_LIST_TOP) * 256 / BAG_ROW_H;
+    s32 row256 = (y - LAY_EXTRA / 2 - BAG_LIST_TOP) * 256 / BAG_ROW_H;
     s16 gx, gy;
 
-    y -= CTR_BOTTOM_EXTRA / 2;      /* the view's own rows (sOY) */
+    y -= LAY_EXTRA / 2;      /* the view's own rows (sOY) */
 
     if (start)
     {
@@ -1414,9 +1474,10 @@ enum
 #define DEX_LIST_H (AREA_H + VIEW_EX(40) - 23)
 #define DEX_BAR_X (DEX_LIST_X + DEX_LIST_W + 2)
 #define DEX_ROW_H (27 + VIEW_EX(8))
-#define DEX_LENS_Y (AREA_Y + 52 - VIEW_EX(7))
-#define DEX_SEEN_Y (AREA_Y + 108 + VIEW_EX(2))
-#define DEX_SEEN_H (26 + VIEW_EX(4))
+/* The menu window has no SEARCH there (SELECT is). */
+#define DEX_LENS_Y (AREA_Y + (sMw ? 58 : 52 - VIEW_EX(7)))
+#define DEX_SEEN_Y (AREA_Y + (sMw ? 122 : 108 + VIEW_EX(2)))
+#define DEX_SEEN_H (sMw ? 42 : 26 + VIEW_EX(4))
 #define DEX_SEARCH_Y (AREA_Y + 137 + VIEW_EX(7))
 #define DEX_SEARCH_H (27 + VIEW_EX(13))
 #define DEX_ROWS_Y (DEX_LIST_Y + 3)
@@ -1477,11 +1538,12 @@ static void DrawDexList(const ViewState *s)
     DrawLens(AREA_X + DEX_LEFT_W / 2, DEX_LENS_Y, 50);
     DrawDexPic(v->species, AREA_X + DEX_LEFT_W / 2, DEX_LENS_Y);
     AddHit(AREA_X, DEX_LENS_Y - 52, DEX_LEFT_W, 104, HIT_DEX_LENS);
-    oy = Plate(AREA_X, DEX_SEEN_Y, DEX_LEFT_W, DEX_SEEN_H, sLight, PLATE_STATE_NORMAL) + VIEW_EX(2);
+    oy = Plate(AREA_X, DEX_SEEN_Y, DEX_LEFT_W, DEX_SEEN_H, sLight, PLATE_STATE_NORMAL) + VIEW_EX(2) + (sMw ? 5 : 0);
     StyledStr(&sSmall, Ascii(CTR_TEXT("SEEN", "VISTOS", "VUS", "VISTI", "VISTOS", "GESEHEN", "みつけた")), AREA_X + 6, oy + 1, STYLE_GRAY);
     StyledRight(&sSmall, Number(v->seen, 3, STR_CONV_MODE_LEFT_ALIGN), AREA_X + DEX_LEFT_W - 6, oy + 1, STYLE_INK);
-    StyledStr(&sSmall, Ascii(CTR_TEXT("OWN", "CAPTUR.", "PRIS", "PRESI", "CAPTUR.", "GEFANGEN", "つかまえた")), AREA_X + 6, oy + 12, STYLE_GRAY);
-    StyledRight(&sSmall, Number(v->own, 3, STR_CONV_MODE_LEFT_ALIGN), AREA_X + DEX_LEFT_W - 6, oy + 12, STYLE_INK);
+    StyledStr(&sSmall, Ascii(CTR_TEXT("OWN", "CAPTUR.", "PRIS", "PRESI", "CAPTUR.", "GEFANGEN", "つかまえた")), AREA_X + 6, oy + (sMw ? 16 : 12), STYLE_GRAY);
+    StyledRight(&sSmall, Number(v->own, 3, STR_CONV_MODE_LEFT_ALIGN), AREA_X + DEX_LEFT_W - 6, oy + (sMw ? 16 : 12), STYLE_INK);
+    if (!sMw)
     {
         bool8 pressed = s->pressed == HIT_DEX_SEARCH;
 
@@ -1513,7 +1575,9 @@ static void DrawDexList(const ViewState *s)
 
         if (!row->dexNum)
             continue;
-        oy = chosen ? PlateEx(x + 3, ry, w - 6, DEX_ROW_H - 1, sEmerald, PLATE_STATE_NORMAL, 0, 30, 3, 0) : ry;
+        oy = chosen ? PlateEx(x + 3, ry, w - 6, DEX_ROW_H - 1, sEmerald,
+                              sMw && v->state == CTR_DEX_VIEW_LIST ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL,
+                              0, 30, 3, 0) : ry;
         ty = TextY(oy, DEX_ROW_H - 1, &sSmall);
         StyledStr(&sSmall, row->number, x + 8, ty, style);
         if (row->owned && ball)
@@ -1559,8 +1623,17 @@ static void DrawDexTabs(const ViewState *s)
     int liveTab = state == CTR_DEX_VIEW_AREA ? 1 : state == CTR_DEX_VIEW_CRY ? 2 : state == CTR_DEX_VIEW_SIZE ? 3 : 0;
     /* On the entry the game's cursor (the D-pad's) is marked; SIZE is only
      * for a mon caught. */
-    int cursor = state == CTR_DEX_VIEW_INFO ? s->dx.tabCursor : -1;
+    int cursor = state == CTR_DEX_VIEW_INFO && !sMw ? s->dx.tabCursor : -1;
     bool8 sizeOff = !s->dx.owned;
+
+    /* The menu window: its L and R at the ends, no CANCEL (B is). */
+    if (sMw)
+    {
+        int w = AREA_W;
+
+        TabKeys(AREA_Y, DEX_TAB_H, &x, &w);
+        tw = (w - gap * (n - 1)) / n;
+    }
 
     for (int i = 0; i < n; ++i)
     {
@@ -1576,6 +1649,7 @@ static void DrawDexTabs(const ViewState *s)
             AddHit(x, AREA_Y, tw, DEX_TAB_H, HIT_DEX_TAB + i);
         x += tw + gap;
     }
+    if (!sMw)
     {
         bool8 pressed = s->pressed == HIT_CANCEL;
         int w = AREA_X + AREA_W - x;
@@ -1783,7 +1857,15 @@ static void DrawDexSearch(const ViewState *s)
             continue;
         if (row)
             FillRgb(AREA_X + 8, ry, AREA_W - 16, 1, sRule);
-        if (pressed || focus)
+        if (s->win && s->winFocus == i && v->searchState == CTR_DEX_SEARCH_CHOOSE)
+        {
+            focus = TRUE;
+            FillRgb(AREA_X + 4, ry + 1, AREA_W - 8, rowH - 1, sGroupOff);
+            FocusBox(AREA_X + 4, ry + 1, AREA_W - 8, rowH - 1);
+        }
+        else if (s->win)
+            focus = FALSE;
+        else if (pressed || focus)
             FillRgb(AREA_X + 4, ry + 1, AREA_W - 8, rowH - 1, sGroupOff);
         TextIn(Ascii(CTR_TEXT(labels[i][0], labels[i][1], labels[i][2], labels[i][3], labels[i][4], labels[i][5], labels[i][6])), AREA_X + 6, ry, 120, rowH,
                &sSmall, 'l', focus ? STYLE_GREEN : STYLE_INK, 6);
@@ -1805,16 +1887,17 @@ static void DrawDexSearch(const ViewState *s)
             {"SEARCH", "BUSCAR", "CHERCHER", "CERCA", "BUSCAR", "SUCHEN", "さがす"}, {"SHIFT", "ORDENAR", "TRIER", "ORDINA", "ORDENAR", "SORTIEREN", "ならべる"},
             {"CANCEL", "SALIR", "RETOUR", "ESCI", "SAIR", "ZURÜCK", "やめる"},
         };
-        int by = AREA_Y + AREA_H - 30, bw = (AREA_W - 8) / 3;
+        int count = sMw ? 2 : 3, by = AREA_Y + AREA_H - 30, bw = (AREA_W - 4 * (count - 1)) / count;
 
-        for (i = 0; i < 3; ++i)
+        for (i = 0; i < count; ++i)
         {
             u8 id = i == 2 ? HIT_CANCEL : HIT_DEX_GO + i;
             bool8 pressed = s->pressed == id;
             int bx = AREA_X + i * (bw + 4);
             Rgb colour = i == 0 ? sRedPlate : i == 1 ? sSlate : sCancelGrey;
 
-            oy = Plate(bx, by, bw, 30, pressed ? sEmerald : colour, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+            oy = Plate(bx, by, bw, 30, pressed ? sEmerald : colour, pressed ? PLATE_STATE_PRESSED
+                       : s->win && s->winFocus == CTR_DEX_PARAMS + i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
             TextIn(Ascii(CTR_TEXT(names[i][0], names[i][1], names[i][2], names[i][3], names[i][4], names[i][5], names[i][6])), bx, oy, bw, 30, &sNormal, 'c',
                    STYLE_WHITE, 4);
             if (v->searchState == CTR_DEX_SEARCH_CHOOSE)
@@ -1933,6 +2016,17 @@ static void DrawDexCry(const ViewState *s)
     DrawDexTabs(s);
     DrawLens(AREA_X + 50, y + 48, 46);
     DrawDexPic(v->species, AREA_X + 50, y + 48);
+    if (sMw)
+    {
+        /* A plays it: the mon's number and name instead. */
+        int by = AREA_Y + AREA_H - 40;
+
+        oy = Plate(AREA_X, by, 100, 40, sLight, PLATE_STATE_NORMAL);
+        TextIn(v->number, AREA_X, oy + 2, 100, 16, &sSmall, 'c', STYLE_GRAY, 4);
+        if (v->species)
+            TextIn(gSpeciesNames[v->species], AREA_X, oy + 17, 100, 18, &sNormal, 'c', STYLE_INK, 4);
+    }
+    else
     {
         bool8 pressed = s->pressed == HIT_DEX_PLAY;
         int by = AREA_Y + AREA_H - 40;
@@ -1960,7 +2054,7 @@ static void DrawDexCry(const ViewState *s)
     }
     oy = Plate(x, y + h + 4, w, AREA_Y + AREA_H - y - h - 4, sLight, PLATE_STATE_NORMAL);
     {
-        int ph = AREA_Y + AREA_H - y - h - 4, sw = 12, sx = x + w - 10 * (sw + 2) - 8;
+        int ph = AREA_Y + AREA_H - y - h - 4, sw = sMw ? 9 : 12, sx = x + w - 10 * (sw + 2) - 8;
 
         TextIn(Ascii(CTR_TEXT("VOLUME", "VOLUMEN", "VOLUME", "VOLUME", "VOLUME", "LAUTSTÄRKE", "おんりょう")), x + 6, oy, sx - x - 10, ph, &sSmall, 'l',
                STYLE_GRAY, 4);
@@ -2079,7 +2173,7 @@ static bool8 DexTouch(const ViewState *s, u8 phase, int x, int y, bool8 start)
     static int sY0, sY, sMiddle;
     const struct CtrDexView *v = &s->dx;
 
-    y -= CTR_BOTTOM_EXTRA / 2;      /* the view's own rows (sOY) */
+    y -= LAY_EXTRA / 2;      /* the view's own rows (sOY) */
 
     if (start)
     {

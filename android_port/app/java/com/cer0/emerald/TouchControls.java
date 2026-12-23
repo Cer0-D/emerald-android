@@ -25,7 +25,8 @@ import android.view.WindowInsets;
  *
  * Drawn from the pixel art in res/drawable-nodpi/touch_controls.png, one
  * sheet holding every button idle and pressed, at a whole-number scale with
- * no smoothing (every art pixel the same size and sharp), 75% opaque.
+ * no smoothing (every art pixel the same size and sharp), 75% opaque; 30%
+ * the ones over the single screen's start menu, for it to be read under them.
  */
 final class TouchControls extends View {
     private static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, A = 4, B = 5, L = 6, R = 7,
@@ -77,7 +78,31 @@ final class TouchControls extends View {
         o.inScaled = false;
         mSheet = BitmapFactory.decodeResource(c.getResources(), id, o);
         mArt.setFilterBitmap(false);
-        mArt.setAlpha(191);
+        sControls = this;
+    }
+
+    private static final int ALPHA = 191, ALPHA_OVER_MENU = 77;
+
+    /* Where the start menu is, called by the game's thread as it opens and
+     * closes (android_main.c): its plates and the one in the opposite corner
+     * (the Safari Balls left), each left, top, right and bottom as parts of
+     * the view; empty when there is none. */
+    private static volatile float[] sMenu = new float[8];
+    private static volatile TouchControls sControls;
+
+    static void menuPlaced(float l, float t, float r, float b, float l2, float t2, float r2, float b2) {
+        sMenu = new float[] {l, t, r, b, l2, t2, r2, b2};
+        TouchControls c = sControls;
+        if (c != null) c.postInvalidate();
+    }
+
+    private boolean overMenu(RectF r) {
+        float[] m = sMenu;
+        float w = getWidth(), h = getHeight();
+        for (int i = 0; i < 8; i += 4)
+            if (r.left < m[i + 2] * w && r.right > m[i] * w && r.top < m[i + 3] * h && r.bottom > m[i + 1] * h)
+                return true;
+        return false;
     }
 
     /* Kept clear on both sides: a camera hole or notch on either edge (the
@@ -220,6 +245,7 @@ final class TouchControls extends View {
         float x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
         mSrc.set(cell[0], cell[1], cell[0] + cell[2], cell[1] + cell[3]);
         mDst.set(x, y, x + w, y + h);
+        mArt.setAlpha(overMenu(mDst) ? ALPHA_OVER_MENU : ALPHA);
         c.drawBitmap(mSheet, mSrc, mDst, mArt);
     }
 

@@ -341,6 +341,11 @@ static void StereoEnabledChanged(void)
  * without stereo support. */
 bool CtrExtras_Available(const CtrExtra *extra)
 {
+#ifdef PLATFORM_ANDROID
+    /* Two screens have no use for the single screen's menus. */
+    if (extra && extra->key && strcmp(extra->key, "single_menus") == 0)
+        return CtrVideo_SingleScreen() != 0;
+#endif
 #ifdef CTR_STEREO_BATTLE
     if (extra && extra->key
         && strcmp(extra->key, "battle_mon_3d") == 0)
@@ -427,6 +432,11 @@ const CtrExtra gCtrExtras[] =
      * draws them, in a window of the bottom screen, instead of the bottom
      * screen's own (3ds_bottom_game.inc). */
     {CTR_EXTRAS_SCREEN(CTR_EXTRAS_ENHANCEMENTS, 1), CTR_TEXT("CLASSIC MENUS", "MENÚS CLÁSICOS", "MENUS CLASSIQ.", "MENU CLASSICI", "MENUS CLÁSSICOS", "KLASS. MENÜS", "むかしの メニュー"), "classic_menus", 2, 0, gCtrExtrasOffOn, NULL, NULL, NULL},
+#ifdef PLATFORM_ANDROID
+    /* The port's own start menu on a device with one screen
+     * (3ds_bottom_startmenu.inc); off, START opens the bottom screen's window. */
+    {CTR_EXTRAS_SCREEN(CTR_EXTRAS_ENHANCEMENTS, 1), CTR_TEXT("NEW SINGLE-SCREEN MENUS", "MENÚS NUEVOS (1 PANTALLA)", "NOUV. MENUS (1 ÉCRAN)", "NUOVI MENU (1 SCHERMO)", "MENUS NOVOS (1 TELA)", "NEUE MENÜS (1 BILDSCHIRM)", "1がめんの あたらしい メニュー"), "single_menus", 2, 1, gCtrExtrasOffOn, NULL, NULL, NULL},
+#endif
     /* #202: browse the party on the lower screen while the field keeps running.
      * Only ACTIONS hands off to the original party menu. Disabled by default. */
     {CTR_EXTRAS_SCREEN(CTR_EXTRAS_ENHANCEMENTS, 1), CTR_TEXT("LIVE PARTY", "EQUIPO EN VIVO", "ÉQUIPE DIRECT", "SQUADRA LIVE", "EQUIPE AO VIVO", "TEAM LIVE", "ライブてもち"), "live_party", 2, 0, gCtrExtrasOffOn, NULL, NULL, NULL},

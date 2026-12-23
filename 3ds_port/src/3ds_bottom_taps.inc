@@ -74,11 +74,14 @@ static u16 sLeaveToWait;
  * screen drops sLeaveTo as it closes, before that. */
 static bool8 sLeaveWanted;
 
+static bool8 IsGameScreenItem(u8 item);
+
 static void LeaveForScreen(u8 screen)
 {
     if (screen == SCR_SAVE)
         OpenSave();
     sLeaveWanted = TRUE;
+    sPanelStay = !IsGameScreenItem(screen);
     sScreen = screen;
     sLeaveTo = screen;
     sLeaveToWait = 0;

@@ -397,12 +397,14 @@ static void ActivateDock(u8 screen, u8 mode)
     if (mode != MODE_FIELD)
         return;
     /* The optional read-only Pokémon view never starts a hidden menu.
-     * Pressing its own dock icon again returns to MAP. */
-    if (!sClassicMenus
+     * Pressing its own dock icon again returns to MAP. The menu window has
+     * the game's own screen: the player stands still for it either way. */
+    if (!sClassicMenus && !sPanelFromMenu
      && ((screen == SCR_POKEMON && CtrExtras_Get("live_party") == 1)
       || (screen == SCR_BAG && CtrExtras_Get("live_bag") == 1)))
     {
         sScreen = sScreen == screen ? SCR_MAP : screen;
+        sPanelStay = TRUE;
         sLivePartyPending = PARTY_SIZE;
         sLiveBagPending = FALSE;
         PlaySE(SE_SELECT);
@@ -462,6 +464,7 @@ static void ActivateDock(u8 screen, u8 mode)
     if (screen != sScreen)
         PlaySE(SE_SELECT);
     sScreen = screen;
+    sPanelStay = TRUE;
     sPickMapsec = MAPSEC_NONE;
     return;
 }
@@ -509,6 +512,9 @@ static void ActivateScreen(u8 id)
         {
             OpenSave();
             sScreen = SCR_MAP;
+            /* A single screen's start menu: NO goes back to it; saved, it
+             * closes, as the original's does. */
+            MenuWindowBack(id == HIT_NO);
         }
         break;
     case SCR_OPTION:

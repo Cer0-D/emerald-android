@@ -11,14 +11,21 @@
  * and turn a tap into the key that confirms it. What each choice does stays
  * the controller's own code.
  */
+bool8 CtrBottom_NewMenus(void)
+{
+    return sRes.ready && CtrVideo_SingleScreen() && CtrExtras_Get("single_menus") == 1;
+}
+
 bool8 CtrBattleMenu_Active(void)
 {
     /* Link battles too (local wireless): the player's choices go through the
      * same controller. Drawn on the top screen, the menu ran into the wide
      * text box. Not for a recorded battle played back: nobody chooses. */
-    /* Nor on a single screen: the game's own menus, on the top screen as on
-     * the GBA (CtrBottom_Vanilla). */
-    return sRes.ready && !(gBattleTypeFlags & BATTLE_TYPE_RECORDED) && !CtrVideo_SingleScreen();
+    /* On a single screen they are the same buttons beside the text box
+     * (3ds_bottom_battletop.inc), or without NEW SINGLE-SCREEN MENUS the
+     * game's own, as on the GBA. */
+    return sRes.ready && !(gBattleTypeFlags & BATTLE_TYPE_RECORDED)
+        && (!CtrVideo_SingleScreen() || CtrBottom_NewMenus());
 }
 
 void CtrBattleMenu_Begin(void)
@@ -40,6 +47,8 @@ bool8 CtrBattleMenu_TakeQuickBall(void)
     return tapped;
 }
 
+static void BattleTopPrompt(u8 *prompt);
+
 /* "What will X do?", in the message box: the one thing left on top. */
 void CtrBattleMenu_ShowPrompt(void)
 {
@@ -50,6 +59,8 @@ void CtrBattleMenu_ShowPrompt(void)
     for (i = 0; i < (int)sizeof(prompt) - 1 && gDisplayedStringBattle[i] != EOS; ++i)
         prompt[i] = gDisplayedStringBattle[i];
     prompt[i] = EOS;
+    if (CtrVideo_SingleScreen())
+        BattleTopPrompt(prompt);
     BattlePutTextOnWindow(prompt, B_WIN_MSG);
 }
 
@@ -82,18 +93,27 @@ static u8 TakeBattleTap(u8 kind)
     return tap;
 }
 
+/* The row under FIGHT, across, by the game's cursor: BAG, POKéMON and RUN on
+ * the bottom screen, BAG, RUN and POKéMON on a single one. */
+static const u8 sBottomRow[3] = {1, 2, 3}, sTopRow[3] = {1, 3, 2};
+
 void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
 {
+    const u8 *row = CtrVideo_SingleScreen() ? sTopRow : sBottomRow;
+    int at = 0;
+
     u8 tap = TakeBattleTap(ASK_ACTION), next = *cursor;
     u16 dpad = gMain.newKeys & DPAD_ANY;
 
     /* The Pokémon's idle animations while nothing is chosen
      * (3ds_battle_taunt.c); a tap counts as a choice being made. */
     if (tap == HIT_NONE && !safari) CtrBattleTaunt_Waiting();
-    /* FIGHT on top; BAG, POKéMON and RUN in a row under it. The ball
-     * button, right of FIGHT and over RUN, is reached from both. */
+    /* FIGHT on top, the other three in a row under it. The ball button,
+     * right of FIGHT and over the row's last, is reached from both. */
     bool8 ball = !safari && CtrBattle_QuickBallItem() != ITEM_NONE;
 
+    while (at < 2 && row[at] != next)
+        ++at;
     gMain.newKeys &= ~DPAD_ANY;
     if (!ball)
         sQuickBallFocus = FALSE;
@@ -102,7 +122,7 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
         if (dpad & (DPAD_LEFT | DPAD_DOWN))
         {
             sQuickBallFocus = FALSE;
-            next = (dpad & DPAD_LEFT) ? 0 : 3;
+            next = (dpad & DPAD_LEFT) ? 0 : row[2];
             PlaySE(SE_SELECT);
             *cursor = next;
         }
@@ -118,7 +138,7 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
         }
         dpad = 0;
     }
-    else if (ball && (((dpad & DPAD_RIGHT) && next == 0) || ((dpad & DPAD_UP) && next == 3)))
+    else if (ball && (((dpad & DPAD_RIGHT) && next == 0) || ((dpad & DPAD_UP) && next == row[2])))
     {
         sQuickBallFocus = TRUE;
         PlaySE(SE_SELECT);
@@ -127,11 +147,11 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
     if (dpad & DPAD_UP)
         next = 0;
     else if ((dpad & DPAD_DOWN) && next == 0)
-        next = 2;
-    else if ((dpad & DPAD_LEFT) && next > 1)
-        --next;
-    else if ((dpad & DPAD_RIGHT) && next != 0 && next < 3)
-        ++next;
+        next = row[1];
+    else if ((dpad & DPAD_LEFT) && next != 0 && at > 0)
+        next = row[at - 1];
+    else if ((dpad & DPAD_RIGHT) && next != 0 && at < 2)
+        next = row[at + 1];
     if (next != *cursor)
     {
         PlaySE(SE_SELECT);
@@ -151,8 +171,8 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
         *cursor = tap - HIT_ACTION;
         gMain.newKeys |= A_BUTTON;
     }
-    /* BAG and POKéMON open menus that run hidden. */
-    if ((gMain.newKeys & A_BUTTON) && !safari && (*cursor == 1 || *cursor == 2))
+    /* BAG and POKéMON open menus that run hidden (a single screen shows them). */
+    if (!CtrVideo_SingleScreen() && (gMain.newKeys & A_BUTTON) && !safari && (*cursor == 1 || *cursor == 2))
         BeginSession(TRUE);
 }
 
@@ -182,7 +202,7 @@ void CtrBattleMenu_MoveInput(u8 *cursor, const u16 *moves)
         if (!(next & 2) && (next ^ 2) < count)
             next ^= 2;
         else
-            cancel = TRUE;
+            cancel = !CtrVideo_SingleScreen();     /* no CANCEL there: B */
     }
     else if (dpad & DPAD_LEFT)
     {

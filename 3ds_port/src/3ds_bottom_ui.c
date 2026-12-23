@@ -413,6 +413,8 @@ typedef struct
 
 /* The wild list's rows a page. */
 #define ENC_SHOWN 6
+/* ... and in the menu window: a whole method at once. */
+#define ENC_PAGE_ROWS (sMw ? ENC_ROWS : ENC_SHOWN)
 
 /* The Safari Zone's panel, in the MAP's place while the player is in it
  * (3ds_bottom_field.inc): its six areas, the visit's balls and steps, the
@@ -504,7 +506,9 @@ typedef struct
     u8 encUncaught, encTogglePage;
     u8 repelShown, clockNotice;
     u16 repelSteps;
-    EncRow enc[ENC_SHOWN];
+    bool8 winTop;           /* the menu window: B goes back to the start menu */
+    u8 encMethods;          /* a bit a method with a table here */
+    EncRow enc[ENC_ROWS];
     SafariView sz;
     /* Bag: which of the game's is on show, BAG_VIEW_*. */
     u8 bagView;
@@ -570,6 +574,9 @@ typedef struct
     /* The game's own menu waiting for an answer in the field, as buttons (3ds_bottom_fieldmenu.inc). */
     struct CtrFieldMenuView fm;
     struct CtrFieldListView fl;
+    /* In the single screen's menu window (sMw), and what its cursor is on in
+     * a section that has one only there (WindowKeys). */
+    u8 win, winFocus;
     u8 fmCancel;            /* that menu's CANCEL plate walked onto with the buttons */
     /* The Berry Blender, over the controller (3ds_bottom_blender.inc). */
     struct CtrBlenderView bl;
@@ -745,6 +752,25 @@ static bool8 sUpdateShown;
  * (START), stays up until the player closes it (PanelLatch, 3ds_bottom_focus.inc);
  * sPanelKeys: on the field meanwhile, the buttons are the window's. */
 static bool8 sPanelLatch, sPanelKeys;
+/* The window was opened from the single screen's own start menu
+ * (3ds_bottom_startmenu.inc), which B goes back to; sPanelStay: it is on a
+ * section drawn here, not on a screen of the game's own that has closed or is
+ * on its way; sPanelVeil: nothing to show in it yet, or any more. */
+static bool8 sPanelFromMenu, sPanelStay, sPanelVeil;
+/* START or X closed it over a screen of the game's: gone once that has left,
+ * to the game or to the start menu. */
+enum { PANEL_QUIT_NONE, PANEL_QUIT_GAME, PANEL_QUIT_MENU };
+static u8 sPanelQuit;
+/* The start menu is to open again once the field is free; frames waited. */
+static bool8 sMenuReopen;
+static u8 sMenuReopenWait;
+/* An entry chosen in the start menu, for the next frame (SCR_COUNT: none). */
+static u8 sMenuChosen = SCR_COUNT;
+/* A screen of the game's own on its way to the menu window: its section. */
+static u8 sWinSection = SCR_COUNT;
+/* R in it: the Remote PC, once the field is free. */
+static bool8 sMenuRemotePc;
+static void MenuWindowBack(bool8 menu);
 static u32 sFrames;
 
 static bool8 RectsMeet(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1);
@@ -869,7 +895,9 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_title_top.inc"
 #include "3ds_bottom_battleplate.inc"
 #include "3ds_bottom_battledraw.inc"
+#include "3ds_bottom_battletop.inc"
 #include "3ds_bottom_battlewarm.inc"
+#include "3ds_bottom_window.inc"
 #include "3ds_bottom_render.inc"
 #include "3ds_bottom_rects.inc"
 #include "3ds_bottom_keys_dirty.inc"
@@ -878,7 +906,9 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_nav.inc"
 #include "3ds_bottom_taps.inc"
 #include "3ds_bottom_actions.inc"
+#include "3ds_bottom_windowkeys.inc"
 #include "3ds_bottom_focus.inc"
+#include "3ds_bottom_startmenu.inc"
 #include "3ds_bottom_update.inc"
 
 /* ------------------------------------------------------------------------ */
@@ -968,7 +998,7 @@ static bool8 MapCursorOnlyMoved(const ViewState *now, const ViewState *shown)
 {
     ViewState moved;
 
-    if (now->screen != SCR_MAP || now->mode != MODE_FIELD || !now->dock || !shown->dock
+    if (now->win || now->screen != SCR_MAP || now->mode != MODE_FIELD || !now->dock || !shown->dock
      || now->mapsec == MAPSEC_NONE || shown->mapsec == MAPSEC_NONE
      /* The wild list has no marks to move; the clock banner lies over them. */
      || now->encView || shown->encView || now->clockNotice || shown->clockNotice
@@ -1202,6 +1232,9 @@ void CtrBottom_SoftReset(void)
     sFocus = FOCUS_NONE;
     sInside = INSIDE_NONE;
     sSwallow = FALSE;
+    sBoxesUp = FALSE;
+    sPanelLatch = sPanelFromMenu = sPanelStay = sPanelVeil = sPanelQuit = sMenuReopen = sMenuRemotePc = FALSE;
+    sMenuChosen = SCR_COUNT;
     sScreen = SCR_MAP;
     /* No stale selection or queued ACTIONS may survive a soft reset. */
     sLivePartyCursor = 0;
@@ -1322,7 +1355,10 @@ void CtrBottom_Frame(void)
         ? PadKeysHeld(sTouch.active, sTouch.lastX, sTouch.lastY) : 0;
     if (!sUpdateShown)
         ProcessKeys(mode);
+    StartMenuFrame(mode);
+    BattleTopFrame();
     PanelLatch(mode);
+    WindowFrame(mode);
     SaveTick();
     OpenAsked(mode);
     RunPlan();
@@ -1330,6 +1366,7 @@ void CtrBottom_Frame(void)
 
     /* The hidden menus: the top screen keeps the world meanwhile. */
     hold = UpdateSession(mode, sPlan.kind != PLAN_NONE);
+    UpdateBoxesUp();
     if (hold != held)
     {
         CtrVideo_HoldTop(hold);
@@ -1559,12 +1596,24 @@ bool CtrBottom_PanelShown(void)
     /* The update's window, wherever the game is. */
     if (sUpdateShown)
         return true;
+    /* The menu's own window has the section (CtrVideo_MenuWindow). */
+    if (sMw)
+        return false;
+    /* The single screen's own start menu is up, or its window has nothing to
+     * show: a screen of the game's is on its way, or has just closed. */
+    if (sStartMenuShown || (sPanelVeil && sInGame))
+        return false;
     /* Opened by the player: up until the player closes it. */
     if (sPanelLatch && sInGame)
         return true;
     /* Before a game: only the OPTIONS page the main menu's OPTION opens. */
     if (!sInGame)
         return CtrBottom_MenuOptionsOpen();
+    /* The PC's boxes have the top screen to themselves, from their fade out
+     * to the field's fade in; before a session's screen is in, there is
+     * nothing to show for any. */
+    if (sBoxesUp || (sSession.active && sSession.awaitMenu && !sSession.entered))
+        return false;
     return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sMapFly || sSession.active || CtrVideo_BottomInUse()
         || CtrVideo_BottomWhole();
 }

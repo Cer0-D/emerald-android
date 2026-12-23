@@ -18,6 +18,11 @@
  */
 uint16_t CtrBottom_FilterKeys(uint16_t held)
 {
+    /* With the single screen's own start menu X is START on the field: it
+     * opens that menu and closes it. Not as part of the soft reset's chord. */
+    if ((CtrInput_Get()->physicalHeld & CTR_KEY_X) && gMain.callback2 == CB2_Overworld && !gMain.inBattle
+        && ((held | START_BUTTON) & CTR_SOFT_RESET_KEYS) != CTR_SOFT_RESET_KEYS && CtrBottom_NewMenus())
+        held |= START_BUTTON;
     /* The soft reset's chord reaches the game whatever has the buttons
      * (main.c reads it from them), and only that; not while the game
      * forbids the reset (a link save). */
@@ -25,7 +30,7 @@ uint16_t CtrBottom_FilterKeys(uint16_t held)
         return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sFmCancel || sUpdateShown
                || sPanelKeys ? CTR_SOFT_RESET_KEYS : held;
     return sFocus != FOCUS_NONE || sInside != INSIDE_NONE || sSwallow || sMapFly || sFmCancel || sUpdateShown
-           || sPanelKeys ? 0 : held;
+           || sPanelKeys ? 0 : WindowGameHeld(held);
 }
 
 /* Whether the dock is on screen: not in battle, not under the boxes or the
@@ -132,7 +137,7 @@ static void ChooseColumnItem(u8 mode, u8 item)
     }
     if (item == COL_Y)
     {
-        sPanelLatch = FALSE;   /* the registered item: the window goes */
+        sPanelLatch = sPanelFromMenu = FALSE;   /* the registered item: the window goes */
         LeaveFocus();
         Activate(HIT_COLUMN + COL_Y, mode);
         return;
@@ -165,7 +170,7 @@ static void SaveKeys(u8 mode, u16 down)
         Activate(sSaveStep == SAVE_DONE ? HIT_OK : HIT_NO, mode);
     /* Done or declined, the screen goes back to the map: so does the focus,
      * to the dock. */
-    if (sScreen != SCR_SAVE)
+    if (sScreen != SCR_SAVE && sInside == INSIDE_SAVE)
     {
         sInside = INSIDE_NONE;
         sFocus = sScreen;
@@ -221,6 +226,8 @@ static bool8 FieldMenuCancelKeys(u8 mode, u16 down)
     return TRUE;
 }
 
+static bool8 CloseMenuWindow(u8 mode, bool8 menu);
+
 static void ProcessKeys(u8 mode)
 {
     const CtrInput *in = CtrInput_Get();
@@ -235,6 +242,11 @@ static void ProcessKeys(u8 mode)
     bool8 opened = sScreen != seenScreen;
 
     seenScreen = sScreen;
+    /* With the single screen's own start menu neither brings the window up:
+     * on the field both are the game's START, which opens that menu
+     * (CtrBottom_FilterKeys, start_menu.c). */
+    if (x && !sPanelLatch && sFocus == FOCUS_NONE && sInside == INSIDE_NONE && CtrBottom_NewMenus())
+        x = FALSE;
 
     if (sSwallow && !(in->held & CTR_KEY_GAME) && !(in->physicalHeld & (CTR_KEY_X | CTR_KEY_Y)))
         sSwallow = FALSE;
@@ -273,9 +285,18 @@ static void ProcessKeys(u8 mode)
         else if (sShown.mapFly && (down & B_BUTTON))
             CancelFlyMap();
         else if (sShown.mapFly)
+        {
+            /* The menu window has no zoom button to tap. */
+            if (sMw && (down & (L_BUTTON | R_BUTTON)) && sMapZoom != !!(down & R_BUTTON))
+                MapTap(HIT_MAP_ZOOM);
             FlyMapDpad(in->held & DPAD_ANY, down & DPAD_ANY);
+        }
         return;
     }
+    /* In the window opened from the single screen's start menu, wherever it
+     * is, START closes it for good and X goes back to that menu. */
+    if (sPanelFromMenu && x && CloseMenuWindow(mode, !(in->physicalDown & CTR_KEY_START)))
+        return;
     /* A tap took the screen elsewhere. */
     if ((sInside == INSIDE_OPTIONS && sScreen != SCR_OPTION) || (sInside == INSIDE_SAVE && sScreen != SCR_SAVE))
     {
@@ -284,8 +305,10 @@ static void ProcessKeys(u8 mode)
     }
     /* The save screen opened by a tap on its dock button takes the buttons as
      * the one opened with A does: otherwise A would talk to whoever is in
-     * front of the player and B go unheard. */
-    if (sInside == INSIDE_NONE && sFocus == FOCUS_NONE && !sSwallow && !x && sScreen == SCR_SAVE
+     * front of the player and B go unheard. With the single screen's own menus
+     * only while their window is up: closed with START, SAVE is still the
+     * section it was on. */
+    if ((sPanelLatch || !CtrBottom_NewMenus()) && sInside == INSIDE_NONE && sFocus == FOCUS_NONE && !sSwallow && !x && sScreen == SCR_SAVE
         && mode == MODE_FIELD && FieldIdle())
         sInside = INSIDE_SAVE;
     if (sInside != INSIDE_NONE)
@@ -304,6 +327,8 @@ static void ProcessKeys(u8 mode)
     }
     if (sFocus == FOCUS_NONE)
     {
+        if (sMw && !x && mode != MODE_FIELD)
+            WindowGameKeys(down, in->held);
         /* Not in the middle of a script or a field effect. */
         if (!x || (mode == MODE_FIELD && (gMain.callback2 != CB2_Overworld || ArePlayerFieldControlsLocked()
                                           || ScriptContext_IsEnabled())))
@@ -312,13 +337,23 @@ static void ProcessKeys(u8 mode)
         PlaySE(SE_SELECT);
         return;
     }
+    /* In the menu window there is no dock to walk: the section has them. */
+    if (sMw && !x && mode == MODE_FIELD && sFocus < SCR_COUNT)
+    {
+        WindowKeys(mode, in->held, down);
+        return;
+    }
     if (!ColumnItemAvailable(sFocus))
         sFocus = sFocus >= SCR_COUNT && HeaderFocus() != FOCUS_NONE ? HeaderFocus() : SCR_MAP;
     if (x || (down & B_BUTTON))
     {
+        PlaySE(SE_SELECT);
+        /* B goes back to the start menu the window was opened from, if it
+         * was; over a screen of the game's, only back to that screen. */
+        if (mode == MODE_FIELD)
+            MenuWindowBack(!x);
         sPanelLatch = FALSE;   /* the player closes the window */
         LeaveFocus();
-        PlaySE(SE_SELECT);
     }
     /* Options handles R above. Cancel and the soft reset chord take priority. */
     else if (mode == MODE_FIELD && (down & R_BUTTON)
@@ -327,7 +362,7 @@ static void ProcessKeys(u8 mode)
     {
         if (CtrStorage_OpenRemote())
         {
-            sPanelLatch = FALSE;
+            sPanelLatch = sPanelFromMenu = FALSE;
             LeaveFocus();
         }
     }
@@ -354,6 +389,10 @@ static void ProcessKeys(u8 mode)
  * back from the game's own screens. What the game does with the field
  * instead (a field move, an item used, a battle) closes it.
  */
+static void PanelVeil(u8 mode);
+static void ReopenStartMenu(void);
+static bool8 MenuWindowBackTo(bool8 menu);
+
 static void PanelLatch(u8 mode)
 {
     static u8 settle;
@@ -362,6 +401,20 @@ static void PanelLatch(u8 mode)
     if (!CtrVideo_SingleScreen() || !sInGame || gMain.inBattle || sMapFly)
     {
         sPanelLatch = FALSE;
+        /* CANCEL on the Fly map goes back to the party or the bag, and from
+         * there to the start menu. */
+        if (!sMapFly)
+            sPanelFromMenu = sPanelQuit = sMenuReopen = FALSE;
+        PanelVeil(mode);
+        return;
+    }
+    if (sPanelFromMenu)
+        sPanelLatch = TRUE;
+    PanelVeil(mode);
+    if (sMenuReopen)
+    {
+        sPanelKeys = TRUE;
+        ReopenStartMenu();
         return;
     }
     if (sFocus != FOCUS_NONE || sInside != INSIDE_NONE)
@@ -387,12 +440,16 @@ static void PanelLatch(u8 mode)
     /* Something of the game's under way on the field: the window goes. */
     if (ArePlayerFieldControlsLocked() || ScriptContext_IsEnabled())
     {
-        sPanelLatch = sPanelKeys = FALSE;
+        sPanelLatch = sPanelKeys = sPanelFromMenu = FALSE;
         return;
     }
     /* A few quiet frames, then the dock again. */
     if (++settle < 4)
         return;
     settle = 0;
+    /* A screen of the game's own closed: unless with START, the start menu
+     * again. */
+    if (!sPanelStay && MenuWindowBackTo(sPanelQuit != PANEL_QUIT_GAME))
+        return;
     sFocus = sShown.screen < SCR_COUNT && ColumnItemAvailable(sShown.screen) ? sShown.screen : SCR_MAP;
 }

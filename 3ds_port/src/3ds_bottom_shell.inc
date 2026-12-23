@@ -19,16 +19,16 @@
  */
 
 /* The header row. */
-#define HEAD_Y 12
+#define HEAD_Y (sMw ? 11 : 12)
 #define HEAD_H 24
 #define HEAD_Y_X 2
 #define HEAD_Y_W 30
-#define TITLE_X 34
+#define TITLE_X (sMw ? AREA_X : 34)
 #define TITLE_W 118
 #define TITLE_GRASS_W 26
 #define REPEL_X 154
 #define REPEL_W 46
-#define CLOCK_X 202
+#define CLOCK_X (sMw ? AREA_X + AREA_W - CLOCK_W : 202)
 #define CLOCK_W 84
 #define RUN_X 288
 #define RUN_W 30
@@ -42,30 +42,30 @@
 #define DOCK_GAP 2
 
 /* The content area. */
-#define AREA_X 4
+#define AREA_X (sMw ? 6 : 4)
 #define AREA_Y 38
-#define AREA_W 312
+#define AREA_W (sMw ? 288 : 312)
 #define AREA_H 164
 /*
  * A view's whole room. Views are drawn moved down by half a taller canvas's
  * extra rows (sOY, CTR_BOTTOM_EXTRA); those that use the extra rows (the
  * party menu, the bag, the options) reach that far above AREA_Y and as far
  * below its foot: all the space between the header and the dock. On the 3DS
- * this is the content area itself.
+ * this is the content area itself, and in a single screen's menu window too.
  */
-#define GV_Y (AREA_Y - CTR_BOTTOM_EXTRA / 2)
-#define GV_H (AREA_H + CTR_BOTTOM_EXTRA)
+#define GV_Y (AREA_Y - LAY_EXTRA / 2)
+#define GV_H (AREA_H + LAY_EXTRA)
 #define GV_BOTTOM (GV_Y + GV_H)
 /* How far the views are moved down (sOY) on a taller canvas: the content
  * laid out in 240 rows, centred in the room between the header and the dock.
  * A touch on a view is taken back by it to the view's own coordinates. */
-#define VIEW_OY (CTR_BOTTOM_EXTRA / 2)
+#define VIEW_OY (LAY_EXTRA / 2)
 /* n of a taller canvas's 40 extra rows (none on the 3DS): how much a view
  * laid out for 240 rows grows, or moves, to use all its room. */
-#define VIEW_EX(n) ((n) * CTR_BOTTOM_EXTRA / 40)
+#define VIEW_EX(n) ((n) * LAY_EXTRA / 40)
 
 /* The map's window, the map 1:1 inside its 2px frame. */
-#define MAP_WIN_X 34
+#define MAP_WIN_X (sMw ? AREA_X + 18 : 34)
 #define MAP_WIN_Y 38
 #define MAP_WIN_W 252
 #define MAP_WIN_H 164
@@ -139,6 +139,8 @@ static void ClipPop(const int saved[4])
     sClipX1 = saved[2];
     sClipY1 = saved[3];
 }
+
+static void FocusBox(int x, int y, int w, int h);
 
 /* A filled rectangle in a colour. */
 static void FillRgb(int x, int y, int w, int h, Rgb c)
@@ -239,9 +241,14 @@ static const u8 *SectionName(int screen)
     return Ascii("");
 }
 
+static bool8 TitleToggles(const ViewState *s);
+
 /* The title plate's width: the Repel's room too while it has no plate. */
 static int TitleWidth(const ViewState *s)
 {
+    /* The menu window: beside the clock, or the map's two pages. */
+    if (sMw)
+        return TitleToggles(s) && !s->sz.on ? AREA_W - 142 : TITLE_WIDE_W;
     return s->repelShown || s->flyNow ? TITLE_W : TITLE_WIDE_W;
 }
 
@@ -282,7 +289,7 @@ static void DrawTitle(const ViewState *s)
         title = gText_BattleFrontier;
     else
         title = SectionName(s->screen < SCR_COUNT ? s->screen : SCR_MAP);
-    if (TitleToggles(s))
+    if (TitleToggles(s) && !sMw)
     {
         u8 state = s->pressed == HIT_MAP_INFO ? PLATE_STATE_PRESSED
                  : s->focus == COL_TITLE ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL;

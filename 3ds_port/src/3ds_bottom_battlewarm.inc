@@ -102,6 +102,12 @@ static void WarmBattleMenus(void)
 
     if (!sBta.file || battler >= MAX_BATTLERS_COUNT || sBuildBudget != 0xFF)
         return;
+    /* A single screen has none of these (3ds_bottom_battletop.inc). */
+    if (CtrVideo_SingleScreen())
+    {
+        sBattleMenusReady = FALSE;
+        return;
+    }
     WarmView(&v, battler);
     /* The second mon's move menu, drawn from a copy holding its moves. */
     vr = v;

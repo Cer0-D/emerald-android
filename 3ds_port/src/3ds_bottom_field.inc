@@ -26,9 +26,9 @@
  * RMAP_PIC_W/H are the screen's.
  */
 #if CTR_BOTTOM_EXTRA
-#define RMAP_NUM 5
-#define RMAP_DEN 4
-#define RMAP_WIN_X 3
+#define RMAP_NUM (sMw ? 1 : 5)
+#define RMAP_DEN (sMw ? 1 : 4)
+#define RMAP_WIN_X (!sMw ? 3 : sWinMap == WIN_MAP_ALONE ? MAP_WIN_X : AREA_X)
 #define RMAP_WIN_Y AREA_Y
 #else
 #define RMAP_NUM 1
@@ -36,7 +36,10 @@
 #define RMAP_WIN_X MAP_WIN_X
 #define RMAP_WIN_Y MAP_WIN_Y
 #endif
-#define RMAP_PIC_W (MAP_PIC_W * RMAP_NUM / RMAP_DEN)
+/* The menu window's is 1:1, with the wild Pokemon's column beside it, and
+ * zoomed in as wide as the window. */
+#define WIN_ZOOM_W 284
+#define RMAP_PIC_W (sMw && sWinMap == WIN_MAP_ZOOM ? WIN_ZOOM_W : MAP_PIC_W * RMAP_NUM / RMAP_DEN)
 #define RMAP_PIC_H (MAP_PIC_H * RMAP_NUM / RMAP_DEN)
 #define RMAP_WIN_W (RMAP_PIC_W + 4)
 #define RMAP_WIN_H (RMAP_PIC_H + 4)
@@ -125,7 +128,8 @@ static void CellCentre(const ViewState *s, int cx, int cy, int *sx, int *sy)
 }
 
 /* The view the map's cache holds: zoomed or not, and its top left. */
-static s16 sMapCacheView[3] = {-1, 0, 0};
+static s16 sMapCacheView[4] = {-1, 0, 0, 0};
+#define MAP_CACHE_LAYOUT (sMw ? 1 + sWinMap : 0)
 
 /* The backdrop with the map's window and the map in it, into its cache: 1:1,
  * or zoomed in from (vx, vy). Drawn whole whatever redraw asks for it. */
@@ -141,7 +145,7 @@ static void BuildMapCache(bool8 zoom, int vx, int vy)
     sClipY1 = H;
     sOX = 0;
     sOY = 0;
-    memcpy(sCache[CACHE_MAP], sCache[CACHE_MENU], sizeof(sCanvas));
+    memcpy(sCache[CACHE_MAP], sCache[sMw && sCache[CACHE_WINDOW] ? CACHE_WINDOW : CACHE_MENU], sizeof(sCanvas));
     sDst = sCache[CACHE_MAP];
     DrawChamferFrame(RMAP_WIN_X, RMAP_WIN_Y, RMAP_WIN_W, RMAP_WIN_H, 4, 2);
     ClipToMapWindow(saved);
@@ -170,6 +174,7 @@ static void BuildMapCache(bool8 zoom, int vx, int vy)
     sMapCacheView[0] = zoom;
     sMapCacheView[1] = vx;
     sMapCacheView[2] = vy;
+    sMapCacheView[3] = MAP_CACHE_LAYOUT;
 }
 
 /* The cache with the view this state shows, made again only when it moves. */
@@ -177,7 +182,8 @@ static void EnsureMapCache(const ViewState *s)
 {
     int zoom = s->mapZoom != 0, vx = zoom ? s->mapViewX : 0, vy = zoom ? s->mapViewY : 0;
 
-    if (sMapCacheView[0] != zoom || sMapCacheView[1] != vx || sMapCacheView[2] != vy)
+    if (sMapCacheView[0] != zoom || sMapCacheView[1] != vx || sMapCacheView[2] != vy
+     || sMapCacheView[3] != MAP_CACHE_LAYOUT)
         BuildMapCache(zoom, vx, vy);
 }
 
@@ -525,11 +531,12 @@ static bool8 MapOverlayMeets(const ViewState *s, int x0, int y0, int x1, int y1)
 /* The view zoomed in round a cell: in the middle of what the panel leaves. */
 static void MapZoomTo(int cx, int cy, int panelW)
 {
-    int free = RMAP_PIC_W - (panelW ? panelW + 8 : 0);
+    int pic = sMw ? WIN_ZOOM_W : RMAP_PIC_W, most = MAP_PIC_W - pic * RMAP_DEN / (2 * RMAP_NUM);
+    int free = pic - (panelW ? panelW + 8 : 0);
     int left = panelW && !MapPanelRight(cx) ? panelW + 8 : 0;
     int vx = cx * 8 + 4 - (left + free / 2) * RMAP_DEN / (2 * RMAP_NUM), vy = cy * 8 + 4 - MAP_PIC_H / 4;
 
-    sMapViewX = vx < 0 ? 0 : vx > MAP_PIC_W / 2 ? MAP_PIC_W / 2 : vx;
+    sMapViewX = vx < 0 ? 0 : vx > most ? most : vx;
     sMapViewY = vy < 0 ? 0 : vy > MAP_PIC_H / 2 ? MAP_PIC_H / 2 : vy;
 }
 
@@ -648,21 +655,34 @@ static const u8 *EncName(const EncRow *row)
     return row->seen ? gSpeciesNames[row->species] : Ascii("???");
 }
 
-static void DrawEncounters(const ViewState *s)
-{
-    static const char *const methods[ENC_METHODS] = {
+static const char *const sEncMethodName[ENC_METHODS] = {
         CTR_TEXT("GRASS", "HIERBA", "HERBES", "ERBA", "GRAMA", "GRAS", "くさむら"), CTR_TEXT("SURFING", "SURF", "SURF", "SURF", "SURF", "SURFER", "なみのり"),
         CTR_TEXT("ROCK SMASH", "GOLPE ROCA", "ÉCLATE-ROC", "SPACCAROCCIA", "QUEBRA-ROCHA", "ZERTRÜMMERER", "いわくだき"),
         CTR_TEXT("OLD ROD", "CAÑA VIEJA", "CANNE", "AMO VECCHIO", "VARA VELHA", "ANGEL", "ボロのつりざお"),
         CTR_TEXT("GOOD ROD", "CAÑA BUENA", "SUPER CANNE", "AMO BUONO", "VARA BOA", "PROFIANGEL", "いいつりざお"),
         CTR_TEXT("SUPER ROD", "SUPERCAÑA", "MÉGA CANNE", "SUPERAMO", "SUPER VARA", "SUPERANGEL", "すごいつりざお"),
-    };
-    static const char *const none = CTR_TEXT("NO ENCOUNTER TABLE", "SIN TABLA DE ENCUENTROS", "AUCUNE TABLE ICI",
+};
+static const char *const sEncNone = CTR_TEXT("NO ENCOUNTER TABLE", "SIN TABLA DE ENCUENTROS", "AUCUNE TABLE ICI",
                                              "NESSUNA TABELLA", "SEM TABELA DE ENCONTROS", "KEINE BEGEGNUNGEN", "でてくる ポケモンは いない");
-    static const char *const level = CTR_TEXT("LV", "NV", "N", "LV", "NV", "LV", "Lv");
-    static const char *const complete = CTR_TEXT("ALL CAUGHT", "TODOS CAPT.", "TOUS CAPT.", "TUTTI CATT.",
+static const char *const sEncLevel = CTR_TEXT("LV", "NV", "N", "LV", "NV", "LV", "Lv");
+static const char *const sEncComplete = CTR_TEXT("ALL CAUGHT", "TODOS CAPT.", "TOUS CAPT.", "TUTTI CATT.",
                                                  "TODOS CAPT.", "ALLE GEF.", "ぜんぶ ゲット");
-    static const char *const caught = CTR_TEXT("CAUGHT", "CAPT.", "CAPT.", "CATT.", "CAPT.", "GEF.", "ゲット");
+static const char *const sEncCaught = CTR_TEXT("CAUGHT", "CAPT.", "CAPT.", "CATT.", "CAPT.", "GEF.", "ゲット");
+
+/* A row's levels: "LV5-12". */
+static const u8 *EncLevels(const EncRow *row)
+{
+    char text[24];
+
+    if (row->minLevel == row->maxLevel)
+        snprintf(text, sizeof(text), "%s%u", sEncLevel, (unsigned)row->minLevel);
+    else
+        snprintf(text, sizeof(text), "%s%u-%u", sEncLevel, (unsigned)row->minLevel, (unsigned)row->maxLevel);
+    return Ascii(text);
+}
+
+static void DrawEncounters(const ViewState *s)
+{
     const u8 *ball = CtrPokedex_CaughtBallGfx();
     char text[40];
     int oy, saved[4];
@@ -670,7 +690,7 @@ static void DrawEncounters(const ViewState *s)
     oy = Plate(ENC_X, ENC_Y, ENC_W, ENC_H, sCreamPlate, PLATE_STATE_NORMAL);
     if (s->encPages == 0 || s->encMethod >= ENC_METHODS)
     {
-        TextIn(Ascii(none), ENC_X, oy, ENC_W, ENC_H, &sSmall, 'c', STYLE_GRAY, 6);
+        TextIn(Ascii(sEncNone), ENC_X, oy, ENC_W, ENC_H, &sSmall, 'c', STYLE_GRAY, 6);
         return;
     }
     oy = Plate(ENC_X + 4, ENC_TITLE_Y, ENC_W - 8, ENC_TITLE_H, sEmerald, PLATE_STATE_NORMAL);
@@ -681,15 +701,15 @@ static void DrawEncounters(const ViewState *s)
 
         if (s->sz.on && area < SAFARI_AREAS)
         {
-            snprintf(text, sizeof(text), "%s %s", sSafariAreaLabel[area], methods[s->encMethod]);
+            snprintf(text, sizeof(text), "%s %s", sSafariAreaLabel[area], sEncMethodName[s->encMethod]);
             TextIn(Ascii(text), ENC_X + 4, oy, 88, ENC_TITLE_H, &sSmall, 'l', STYLE_WHITE, 6);
         }
         else
-            TextIn(Ascii(methods[s->encMethod]), ENC_X + 4, oy, 88, ENC_TITLE_H, &sSmall, 'l', STYLE_WHITE, 6);
+            TextIn(Ascii(sEncMethodName[s->encMethod]), ENC_X + 4, oy, 88, ENC_TITLE_H, &sSmall, 'l', STYLE_WHITE, 6);
     }
     if (s->encTotal)
     {
-        snprintf(text, sizeof(text), "%u/%u %s", (unsigned)s->encCaught, (unsigned)s->encTotal, caught);
+        snprintf(text, sizeof(text), "%u/%u %s", (unsigned)s->encCaught, (unsigned)s->encTotal, sEncCaught);
         bool8 pressed = s->pressed == HIT_MAP_FILTER;
         int fy = Plate(ENC_FILTER_X, ENC_TITLE_Y, ENC_FILTER_W, ENC_TITLE_H,
                        s->encUncaught ? sFieldBlue : sCardGreen,
@@ -700,7 +720,7 @@ static void DrawEncounters(const ViewState *s)
     snprintf(text, sizeof(text), "%u/%u", s->encPage + 1u, (unsigned)s->encPages);
     TextIn(Ascii(text), ENC_X + 4, oy, ENC_W - 8, ENC_TITLE_H, &sSmall, 'r', STYLE_WHITE, 6);
     if (s->encUncaught && s->encTotal && !s->encCount)
-        TextIn(Ascii(complete), ENC_X, ENC_ROW_Y, ENC_W, ENC_ROW_H, &sSmall, 'c', STYLE_GREEN, 6);
+        TextIn(Ascii(sEncComplete), ENC_X, ENC_ROW_Y, ENC_W, ENC_ROW_H, &sSmall, 'c', STYLE_GREEN, 6);
     for (int i = 0; i < s->encCount && i < ENC_SHOWN; ++i)
     {
         const EncRow *row = &s->enc[i];
@@ -725,14 +745,163 @@ static void DrawEncounters(const ViewState *s)
             DrawSprite(ball, 1, 2, ENC_COL_CAUGHT, y + (ENC_ROW_H - 16) / 2, CaughtBallPal());
         StyledStr(FitFont(&sSmall, EncName(row), ENC_COL_LEVEL - ENC_COL_NAME - 4), EncName(row), ENC_COL_NAME,
                   TextY(y, ENC_ROW_H, &sSmall), row->seen ? STYLE_INK : STYLE_GRAY);
-        if (row->minLevel == row->maxLevel)
-            snprintf(text, sizeof(text), "%s%u", level, (unsigned)row->minLevel);
-        else
-            snprintf(text, sizeof(text), "%s%u-%u", level, (unsigned)row->minLevel, (unsigned)row->maxLevel);
-        StyledStr(&sSmall, Ascii(text), ENC_COL_LEVEL, TextY(y, ENC_ROW_H, &sSmall), STYLE_INK);
+        StyledStr(&sSmall, EncLevels(row), ENC_COL_LEVEL, TextY(y, ENC_ROW_H, &sSmall), STYLE_INK);
         snprintf(text, sizeof(text), "%u%%", (unsigned)row->percent);
         StyledRight(&sSmall, Ascii(text), ENC_COL_PERCENT, TextY(y, ENC_ROW_H, &sSmall), STYLE_GREEN);
     }
+}
+
+static void FlatPlate(int x, int y, int w, int h);
+static void TabKeys(int y, int h, int *x, int *w);
+static void TabWidths(const u8 *const *labels, int n, int w, int *widths);
+
+/* A row's icon in the menu window, centred: one not seen yet its shape alone. */
+static void WildIcon(const EncRow *row, int cx2, int cy2)
+{
+    u16 icon = GetIconSpecies(row->species, 0), shape[16];
+    const u8 *tiles = MonIcon(icon, FALSE);
+    u8 pal = gMonIconPaletteIndices[icon];
+
+    if (!tiles || pal >= ARRAY_COUNT(sRes.monIconPal))
+        return;
+    for (int i = 0; i < 16; ++i)
+        shape[i] = PackRgb(132, 150, 142);
+    IconCentred(tiles, 4, cx2, cy2, row->seen ? sRes.monIconPal[pal].c : shape, FALSE);
+}
+
+/*
+ * The menu window's map has the area's wild Pokemon down its right side: the
+ * method (L and R on the wild page change it), a species under another with
+ * the Pokedex's mark on those caught, and how many of them are.
+ */
+#define WILD_COL_X (AREA_X + MAP_WIN_W + 2)
+#define WILD_COL_W (AREA_W - MAP_WIN_W - 2)
+
+static void DrawWildColumn(const ViewState *s)
+{
+    static const char *const shorter[ENC_METHODS] = {
+        CTR_TEXT("GRASS", "HIERBA", "HERBE", "ERBA", "GRAMA", "GRAS", "くさ"),
+        CTR_TEXT("SURF", "SURF", "SURF", "SURF", "SURF", "SURF", "なみ"),
+        CTR_TEXT("ROCK", "ROCA", "ROC", "ROCCIA", "ROCHA", "FELS", "いわ"),
+        CTR_TEXT("ROD 1", "CAÑA 1", "CAN. 1", "AMO 1", "VARA 1", "ANG. 1", "つり1"),
+        CTR_TEXT("ROD 2", "CAÑA 2", "CAN. 2", "AMO 2", "VARA 2", "ANG. 2", "つり2"),
+        CTR_TEXT("ROD 3", "CAÑA 3", "CAN. 3", "AMO 3", "VARA 3", "ANG. 3", "つり3"),
+    };
+    const u8 *ball = CtrPokedex_CaughtBallGfx();
+    int x = WILD_COL_X, w = WILD_COL_W, pitch = 18, oy, saved[4];
+    char text[12];
+
+    FlatPlate(x, AREA_Y, w, AREA_H);
+    if (s->encPages == 0 || s->encMethod >= ENC_METHODS)
+    {
+        TextIn(Ascii("---"), x, AREA_Y, w, AREA_H, &sSmall, 'c', STYLE_GRAY, 2);
+        return;
+    }
+    oy = PlateEx(x + 2, AREA_Y + 3, w - 4, 15, sEmerald, PLATE_STATE_NORMAL, 0, 30, 3, 0);
+    TextIn(Ascii(shorter[s->encMethod]), x + 2, oy, w - 4, 15, FitFont(&sSmall, Ascii(shorter[s->encMethod]), w - 8),
+           'c', STYLE_WHITE, 1);
+    /* Seven at their full step; more, closer together. */
+    if (s->encCount > 7)
+        pitch = 112 / (s->encCount - 1);
+    ClipPush(saved, x + 2, AREA_Y + 18, x + w - 2, AREA_Y + AREA_H - 2);
+    for (int i = 0; i < s->encCount; ++i)
+    {
+        WildIcon(&s->enc[i], 2 * (x + 15), 2 * (AREA_Y + 29 + i * pitch));
+        if (s->enc[i].seen == ENC_CAUGHT && ball)
+            DrawSprite(ball, 1, 2, x + w - 10, AREA_Y + 21 + i * pitch, CaughtBallPal());
+    }
+    ClipPop(saved);
+    snprintf(text, sizeof(text), "%u/%u", (unsigned)s->encCaught, (unsigned)s->encTotal);
+    TextIn(Ascii(text), x, AREA_Y + AREA_H - 17, w, 14, &sSmall, 'c', STYLE_GREEN, 1);
+}
+
+/* The menu window's wild page: the methods as tabs, a method's species all at
+ * once in two columns, and how many are caught (in blue, the caught hidden). */
+static void DrawWildPage(const ViewState *s)
+{
+    const u8 *ball = CtrPokedex_CaughtBallGfx();
+    u8 labels[ENC_METHODS][24];
+    const u8 *names[ENC_METHODS];
+    int method[ENC_METHODS], widths[ENC_METHODS], n = 0, x = AREA_X, w = AREA_W;
+    int top = AREA_Y + 21, rows, rh = 29, oy, saved[4];
+    u8 area = s->sz.listArea < SAFARI_AREAS ? s->sz.listArea : s->sz.area;
+    char text[40];
+
+    if (s->encPages == 0 || s->encMethod >= ENC_METHODS)
+    {
+        FlatPlate(AREA_X, AREA_Y, AREA_W, AREA_H);
+        TextIn(Ascii(sEncNone), AREA_X, AREA_Y, AREA_W, AREA_H, &sSmall, 'c', STYLE_GRAY, 6);
+        return;
+    }
+    for (int m = 0; m < ENC_METHODS; ++m)
+        if ((s->encMethods >> m) & 1)
+        {
+            /* In the Safari Zone, with which area's list it is. */
+            if (s->sz.on && area < SAFARI_AREAS)
+                snprintf(text, sizeof(text), "%s %s", sSafariAreaLabel[area], sEncMethodName[m]);
+            else
+                snprintf(text, sizeof(text), "%s", sEncMethodName[m]);
+            StringCopy(labels[n], Ascii(text));
+            names[n] = labels[n];
+            method[n++] = m;
+        }
+    if (n > 1)
+        TabKeys(AREA_Y, 18, &x, &w);
+    TabWidths(names, n, w, widths);
+    for (int i = 0; i < n; x += widths[i] + 2, ++i)
+    {
+        bool8 live = method[i] == s->encMethod;
+
+        oy = PlateEx(x, AREA_Y, widths[i], 18, live ? sEmerald : sLight, PLATE_STATE_NORMAL, 0, 30, 3, 0);
+        TextIn(names[i], x, oy, widths[i], 18, &sSmall, 'c', live ? STYLE_WHITE : STYLE_INK, 3);
+    }
+    FlatPlate(AREA_X, top, AREA_W, AREA_H - 21);
+    if (s->encUncaught && s->encTotal && !s->encCount)
+        TextIn(Ascii(sEncComplete), AREA_X, top, AREA_W, AREA_H - 21, &sNormal, 'c', STYLE_GREEN, 6);
+    rows = (s->encCount + 1) / 2;
+    if (rows > 4)
+        rh = 116 / rows;
+    for (int i = 0; i < s->encCount; ++i)
+    {
+        const EncRow *row = &s->enc[i];
+        int cx = AREA_X + 4 + (i & 1) * 141, ry = top + 4 + i / 2 * rh, line = rh < 26 ? rh / 2 : 13;
+        int ty = ry + (rh - 3 - 2 * line) / 2;
+
+        if (!((i / 2) & 1))
+            FillRgb(cx, ry, 139, rh, sOddRow);
+        ClipPush(saved, cx, ry, cx + 139, ry + rh);
+        WildIcon(row, 2 * (cx + 18), 2 * ry + rh);
+        if (row->seen == ENC_CAUGHT && ball)
+            DrawSprite(ball, 1, 2, cx + 35, ry + (rh - 16) / 2, CaughtBallPal());
+        ClipPop(saved);
+        StyledStr(FitFont(&sSmall, EncName(row), 62), EncName(row), cx + 46, ty, row->seen ? STYLE_INK : STYLE_GRAY);
+        StyledStr(&sSmall, EncLevels(row), cx + 46, ty + line, STYLE_INK);
+        snprintf(text, sizeof(text), "%u%%", (unsigned)row->percent);
+        StyledRight(&sSmall, Ascii(text), cx + 134, TextY(ry, rh, &sSmall), STYLE_GREEN);
+    }
+    if (s->encTotal)
+    {
+        snprintf(text, sizeof(text), "%u/%u %s", (unsigned)s->encCaught, (unsigned)s->encTotal, sEncCaught);
+        oy = PlateEx(AREA_X + AREA_W - 84, top + 122, 78, 17, s->encUncaught ? sFieldBlue : sCardGreen,
+                     PLATE_STATE_NORMAL, 0, 30, 3, 0);
+        TextIn(Ascii(text), AREA_X + AREA_W - 84, oy, 78, 17, &sSmall, 'c', STYLE_WHITE, 2);
+    }
+}
+
+/* The menu window, zoomed in on a town to fly to: FLY under its picture, with
+ * who flies; A does it. Grey where the field does not let Fly be used. */
+static void DrawPanelFly(const ViewState *s)
+{
+    bool8 ready = s->flyNow == MAP_FLY_READY;
+    int x, w, h, oy;
+
+    if (!s->flyNow || !MapPanelWidth(s))
+        return;
+    MapPanelRect(s, &x, &w, &h);
+    oy = Plate(x, PANEL_Y + h + 5, w, HEAD_H, ready ? sFieldBlue : sOffGrey,
+               ready ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
+    FlyerIcon(s, s->flyPick, x + 4, oy, 32, HEAD_H, !ready);
+    TextIn(gMoveNames[MOVE_FLY], x + 36, oy, w - 44, HEAD_H, &sNormal, 'c', ready ? STYLE_WHITE : STYLE_GRAY, 4);
 }
 
 /*
@@ -883,8 +1052,10 @@ static void DrawSafariAreas(const ViewState *s)
     TextIn(Ascii(title), SZ_L, oy + 1, 40, 14, &sSmall, 'l', STYLE_GRAY, 6);
     if (v->area < SAFARI_AREAS)
         TextIn(Ascii(sSafariAreaName[v->area]), SZ_L + 30, oy + 1, SZ_W - 30, 14, &sSmall, 'r', STYLE_GREEN, 6);
-    for (u8 k = 0; k < SAFARI_AREAS; ++k)
+    for (u8 j = 0; j < SAFARI_AREAS; ++j)
     {
+        /* The one the cursor is on last, its ring over its neighbours. */
+        u8 k = (j + (s->win && s->winFocus < SAFARI_AREAS ? s->winFocus + 1 : 0)) % SAFARI_AREAS;
         int x = SZ_CELL_X(k), y = SZ_CELL_Y(k), co;
         bool8 locked = SafariAreaExpansion(k) && !v->open, here = k == v->area;
         bool8 pressed = !locked && s->pressed == HIT_SAFARI_AREA + k;
@@ -892,7 +1063,7 @@ static void DrawSafariAreas(const ViewState *s)
         u8 feeder = SafariAreaFeeder(v, k);
 
         co = Plate(x, y, SZ_CELL_W, SZ_CELL_H, locked ? sOffGrey : here || pressed ? sEmerald : sLight,
-                   pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+                   pressed ? PLATE_STATE_PRESSED : s->win && s->winFocus == k ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
         if (here && sRes.playerIcon[s->gender])
         {
             /* Its label and the player's map icon, side by side in the middle. */
@@ -984,7 +1155,8 @@ static void DrawSafariLow(const ViewState *s)
 
     /* RETIRE, as the zone's menu has it: the game asks first. */
     oy = Plate(SZ_R, SZ_LOW_Y, SZ_W, SZ_LOW_H, pressed ? sEmerald : sLight,
-               pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+               pressed ? PLATE_STATE_PRESSED : s->win && s->winFocus == SAFARI_AREAS ? PLATE_STATE_FOCUS
+               : PLATE_STATE_NORMAL);
     slot = ItemIcon(ITEM_ESCAPE_ROPE);
     if (slot >= 0)
         IconCentred(sItemIcons[slot].tiles, 3, 2 * (SZ_R + 20), 2 * oy + SZ_LOW_H, sItemIcons[slot].pal.c, FALSE);
@@ -1017,12 +1189,22 @@ static void DrawClockNotice(const ViewState *s)
                    s->pressed == HIT_CLOCK_NOTICE ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
 
     TextIn(Ascii(first), NOTICE_X, oy + 1, NOTICE_W, 16, &sSmall, 'c', STYLE_WHITE, 6);
-    TextIn(Ascii(second), NOTICE_X, oy + 14, NOTICE_W, 16, &sSmall, 'c', STYLE_WHITE, 6);
+    /* No touch in the menu window. */
+    if (sMw)
+        TextIn(Ascii(CTR_TEXT("USING THE SYSTEM CLOCK - A HIDES THIS", "USANDO EL RELOJ DEL SISTEMA - A: OCULTAR",
+                              "HORLOGE SYSTÈME - A POUR CACHER", "OROLOGIO DI SISTEMA - A: NASCONDI",
+                              "RELÓGIO DO SISTEMA - A PARA OCULTAR", "SYSTEMUHR AKTIV - A: AUSBLENDEN",
+                              "ほんたいの とけい - Aで けす")),
+               NOTICE_X, oy + 14, NOTICE_W, 16, &sSmall, 'c', STYLE_WHITE, 6);
+    else
+        TextIn(Ascii(second), NOTICE_X, oy + 14, NOTICE_W, 16, &sSmall, 'c', STYLE_WHITE, 6);
 }
 
 static void DrawRegionMap(const ViewState *s)
 {
-    if (s->encView)
+    if (s->encView && sMw)
+        DrawWildPage(s);
+    else if (s->encView)
     {
         DrawEncounters(s);
         if (s->encPages > 1)
@@ -1040,8 +1222,17 @@ static void DrawRegionMap(const ViewState *s)
         DrawMapMarks(s);
         AddHit(RMAP_ORIGIN_X, RMAP_ORIGIN_Y, RMAP_PIC_W, RMAP_PIC_H, HIT_MAP);
         DrawMapPanel(s);
-        DrawZoomButton(s);
-        DrawMapFlyers(s);
+        if (sMw)
+        {
+            DrawPanelFly(s);
+            if (sWinMap == WIN_MAP_WILD)
+                DrawWildColumn(s);
+        }
+        else
+        {
+            DrawZoomButton(s);
+            DrawMapFlyers(s);
+        }
     }
     if (s->clockNotice)
     {
@@ -1066,7 +1257,7 @@ static void DrawFlyHeader(const ViewState *s)
     bool8 flyPressed = s->flyCanFly && s->pressed == HIT_MAP_FLY, cancelPressed = s->pressed == HIT_MAP_FLY_CANCEL;
     const u8 *title = gText_FlyToWhere;
     u8 name[32];
-    int oy;
+    int oy, tw = sMw ? TITLE_WIDE_W : TITLE_W;
 
     if (s->pickMapsec != MAPSEC_NONE)
     {
@@ -1075,14 +1266,16 @@ static void DrawFlyHeader(const ViewState *s)
     }
     if (s->flyCanFly)
     {
-        oy = Plate(TITLE_X, HEAD_Y, TITLE_W, HEAD_H, sEmerald, PLATE_STATE_NORMAL);
-        TextIn(title, TITLE_X, oy, TITLE_W, HEAD_H, FitFont(&sNormal, title, TITLE_W - 12), 'c', STYLE_WHITE, 6);
+        oy = Plate(TITLE_X, HEAD_Y, tw, HEAD_H, sEmerald, PLATE_STATE_NORMAL);
+        TextIn(title, TITLE_X, oy, tw, HEAD_H, FitFont(&sNormal, title, tw - 12), 'c', STYLE_WHITE, 6);
     }
     else
     {
-        oy = PlateEx(TITLE_X, HEAD_Y, TITLE_W, HEAD_H, sLight, PLATE_STATE_NORMAL, TITLE_W - 10, 30, PlateCut(HEAD_H), 0);
-        TextIn(title, TITLE_X, oy, TITLE_W - 8, HEAD_H, FitFont(&sNormal, title, TITLE_W - 16), 'l', STYLE_INK, 7);
+        oy = PlateEx(TITLE_X, HEAD_Y, tw, HEAD_H, sLight, PLATE_STATE_NORMAL, tw - 10, 30, PlateCut(HEAD_H), 0);
+        TextIn(title, TITLE_X, oy, tw - 8, HEAD_H, FitFont(&sNormal, title, tw - 16), 'l', STYLE_INK, 7);
     }
+    if (sMw)
+        return;     /* A and B: the foot says so */
     oy = Plate(FLY_X, HEAD_Y, FLY_W, HEAD_H, !s->flyCanFly ? sOffGrey : flyPressed ? sEmerald : sFieldBlue,
                flyPressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     TextIn(gMoveNames[MOVE_FLY], FLY_X, oy, FLY_W, HEAD_H, &sNormal, 'c', s->flyCanFly ? STYLE_WHITE : STYLE_GRAY, 4);
@@ -1180,9 +1373,9 @@ static const u8 *HoursMinutes(unsigned hours, unsigned minutes)
 #define PASS_MAIN_W (AREA_W - CARD_FLIP_W - 4)
 #define PASS_SIDE_X (AREA_X + AREA_W - CARD_FLIP_W)
 #define PASS_BUTTON_H ((PASS_H - 4) / 2)
-#define PASS_CREAM_W 150
-#define PASS_SYMBOL_X (AREA_X + 14)
-#define PASS_SYMBOL_PITCH 18
+#define PASS_CREAM_W (sMw ? 140 : 150)
+#define PASS_SYMBOL_X (AREA_X + (sMw ? 12 : 14))
+#define PASS_SYMBOL_PITCH (sMw ? 17 : 18)
 /* The map's picture: frontier_pass.c's map_screen tiles that hold it. */
 #define PASS_MAP_COL 2
 #define PASS_MAP_ROW 4
@@ -1205,15 +1398,18 @@ static const u8 *PassBackText(void)
 static void PassFooter(const ViewState *s, const u8 *text)
 {
     bool8 pressed = s->pressed == HIT_PASS_BACK;
-    int oy = Plate(AREA_X, PASS_FOOT_Y, PASS_MAIN_W, PASS_FOOT_H, sLight, PLATE_STATE_NORMAL);
+    int w = sMw ? AREA_W : PASS_MAIN_W;
+    int oy = Plate(AREA_X, PASS_FOOT_Y, w, PASS_FOOT_H, sLight, PLATE_STATE_NORMAL);
 
     if (text)
     {
-        int lines = TextLines(text, 0, 0, PASS_MAIN_W - 20, 15, 2, &sNormal, STYLE_INK, FALSE);
+        int lines = TextLines(text, 0, 0, w - 20, 15, 2, &sNormal, STYLE_INK, FALSE);
 
-        TextLines(text, AREA_X + 10, oy + (PASS_FOOT_H - 6 - lines * 15) / 2, PASS_MAIN_W - 20, 15, 2, &sNormal,
+        TextLines(text, AREA_X + 10, oy + (PASS_FOOT_H - 6 - lines * 15) / 2, w - 20, 15, 2, &sNormal,
                   STYLE_INK, TRUE);
     }
+    if (sMw)
+        return;     /* B */
     oy = Plate(PASS_SIDE_X, PASS_FOOT_Y, CARD_FLIP_W, PASS_FOOT_H, pressed ? sEmerald : sCancelGrey,
                pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     TextIn(PassBackText(), PASS_SIDE_X, oy, CARD_FLIP_W, PASS_FOOT_H, &sNormal, 'c', STYLE_WHITE, 4);
@@ -1259,6 +1455,8 @@ static void DrawFrontierPass(const ViewState *s)
         PassSymbol(i, (s->symbols >> (2 * i)) & 3, x, y);
         if ((s->symbols >> (2 * i)) & 3)
             AddHit(x - 2, y - 2, 20, 20, HIT_PASS_SYMBOL + i);
+        if (s->win && s->winFocus == WIN_PASS_SYMBOL + i)
+            FocusBox(x - 2, y - 2, 20, 20);
     }
     /* The Battle Points. */
     FillRgb(AREA_X + 8, oy + 79, PASS_CREAM_W - 26, 1, sRule);
@@ -1267,19 +1465,23 @@ static void DrawFrontierPass(const ViewState *s)
     StyledRight(&sNormal, Number(s->battlePoints, 5, STR_CONV_MODE_LEFT_ALIGN), AREA_X + PASS_CREAM_W - 20,
                 TextY(oy + 82, 24, &sNormal), STYLE_INK);
     AddHit(AREA_X, oy + 78, PASS_CREAM_W - 10, 30, HIT_PASS_POINTS);
+    if (s->win && s->winFocus == WIN_PASS_POINTS)
+        FocusBox(AREA_X + 5, oy + 83, PASS_CREAM_W - 20, 22);
     /* The trainer on the blue end, as on the card. */
     if (sRes.trainerPic[s->gender])
-        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + PASS_MAIN_W - 76, oy + 28,
+        DrawSprite(sRes.trainerPic[s->gender], 8, 8, AREA_X + PASS_MAIN_W - (sMw ? 68 : 76), oy + 28,
                    sRes.trainerPicPal[s->gender].c);
 
     /* MAP and RECORD; RECORD grey with none, telling so when touched. */
     oy = Plate(PASS_SIDE_X, AREA_Y, CARD_FLIP_W, PASS_BUTTON_H, mapPressed ? sEmerald : sFieldBlue,
-               mapPressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+               mapPressed ? PLATE_STATE_PRESSED : s->win && s->winFocus == WIN_PASS_MAP ? PLATE_STATE_FOCUS
+               : PLATE_STATE_NORMAL);
     TextIn(SectionName(SCR_MAP), PASS_SIDE_X, oy, CARD_FLIP_W, PASS_BUTTON_H, &sNormal, 'c', STYLE_WHITE, 4);
     AddHit(PASS_SIDE_X, AREA_Y, CARD_FLIP_W, PASS_BUTTON_H, HIT_PASS_MAP);
     oy = Plate(PASS_SIDE_X, AREA_Y + PASS_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H,
                recordPressed && s->passRecord ? sEmerald : s->passRecord ? sSlate : sOffGrey,
-               recordPressed && s->passRecord ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+               recordPressed && s->passRecord ? PLATE_STATE_PRESSED
+               : s->win && s->winFocus == WIN_PASS_RECORD ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
     TextLines(gText_BattleRecord, PASS_SIDE_X + 6, oy + (PASS_BUTTON_H - 6 - 2 * 14) / 2, CARD_FLIP_W - 12, 14, 2,
               &sSmall, s->passRecord ? STYLE_WHITE : STYLE_GRAY, TRUE);
     AddHit(PASS_SIDE_X, AREA_Y + PASS_H - PASS_BUTTON_H, CARD_FLIP_W, PASS_BUTTON_H, HIT_PASS_RECORD);
@@ -1292,6 +1494,12 @@ static void DrawFrontierPass(const ViewState *s)
         text = gText_ThereIsNoBattleRecord;
     else
         text = gText_CollectedSymbols;
+    /* What the cursor is on, as the game's own pass says it. */
+    if (s->win)
+        text = s->winFocus == WIN_PASS_MAP ? gText_CheckFrontierMap
+             : s->winFocus == WIN_PASS_RECORD ? (s->passRecord ? gText_ViewRecordedBattle : gText_ThereIsNoBattleRecord)
+             : s->winFocus == WIN_PASS_POINTS ? gText_CurrentBattlePoints
+             : symbolTexts[(s->winFocus - WIN_PASS_SYMBOL) % NUM_FRONTIER_FACILITIES];
     PassFooter(s, text);
 }
 
@@ -1426,7 +1634,7 @@ static void DrawTrainerCard(const ViewState *s)
                     2 * (oy + 8 + VIEW_EX(7)) + 11, sArtPal2.c, FALSE);
 
     /* The badges: won ones as the game has them, the rest as dim shapes. */
-    oy = Plate(AREA_X, CARD_BADGES_Y, AREA_W - CARD_FLIP_W - 4, CARD_BADGES_H, sLight, PLATE_STATE_NORMAL);
+    oy = Plate(AREA_X, CARD_BADGES_Y, sMw ? AREA_W : AREA_W - CARD_FLIP_W - 4, CARD_BADGES_H, sLight, PLATE_STATE_NORMAL);
     if (sRes.badgeTiles)
     {
         u16 dim[16];
@@ -1436,7 +1644,7 @@ static void DrawTrainerCard(const ViewState *s)
         for (int i = 0; i < NUM_BADGES; ++i)
         {
             const u16 *pal = (s->badges & (1 << i)) ? sRes.badgePal.c : dim;
-            int x = AREA_X + 10 + i * 29, y = oy + 12 + VIEW_EX(5);
+            int x = sMw ? AREA_X + 17 + i * 34 : AREA_X + 10 + i * 29, y = oy + 12 + VIEW_EX(5);
 
             DrawTile(sRes.badgeTiles + (2 * i) * 32, x, y, pal, FALSE, FALSE);
             DrawTile(sRes.badgeTiles + (2 * i + 1) * 32, x + 8, y, pal, FALSE, FALSE);
@@ -1444,6 +1652,8 @@ static void DrawTrainerCard(const ViewState *s)
             DrawTile(sRes.badgeTiles + (2 * i + 17) * 32, x + 8, y + 8, pal, FALSE, FALSE);
         }
     }
+    /* A and SELECT in the menu window. */
+    if (!sMw)
     {
         /* With the Frontier Pass, FLIP over PASS, each half the height: the
          * pass is the game's, which PLAYER opened in the original. */
@@ -1569,6 +1779,14 @@ static void DrawSave(const ViewState *s)
         askY = SAVE_BOTTOM - askH;
     }
     oy = Plate(AREA_X, askY, askW, askH, sCreamPlate, PLATE_STATE_NORMAL);
+    if (sMw && lines <= 2)
+    {
+        /* The menu window's plate is shorter: over two lines, in its middle. */
+        int n = TextLines(s->text, 0, 0, askW - 16, 13, 2, &sSmall, STYLE_INK, FALSE);
+
+        TextLines(s->text, AREA_X + 8, oy + (askH - 4 - n * 13) / 2, askW - 16, 13, 2, &sSmall, STYLE_INK, TRUE);
+    }
+    else
     {
         const u8 *str = s->text;
         u8 line[96];
@@ -1629,32 +1847,35 @@ static void DrawNuzlocke(const ViewState *s)
     /* The buttons' order against CtrNuzStatus (0 unused, 1 caught, 2 missed). */
     static const u8 statusOf[3] = {1, 2, 0};
     int x = AREA_X, y = AREA_Y, w = AREA_W, oy, bw = (w - 16 - 4) / 3, sw = (w - 15) / PARTY_SIZE, half = (w - 3) / 2;
+    int focus = s->win ? s->winFocus : WIN_NONE;
 
     oy = PlateEx(x, y, w, 44, sCreamPlate, PLATE_STATE_NORMAL, w - 10, 30, PlateCut(44), 0);
     TextIn(s->nuzArea, x, oy + 1, w - 90, 20, &sNormal, 'l', STYLE_INK, 8);
     TextIn(s->nuzLink, x + w - 100, oy + 1, 92, 20, &sSmall, 'r', STYLE_GRAY, 4);
-    for (int i = 0; i < 3; ++i)
+    /* The one the cursor is on last, its ring over its neighbours. */
+    for (int k = 0; k < 3; ++k)
     {
-        int bx = x + 6 + i * (bw + 2);
+        int i = (k + focus + 1) % 3, bx = x + 6 + i * (bw + 2);
         bool8 live = s->nuzStatus == statusOf[i], pressed = s->pressed == HIT_NUZ_STATUS + i;
         bool8 enabled = s->nuzStatus >= 0;
         int by = Plate(bx, y + 22, bw, 17, !enabled ? sOffGrey : live || pressed ? sEmerald : sLight,
-                       pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+                       pressed ? PLATE_STATE_PRESSED : focus == i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
 
         TextIn(Ascii(status[i]), bx, by, bw, 17, &sSmall, 'c', live || pressed || !enabled ? STYLE_WHITE : STYLE_INK, 3);
         if (enabled)
             AddHit(bx, y + 22, bw, 17, HIT_NUZ_STATUS + i);
     }
     y += 47;
-    for (int i = 0; i < PARTY_SIZE; ++i)
+    for (int k = 0; k < PARTY_SIZE; ++k)
     {
+        int i = (k + (focus >= WIN_NUZ_SLOT ? focus - WIN_NUZ_SLOT : 0) + 1) % PARTY_SIZE;
         const MonView *mon = &s->party[i];
         int bx = x + i * (sw + 3);
         bool8 chosen = mon->species && s->nuzSlot == i, fallen = (s->nuzFallen >> i) & 1;
         bool8 pressed = mon->species && s->pressed == HIT_NUZ_SLOT + i;
 
         oy = Plate(bx, y, sw, 36, !mon->species || fallen ? sOffGrey : chosen || pressed ? sEmerald : sLight,
-                   pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+                   pressed ? PLATE_STATE_PRESSED : focus == WIN_NUZ_SLOT + i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
         if (!mon->species)
             continue;
         {
@@ -1669,13 +1890,14 @@ static void DrawNuzlocke(const ViewState *s)
         AddHit(bx, y, sw, 36, HIT_NUZ_SLOT + i);
     }
     y += 39;
-    for (int col = 0; col < 2; ++col)
+    for (int k = 0; k < 2; ++k)
     {
-        int bx = x + col * (half + 3);
+        int col = focus == WIN_NUZ_FALLEN ? !k : k, bx = x + col * (half + 3);
         u8 id = col ? HIT_NUZ_FAINTED : HIT_NUZ_FALLEN;
         bool8 pressed = s->pressed == id;
 
-        oy = Plate(bx, y, half, 30, pressed ? sEmerald : sLight, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+        oy = Plate(bx, y, half, 30, pressed ? sEmerald : sLight, pressed ? PLATE_STATE_PRESSED
+                   : focus == WIN_NUZ_FALLEN + col ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
         TextIn(Ascii(col ? CTR_TEXT("MARK FAINTED", "MARCAR DEBILIT.", "MARQUER K.O.", "SEGNA K.O.", "MARCAR DESMAIO", "BESIEGTE MARK.", "ひんしを きろく")
                          : CTR_TEXT("FALLEN MARK", "MARCA CAÍDO", "MARQUE TOMBÉ", "SEGNO CADUTO", "MARCA CAÍDO", "MARKE GEFALLEN", "ひんしの しるし")),
                bx, oy + 1, half, 14, &sSmall, 'c', pressed ? STYLE_WHITE : STYLE_INK, 4);

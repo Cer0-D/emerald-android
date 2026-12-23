@@ -58,6 +58,7 @@ static const OptRowDef sRowsMenus[] = {
     EXTRA_ROW("classic_menus"),
     EXTRA_ROW("live_party"),
     EXTRA_ROW("live_bag"),
+    EXTRA_ROW("single_menus"),      /* a single screen only: left out elsewhere */
 };
 static const OptRowDef sRowsSystem[] = {
     EXTRA_ROW("speed"),
@@ -637,13 +638,13 @@ static void SetRow(const OptRow *r, bool8 on)
 /* Over the whole height (GV_*): on the Thor's taller canvas the tabs a little
  * taller and the rows much more so - easier to hit - in the normal font
  * (OptFont) where the small one serves the 3DS. */
-#define OPT_TAB_H (18 + CTR_BOTTOM_EXTRA / 10)
+#define OPT_TAB_H (18 + LAY_EXTRA / 10)
 /* The panel of rows under the category tabs, its group tabs under it. */
-#define OPT_GROUP_H (15 + CTR_BOTTOM_EXTRA / 10)
+#define OPT_GROUP_H (15 + LAY_EXTRA / 10)
 #define OPT_GROUP_Y (GV_BOTTOM - OPT_GROUP_H)
 #define OPT_PANEL_Y (GV_Y + OPT_TAB_H + 2)
 #define OPT_PANEL_H (OPT_GROUP_Y - 3 - OPT_PANEL_Y)
-#define OPT_CTRL_FONT (CTR_BOTTOM_EXTRA ? &sNormal : &sSmall)
+#define OPT_CTRL_FONT (LAY_EXTRA || sMw ? &sNormal : &sSmall)
 #define OPT_ROW_H ((OPT_PANEL_H - 4) / OPT_ROWS_MAX)
 #define OPT_ROW_Y(i) (OPT_PANEL_Y + 2 + (i) * OPT_ROW_H)
 #define OPT_RIGHT (AREA_X + AREA_W - 8)
@@ -667,7 +668,7 @@ static void DrawArrow(int x, int y, int dir, u16 colour)
  * in avail (in its narrow cut, as TextIn draws it), else the small one. */
 static const Font *OptFont(const u8 *str, int avail)
 {
-    if (!CTR_BOTTOM_EXTRA || StrWidth(FitFont(&sNormal, str, avail), str) > avail)
+    if ((!LAY_EXTRA && !sMw) || StrWidth(FitFont(&sNormal, str, avail), str) > avail)
         return &sSmall;
     return &sNormal;
 }
@@ -692,6 +693,8 @@ static int RowControlLeft(const OptRow *r, const u8 options[OPTION_ROWS])
     return OPT_RIGHT;
 }
 
+static void TabKeys(int y, int h, int *x, int *w);
+
 /* Equal tabs, as long as every label fits; else each its label's width and
  * what is left shared out (the mockups' tabs4). */
 static void TabWidths(const u8 *const *labels, int n, int w, int *widths)
@@ -713,8 +716,9 @@ static void DrawOptionTabs(const ViewState *s)
 {
     u8 labels[CAT_COUNT][24];
     const u8 *names[CAT_COUNT];
-    int cats[CAT_COUNT], n = 0, widths[CAT_COUNT], x = AREA_X;
+    int cats[CAT_COUNT], n = 0, widths[CAT_COUNT], x = AREA_X, w = AREA_W;
 
+    TabKeys(GV_Y, OPT_TAB_H, &x, &w);
     for (int c = 0; c < CAT_COUNT; ++c)
         if (CatUsed(c))
         {
@@ -722,7 +726,7 @@ static void DrawOptionTabs(const ViewState *s)
             names[n] = labels[n];
             cats[n++] = c;
         }
-    TabWidths(names, n, AREA_W, widths);
+    TabWidths(names, n, w, widths);
     for (int i = 0; i < n; x += widths[i] + 2, ++i)
     {
         bool8 live = s->optPage == cats[i], pressed = s->pressed == HIT_CAT + cats[i];
@@ -923,7 +927,7 @@ static void DrawOptionRow(const ViewState *s, int i, const OptRow *r, const u8 o
            kind == KIND_INFO || !live ? STYLE_GRAY : STYLE_INK, 6);
     /* Its ?, greyed rows too: the help says what they need. The hit goes
      * on top of the row's, and is a little wider than the plate. */
-    if (RowHelp(r))
+    if (RowHelp(r) && !sMw)
     {
         bool8 held = s->pressed == HIT_HELP + i;
         int hy = ry + (rh - OPT_HELP_SIZE) / 2, mx, my;
@@ -999,6 +1003,8 @@ static void DrawOptionPopup(const ViewState *s)
     oy = PlateEx(POP_X + 6, POP_Y + 6, POP_W - 12, POP_TITLE_H, confirm ? sRedPlate : sSlate, PLATE_STATE_NORMAL,
                  0, 30, 3, 0);
     TextIn(title, POP_X + 6, oy, POP_W - 12, POP_TITLE_H, FitFont(&sSmall, title, POP_W - 24), 'c', STYLE_WHITE, 6);
+    if (sMw && s->optPopup == OPT_POPUP_CHEATS_ON)
+        text = sHelpCheatsOnKeys;
     CtrLocale_ToGame(body, sizeof(body), text ? text : "");
     lines = TextLines(body, 0, 0, POP_W - 24, POP_LINE_H, room / POP_LINE_H, &sSmall, STYLE_INK, FALSE);
     TextLines(body, POP_X + 12, top + (room - lines * POP_LINE_H) / 2, POP_W - 24, POP_LINE_H, room / POP_LINE_H,
@@ -1011,7 +1017,7 @@ static void DrawOptionPopup(const ViewState *s)
         PopupButton(POP_X + POP_W - 6 - bw, bw, sCancelGrey, sHelpCancel, HIT_NO, s->optPopupSel == 1, s);
     }
     else
-        PopupButton(POP_X + (POP_W - 120) / 2, 120, sSlate, sHelpClose, HIT_OK, FALSE, s);
+        PopupButton(POP_X + (POP_W - 120) / 2, 120, sSlate, sHelpClose, HIT_OK, sMw, s);
 }
 
 #ifdef CTR_STEREO_BATTLE
@@ -1253,11 +1259,16 @@ static void OptionKeys(u16 down)
         sInside = INSIDE_NONE;
         sScreen = sFocus = SCR_MAP;
         PlaySE(SE_SELECT);
+        MenuWindowBack(TRUE);   /* a single screen: to its start menu */
         return;
     }
     if (down & (L_BUTTON | R_BUTTON))
     {
-        StepGroup((down & R_BUTTON) ? 1 : -1);
+        /* The menu window has no GENERAL to tap: L, already on the first tab. */
+        if (sMw && (down & L_BUTTON) && sOptPage == CAT_GENERAL && ShownGroup(sOptPage, sOptSub) == ShownGroup(sOptPage, 0))
+            CountCheatTap();
+        else
+            StepGroup((down & R_BUTTON) ? 1 : -1);
         return;
     }
     if (sOptFocus >= n)

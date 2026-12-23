@@ -100,8 +100,16 @@ turn off OPTION → GENERAL → SYSTEM → **CHECK UPDATES AT START** and use
   second display. Other dual-screen devices than the Thor may work but are
   untested.
 - **Single-screen devices** (phones, single-screen handhelds) are supported
-  **experimentally**: on-screen controls, the bottom screen's interface as a
-  window opened with START, the PC and battles as on the original game.
+  **experimentally**: on-screen controls, a start menu of their own (START or
+  X) and every one of its sections in a window beside it. In battle, FIGHT,
+  BAG, RUN, POKéMON, the quick ball, the moves and the targets are the bottom
+  screen's buttons beside the text box; the PC, and the bag and party opened
+  from a battle, are as on the original game. These menus are the bottom
+  screen's own, laid out for the buttons: they take no touch, like a 3DS's
+  top screen, their foot says what each button does, and the on-screen
+  controls over them turn more transparent. With GENERAL → MENUS → NEW SINGLE-SCREEN MENUS off, START
+  opens the whole bottom screen in a window over the game, which can be
+  touched, and battles have the original menus.
 
 ### Supported cartridges
 
@@ -219,7 +227,7 @@ What works and what does not yet, compared with Emerald 3DS:
 | Visible wild Pokémon | Working |
 | The PC and other full-screen bottom menus | Working, scaled to the bottom screen |
 | Co-op multiplayer (Bluetooth) | Working: up to four players on the map, co-op battles against trainers, link rooms. Trades, battles between players and minigames not fully tested |
-| Single-screen devices | Experimental: on-screen controls, the bottom screen as a window (START), the PC and battles as on the GBA. Tested on a Galaxy Z Flip7 only |
+| Single-screen devices | Experimental: on-screen controls, menus of their own for the buttons (START or X; GENERAL → MENUS → NEW SINGLE-SCREEN MENUS), battles included; the PC as on the GBA. Tested on a Galaxy Z Flip7 only |
 | Stereoscopic 3D | Not applicable (New 3DS only) |
 
 Report problems in this repository's issues, with your device, the app

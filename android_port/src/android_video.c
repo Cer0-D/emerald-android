@@ -2275,6 +2275,8 @@ static const char *sFragment =
     "  if (uRotate == 2) { oColor = uColor; return; }\n"
     /* the bottom canvas: column-major, columns bottom-to-top */
     "  vec2 uv = uRotate == 1 ? vec2(1.0 - vUv.y, vUv.x) : vUv;\n"
+    /* 3: a picture with its transparency (the single screen's start menu) */
+    "  if (uRotate == 3) { oColor = texture(uTex, uv); return; }\n"
     "  oColor = vec4(texture(uTex, uv).rgb, 1.0);\n"
     "}\n";
 
@@ -2662,6 +2664,266 @@ static void DrawPanel(int w, int h)
     DrawBottomAt(w, h, x, y, vw, vh);
 }
 
+/*
+ * The single screen's start menu (3ds_bottom_startmenu.inc): over the game's
+ * picture, a pixel of it as large as one of the game's, down the right side.
+ * It is walked with the buttons only, as the 3DS's top screen has no touch;
+ * the on-screen ones (TouchControls.java) are drawn over it, more transparent
+ * where they cover it (MenuPlaced).
+ */
+static CtrStartMenuPicture sMenu;
+static bool sMenuFresh;
+static volatile bool sMenuShown;
+static GLuint sMenuTex, sMenuInfoTex;
+
+void CtrVideo_StartMenu(const CtrStartMenuPicture *picture, bool fresh)
+{
+    if (picture == NULL)
+    {
+        sMenuShown = false;
+        return;
+    }
+    sMenu = *picture;
+    if (fresh)
+        sMenuFresh = true;
+    sMenuShown = true;
+}
+
+static void MenuQuad(GLuint *tex, const uint32_t *pixels, int pw, int ph, int texH, int w, int h,
+                     float x, float y, float k)
+{
+    if (!*tex)
+    {
+        *tex = Texture(pw, texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        sMenuFresh = true;
+    }
+    glBindTexture(GL_TEXTURE_2D, *tex);
+    if (sMenuFresh)
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    }
+    /* The picture's rows only: the texture is as tall as the longest menu, and
+     * its filter takes half of the next row in at the last one's edge. */
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, h - (int)(y + (ph - 0.5f) * k), w, (int)(y + (ph - 0.5f) * k) - (int)y);
+    glUniform4f(sURect, 2.0f * x / w - 1.0f, 1.0f - 2.0f * (y + texH * k) / h,
+                2.0f * (x + pw * k) / w - 1.0f, 1.0f - 2.0f * y / h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_SCISSOR_TEST);
+}
+
+/* A picture's plates in the w x h view, as parts of it. */
+static void MenuPlates(float *place, int pw, int ph, int w, int h, float x, float y, float k)
+{
+    place[0] = (x + sMenu.margin * k) / w;
+    place[1] = (y + sMenu.margin * k) / h;
+    place[2] = (x + (pw - sMenu.margin) * k) / w;
+    place[3] = (y + (ph - sMenu.margin) * k) / h;
+}
+
+/* Tells the on-screen buttons where the menu is, when that changes. */
+static void MenuPlaced(const float place[8])
+{
+    static float last[8];
+
+    if (memcmp(last, place, sizeof(last)) == 0)
+        return;
+    memcpy(last, place, sizeof(last));
+    AndroidHost_MenuPlaced(last);
+}
+
+static void DrawStartMenu(int w, int h, float place[8])
+{
+    int px, py, vw, vh;
+    float k, x, y;
+    bool fresh = sMenuFresh;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    x = (px + vw < w ? px + vw : w) - sMenu.menuW * k;
+    y = py > 0 ? py : 0;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUniform1i(sURotate, 3);
+    MenuQuad(&sMenuTex, sMenu.menu, sMenu.menuW, sMenu.menuH, TOP_H, w, h, x, y, k);
+    MenuPlates(place, sMenu.menuW, sMenu.menuH, w, h, x, y, k);
+    if (sMenu.info)
+    {
+        x = px > 0 ? px : 0;
+        MenuQuad(&sMenuInfoTex, sMenu.info, sMenu.infoW, sMenu.infoH, sMenu.infoH, w, h, x, y, k);
+        MenuPlates(place + 4, sMenu.infoW, sMenu.infoH, w, h, x, y, k);
+    }
+    glDisable(GL_BLEND);
+    if (fresh)
+        sMenuFresh = false;
+}
+
+/*
+ * The single screen's battle menu (3ds_bottom_battletop.inc): in the bottom
+ * right corner, beside the text box, rising into place as it comes up. The
+ * player's info boxes are lifted out of its way (HudDraw) and the text box
+ * ends short of it (BoxDraw).
+ */
+#define BATTLE_MENU_RISE 8
+#define BATTLE_MENU_MARGIN 6
+static const uint32_t *sBattleMenu;
+static int sBattleMenuW, sBattleMenuH, sBattleMenuStep;
+/* Its plates' left edge in the top picture; 0: not drawn yet. */
+static float sBattleMenuLeft;
+static bool sBattleMenuFresh;
+static GLuint sBattleMenuTex;
+
+void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh)
+{
+    sBattleMenu = pixels;
+    if (!pixels)
+    {
+        sBattleMenuStep = 0;
+        return;
+    }
+    sBattleMenuW = w;
+    sBattleMenuH = h;
+    sBattleMenuFresh |= fresh;
+    if (sBattleMenuStep < BATTLE_MENU_RISE)
+        ++sBattleMenuStep;
+}
+
+static void DrawBattleMenu(int w, int h, float place[4])
+{
+    int px, py, vw, vh, pw = sBattleMenuW, ph = sBattleMenuH;
+    float k, x, y, below = 1.0f - (float)sBattleMenuStep / BATTLE_MENU_RISE;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    x = (px + vw < w ? px + vw : w) - pw * k;
+    y = (py + vh < h ? py + vh : h) - ph * k;
+    if (!sBattleMenuTex)
+    {
+        sBattleMenuTex = Texture(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        sBattleMenuFresh = true;
+    }
+    glBindTexture(GL_TEXTURE_2D, sBattleMenuTex);
+    if (sBattleMenuFresh)
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, sBattleMenu);
+        sBattleMenuFresh = false;
+    }
+    sBattleMenuLeft = (x - px) / k + BATTLE_MENU_MARGIN;
+    place[0] = (x + BATTLE_MENU_MARGIN * k) / w;
+    place[1] = (y + BATTLE_MENU_MARGIN * k) / h;
+    place[2] = 1.0f;
+    place[3] = 1.0f;
+    y += below * below * ph * k;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUniform1i(sURotate, 3);
+    glUniform4f(sURect, 2.0f * x / w - 1.0f, 1.0f - 2.0f * (y + ph * k) / h,
+                2.0f * (x + pw * k) / w - 1.0f, 1.0f - 2.0f * y / h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_BLEND);
+}
+
+/*
+ * The window an entry of that menu opens (3ds_bottom_window.inc), left of its
+ * plates and as large as they are: a part of the bottom screen's canvas, as
+ * it is there with what this file draws into it, inside the frame it hands
+ * over. With no room beside the plates (a phone nearly square) they go and
+ * the window has the middle.
+ */
+static CtrMenuWindowPicture sWindow;
+static bool sWindowShown, sWindowFresh;
+static GLuint sWindowTex;
+
+void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture)
+{
+    if (picture != NULL && !sWindowShown)
+    {
+        sWindow = *picture;
+        sWindowFresh = true;
+    }
+    sWindowShown = picture != NULL;
+}
+
+/* The canvas inside its frame, the colour times the alpha. */
+static const uint32_t *WindowPixels(int pw, int ph)
+{
+    static uint32_t *out;
+
+    if (!out && !(out = malloc((size_t)pw * ph * sizeof(*out))))
+        return NULL;
+    for (int j = 0; j < ph; j++)
+        for (int i = 0; i < pw; i++)
+        {
+            uint32_t f = sWindow.frame[j * pw + i];
+            unsigned in = sWindow.inside[j * pw + i];
+            int cx = sWindow.x + i - sWindow.margin, cy = sWindow.y + j - sWindow.margin;
+
+            if (in && cx >= 0 && cx < CTR_BOTTOM_WIDTH && cy >= 0 && cy < CTR_BOTTOM_HEIGHT)
+            {
+                uint16_t c = sBottom[(size_t)cx * CTR_BOTTOM_HEIGHT + CTR_BOTTOM_HEIGHT - 1 - cy];
+                unsigned r = (c >> 11) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+
+                r = r * in / 255 + (f & 0xFF);
+                g = g * in / 255 + ((f >> 8) & 0xFF);
+                b = b * in / 255 + ((f >> 16) & 0xFF);
+                f = (f & 0xFF000000u) | (r > 255 ? 255 : r) | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b) << 16;
+            }
+            out[j * pw + i] = f;
+        }
+    return out;
+}
+
+/* FALSE: no room for the plates beside it. */
+static bool DrawMenuWindow(int w, int h, float place[4])
+{
+    int px, py, vw, vh, left, right;
+    int pw = sWindow.w + 2 * sWindow.margin, ph = sWindow.h + 2 * sWindow.margin;
+    float k, x, y, room;
+    bool plates = sMenuShown;
+    const uint32_t *pixels = NULL;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    left = px > 0 ? px : 0;
+    right = px + vw < w ? px + vw : w;
+    room = right - left - (plates ? (sMenu.menuW - sMenu.margin) * k : 0);
+    if (room < (sWindow.w + 2) * k)
+    {
+        plates = false;
+        room = right - left;
+    }
+    x = left + (room - pw * k) * 0.5f;
+    y = (py > 0 ? py : 0) + ((TOP_H - sWindow.h) * 0.5f - 1 - sWindow.margin) * k;
+    if (!sWindowTex)
+    {
+        sWindowTex = Texture(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        sWindowFresh = true;
+    }
+    if (sWindowFresh)
+        pixels = WindowPixels(pw, ph);
+    glBindTexture(GL_TEXTURE_2D, sWindowTex);
+    if (pixels)
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        sWindowFresh = false;
+    }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUniform1i(sURotate, 3);
+    glUniform4f(sURect, 2.0f * x / w - 1.0f, 1.0f - 2.0f * (y + ph * k) / h,
+                2.0f * (x + pw * k) / w - 1.0f, 1.0f - 2.0f * y / h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_BLEND);
+    place[0] = (x + sWindow.margin * k) / w;
+    place[1] = (y + sWindow.margin * k) / h;
+    place[2] = (x + (pw - sWindow.margin) * k) / w;
+    place[3] = (y + (ph - sWindow.margin) * k) / h;
+    return plates;
+}
+
 static void DrawLookDown(int w, int h, int x, int y, int vw, int vh, bool arrow);
 
 static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
@@ -2705,6 +2967,23 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
         DrawLookDown(w, h, x, y, vw, vh, !sSingle);
     if (screen == HOST_SCREEN_TOP && sPanelShown)
         DrawPanel(w, h);
+    if (screen == HOST_SCREEN_TOP)
+    {
+        float place[8] = {0};
+
+        if (sSingle && !sPanelShown)
+        {
+            bool plates = sMenuShown;
+
+            if (sWindowShown)
+                plates = DrawMenuWindow(w, h, place + 4);
+            if (plates)
+                DrawStartMenu(w, h, place);
+            else if (sBattleMenu)
+                DrawBattleMenu(w, h, place);
+        }
+        MenuPlaced(place);
+    }
 #if CTR_SHOW_FPS
     if (screen == HOST_SCREEN_TOP && CtrSettings_ShowFps())
         DrawFps(w, h, (float)x, (float)y, (float)vh / (float)ph);
@@ -3863,12 +4142,18 @@ static bool HudCrispPossible(void)
     return possible;
 }
 
+/* How far the player's boxes are moved up, out of a single screen's battle
+ * menu's way (DrawBattleMenu): eased, in screen pixels. */
+#define HUD_LIFT 14
+static float sHudLift;
+
 static void HudFrame(void)
 {
     static uint8_t rgba[CTR_HUD_W * CTR_HUD_H * 4];
     static int lastCrisp = -1;
     bool crisp;
 
+    sHudLift += ((sBattleMenu ? HUD_LIFT : 0) - sHudLift) * 0.3f;
     /* What last frame's render found (HudCoverPixel). */
     sHudCovered = sHudCoveredNow;
     sHudCoveredNow = false;
@@ -3957,6 +4242,8 @@ static void HudDraw(void)
         if (y >= GBA_H || y + h <= 0)
             continue;
         float sx = roundf(x * CTR_BATTLE_ZOOM + BATTLE_SCENE_X), sy = roundf(y * CTR_BATTLE_ZOOM + BATTLE_SCENE_Y);
+        if (sHud[k].player)
+            sy -= roundf(sHudLift);
         uint32_t fc = sHud[k].fadeColour; /* 0xRRGGBB00 */
 
         glUseProgram(sQuadProg);
@@ -3987,6 +4274,12 @@ static void HudDraw(void)
 static GLuint sBoxCapTex, sBoxMiddleTex, sBoxTextTex;
 static bool sBoxTexFailed;
 static int sBoxCapW, sBoxArtH, sBoxArtY;
+/* The empty columns before the panel's edge in its cap. */
+static int sBoxInset;
+/* The panel's right end: 0 across the screen, 1 just short of a single
+ * screen's battle menu. */
+#define BOX_MENU_GAP 3
+static float sBoxNarrow;
 static bool sBoxText, sBoxHidden, sBoxDecided, sBoxBarsUp;
 static int sBoxSlide = -1;
 static uint32_t sBoxBattleFrames;
@@ -4034,6 +4327,8 @@ static bool BoxTexture(void)
     sBoxCapW = cw;
     sBoxArtH = ch;
     sBoxArtY = cy;
+    for (sBoxInset = 0; sBoxInset < cw - 1 && (cap[(ch / 2) * cw + sBoxInset] & 255) < 128; ++sBoxInset)
+        ;
     return true;
 }
 
@@ -4139,8 +4434,11 @@ static void BoxFrame(void)
         sBoxSlide = -1;
         sBoxBattleFrames = 0;
         sBoxText = false;
+        sBoxNarrow = 0;
         return;
     }
+    sBoxNarrow += ((sBattleMenu ? 1.0f : 0.0f) - sBoxNarrow) * 0.3f;
+    if (!sBattleMenu && sBoxNarrow < 0.01f) sBoxNarrow = 0;
     ++sBoxBattleFrames;
     if (sBoxSlide >= 0 && ++sBoxSlide > BOX_SLIDE_FRAMES) sBoxSlide = -1;
     if (!sBoxDecided)
@@ -4176,8 +4474,15 @@ static void BoxFrame(void)
 static void BoxDraw(int down)
 {
     float y0 = sBoxArtY + down + BoxOffset(), cap = (float)sBoxCapW, h = (float)sBoxArtH;
-    float to = 0.0f;
+    float to = 0.0f, right = (float)TOP_W;
     uint32_t c = ToRGBA(sPaletteFadeColor);
+
+    if (sBoxNarrow > 0)
+    {
+        float left = sBattleMenuLeft > 0 ? sBattleMenuLeft : (float)(TOP_W - sBattleMenuW);
+
+        right = roundf(right + (left - BOX_MENU_GAP + sBoxInset - right) * sBoxNarrow);
+    }
 
     if (y0 >= TOP_H)
         return;
@@ -4188,9 +4493,9 @@ static void BoxDraw(int down)
     glUniform1f(sQMix, to);
     Quad(sBoxCapTex, false, QUAD_MIX, 0, y0, cap, y0 + h, 0, 0, 1, 1, (c & 255) / 255.0f, ((c >> 8) & 255) / 255.0f,
          ((c >> 16) & 255) / 255.0f, 1, 1, 1);
-    Quad(sBoxMiddleTex, false, QUAD_MIX, cap, y0, TOP_W - cap, y0 + h, 0, 0, 1, 1, (c & 255) / 255.0f,
+    Quad(sBoxMiddleTex, false, QUAD_MIX, cap, y0, right - cap, y0 + h, 0, 0, 1, 1, (c & 255) / 255.0f,
          ((c >> 8) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, 1, 1, 1);
-    Quad(sBoxCapTex, false, QUAD_MIX, TOP_W - cap, y0, TOP_W, y0 + h, 1, 0, 0, 1, (c & 255) / 255.0f,
+    Quad(sBoxCapTex, false, QUAD_MIX, right - cap, y0, right, y0 + h, 1, 0, 0, 1, (c & 255) / 255.0f,
          ((c >> 8) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, 1, 1, 1);
     /* The message window: GBA (16, 120), where the band puts it. */
     glBindTexture(GL_TEXTURE_2D, sBoxTextTex);
@@ -5315,6 +5620,7 @@ void CtrVideo_Present(void)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CTR_BOTTOM_HEIGHT, CTR_BOTTOM_WIDTH, GL_RGB,
                             GL_UNSIGNED_SHORT_5_6_5, sBottomOverlay ? sBottomOverlay : sBottom);
             sBottomDirty = false;
+            sWindowFresh = true;
         }
         if (AndroidHost_TakeCaptureRequest())
         {

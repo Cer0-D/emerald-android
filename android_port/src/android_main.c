@@ -336,6 +336,26 @@ JNIEXPORT void JNICALL FN(nativeCapture)(JNIEnv *env, jclass cls)
  * below 4 GiB and calls this: a library loaded that way is not one the
  * runtime looks in for Java_... names, so the methods are registered here.
  */
+static JavaVM *sVm;
+static jclass sControls;
+static jmethodID sMenuPlaced;
+
+/* The game's thread; attached once and for good, as android_uds.c does. */
+void AndroidHost_MenuPlaced(const float place[8])
+{
+    JNIEnv *env = NULL;
+
+    if (sMenuPlaced == NULL)
+        return;
+    if ((*sVm)->GetEnv(sVm, (void **)&env, JNI_VERSION_1_6) != JNI_OK
+     && (*sVm)->AttachCurrentThread(sVm, &env, NULL) != JNI_OK)
+        return;
+    (*env)->CallStaticVoidMethod(env, sControls, sMenuPlaced, place[0], place[1], place[2], place[3],
+                                 place[4], place[5], place[6], place[7]);
+    if ((*env)->ExceptionCheck(env))
+        (*env)->ExceptionClear(env);
+}
+
 JNIEXPORT jint AndroidMain_OnLoad(JavaVM *vm, JNIEnv *env)
 {
     static const JNINativeMethod methods[] = {
@@ -356,6 +376,16 @@ JNIEXPORT jint AndroidMain_OnLoad(JavaVM *vm, JNIEnv *env)
     if ((*env)->RegisterNatives(env, cls, methods, sizeof(methods) / sizeof(methods[0])) != 0)
         return JNI_ERR;
     (*env)->DeleteLocalRef(env, cls);
+    /* The on-screen buttons (AndroidHost_MenuPlaced). */
+    cls = (*env)->FindClass(env, "com/cer0/emerald/TouchControls");
+    if (cls == NULL)
+        return JNI_ERR;
+    sVm = vm;
+    sControls = (*env)->NewGlobalRef(env, cls);
+    (*env)->DeleteLocalRef(env, cls);
+    sMenuPlaced = (*env)->GetStaticMethodID(env, sControls, "menuPlaced", "(FFFFFFFF)V");
+    if (sMenuPlaced == NULL)
+        return JNI_ERR;
     /* Local wireless play's radio (android_uds.c, LocalBluetooth.java). */
     {
         extern jint AndroidUds_OnLoad(JavaVM *vm, JNIEnv *env);

@@ -389,9 +389,9 @@ static u8 NativeKind(const ViewState *s)
         return NATIVE_NONE;
     if (s->mode == MODE_FIELD && s->dock && !s->fm.count && !s->fl.count)
     {
-        if (s->screen == SCR_POKEMON && CtrExtras_Get("live_party") == 1)
+        if (s->screen == SCR_POKEMON && !sPanelFromMenu && CtrExtras_Get("live_party") == 1)
             return NATIVE_PARTY;
-        if (s->screen == SCR_BAG && CtrExtras_Get("live_bag") == 1)
+        if (s->screen == SCR_BAG && !sPanelFromMenu && CtrExtras_Get("live_bag") == 1)
             return NATIVE_BAG;
     }
     if (s->mode == MODE_SUMMARY)
@@ -420,6 +420,8 @@ static void SnapshotNative(ViewState *s)
 
     /* No native view now: one still shown is stale too, until redrawn. */
     sNativeStale = kind == NATIVE_NONE && sShown.native != NATIVE_NONE;
+    if (sMw && s->mode == MODE_POKENAV)
+        s->winTop = CtrPokenav_AtMainMenu();
     if (kind == NATIVE_NONE)
         return;
     if (kind == NATIVE_BAG && s->mode == MODE_FIELD)
@@ -459,7 +461,15 @@ static void SnapshotNative(ViewState *s)
         break;
     }
     if (got)
+    {
         s->native = kind;
+        /* The menu window's cursor on YES and NO is the game's own. */
+        if (sMw && ((kind == NATIVE_PARTY && s->pv.yesNo) || (kind == NATIVE_BAG && s->bv.state == CTR_BAG_VIEW_YESNO)))
+            s->winFocus = Menu_GetCursorPos();
+        if (sMw)
+            s->winTop = kind == NATIVE_PARTY ? gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
+                      : kind == NATIVE_BAG ? gBagPosition.location == ITEMMENULOCATION_FIELD : FALSE;
+    }
     else if (sShown.native == kind)
     {
         sNativeStale = TRUE;
@@ -748,11 +758,11 @@ static void CaptureEncDexFlags(EncDexFlags *flags)
 }
 
 typedef struct {
-    u8 page, pages, method, count, total, caught, togglePage;
-    EncRow rows[ENC_SHOWN];
+    u8 page, pages, method, count, total, caught, togglePage, methods;
+    EncRow rows[ENC_ROWS];
 } EncPage;
 
-/* Each method with a table, ENC_SHOWN rows a page: the page on show. */
+/* Each method with a table, ENC_PAGE_ROWS rows a page: the page on show. */
 static void BuildEncounterPage(EncPage *s, bool8 uncaught, u8 group, u8 num, u8 mapsec)
 {
     const struct WildPokemonHeader *header = EncHeader(group, num);
@@ -774,6 +784,7 @@ static void BuildEncounterPage(EncPage *s, bool8 uncaught, u8 group, u8 num, u8 
     {
         if (!info[m] || !info[m]->wildPokemon)
             continue;
+        s->methods |= 1 << m;
         totals[m] = EncCollect(rows[m], info[m]->wildPokemon, sEncFirst[m], sEncSlots[m], rates[m], mapsec);
         for (u8 i = 0; i < totals[m]; ++i)
         {
@@ -794,7 +805,7 @@ static void BuildEncounterPage(EncPage *s, bool8 uncaught, u8 group, u8 num, u8 
                 row.seen = ENC_SEEN;
             rows[m][visible[m]++] = row;
         }
-        pages += visible[m] ? (visible[m] + ENC_SHOWN - 1) / ENC_SHOWN : 1;
+        pages += visible[m] ? (visible[m] + ENC_PAGE_ROWS - 1) / ENC_PAGE_ROWS : 1;
     }
     s->pages = pages;
     if (pages == 0)
@@ -806,23 +817,62 @@ static void BuildEncounterPage(EncPage *s, bool8 uncaught, u8 group, u8 num, u8 
 
         if (!info[m] || !info[m]->wildPokemon)
             continue;
-        n = visible[m] ? (visible[m] + ENC_SHOWN - 1) / ENC_SHOWN : 1;
+        n = visible[m] ? (visible[m] + ENC_PAGE_ROWS - 1) / ENC_PAGE_ROWS : 1;
         if (page >= n)
         {
             page -= n;
             alternate = uncaught ? totals[m] : totals[m] - caught[m];
-            togglePage += alternate ? (alternate + ENC_SHOWN - 1) / ENC_SHOWN : 1;
+            togglePage += alternate ? (alternate + ENC_PAGE_ROWS - 1) / ENC_PAGE_ROWS : 1;
             continue;
         }
         s->method = m;
         s->total = totals[m];
         s->caught = caught[m];
         s->togglePage = togglePage;
-        remaining = visible[m] - page * ENC_SHOWN;
-        s->count = remaining > ENC_SHOWN ? ENC_SHOWN : remaining;
-        memcpy(s->rows, rows[m] + page * ENC_SHOWN, s->count * sizeof(EncRow));
+        remaining = visible[m] - page * ENC_PAGE_ROWS;
+        s->count = remaining > ENC_PAGE_ROWS ? ENC_PAGE_ROWS : remaining;
+        memcpy(s->rows, rows[m] + page * ENC_PAGE_ROWS, s->count * sizeof(EncRow));
         break;
     }
+}
+
+/* The map whose wild Pokemon a place of the region map stands for: the
+ * place's own map under the sky, else the first of its maps with a table (a
+ * cave). FALSE: none of them has one. */
+static bool8 PlaceEncMap(u8 mapsec, u8 *group, u8 *num)
+{
+    static u8 seen = MAPSEC_NONE, seenGroup, seenNum;
+    static bool8 found;
+
+    if (seen != mapsec)
+    {
+        seen = mapsec;
+        found = FALSE;
+        for (u16 i = 0; gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED); ++i)
+        {
+            u8 g = gWildMonHeaders[i].mapGroup, n = gWildMonHeaders[i].mapNum, type;
+            const struct MapHeader *header = Overworld_GetMapHeaderByGroupAndId(g, n);
+
+            if (header->regionMapSectionId != mapsec)
+                continue;
+            type = header->mapType;
+            if (found && type != MAP_TYPE_TOWN && type != MAP_TYPE_CITY && type != MAP_TYPE_ROUTE
+             && type != MAP_TYPE_OCEAN_ROUTE)
+                continue;
+            seenGroup = g;
+            seenNum = n;
+            if (found || type == MAP_TYPE_TOWN || type == MAP_TYPE_CITY || type == MAP_TYPE_ROUTE
+             || type == MAP_TYPE_OCEAN_ROUTE)
+            {
+                found = TRUE;
+                break;
+            }
+            found = TRUE;
+        }
+    }
+    *group = seenGroup;
+    *num = seenNum;
+    return found;
 }
 
 /* The bottom view snapshots every frame, even while its contents stand still. */
@@ -834,7 +884,7 @@ static void SnapshotEncounters(ViewState *s)
         u16 caveSet;
         unsigned phase;
         unsigned randomSeed;
-        bool8 randomized, uncaught;
+        bool8 randomized, uncaught, window;
         u16 night;
         EncDexFlags flags;
         EncPage page;
@@ -855,11 +905,26 @@ static void SnapshotEncounters(ViewState *s)
         group = MAP_GROUP(MAP_SAFARI_ZONE_NORTH);
         num = sSafariAreaMap[s->sz.listArea];
     }
+    /* The menu window's are those of the place its cursor is on; where the
+     * player is, the map they are in as long as it has a table. */
+    else if (sMw && sPickMapsec != MAPSEC_NONE
+             && (sPickMapsec != gMapHeader.regionMapSectionId || !EncHeader(group, num)))
+    {
+        u8 g, n;
+
+        if (PlaceEncMap(sPickMapsec, &g, &n))
+        {
+            group = g;
+            num = n;
+        }
+        else if (sPickMapsec != gMapHeader.regionMapSectionId)
+            return;     /* nothing lives there */
+    }
     mapsec = Overworld_GetMapHeaderByGroupAndId(group, num)->regionMapSectionId;
     /* Meteor Falls' Solrock, met as Lunatone at night (wild_encounter.c). */
     night = WildEncounter_NightSpecies(SPECIES_SOLROCK, mapsec);
     CaptureEncDexFlags(&flags);
-    if (!cache.valid || cache.night != night || cache.group != group || cache.num != num || cache.requestedPage != sEncPage
+    if (!cache.valid || cache.window != sMw || cache.night != night || cache.group != group || cache.num != num || cache.requestedPage != sEncPage
      || cache.caveSet != caveSet || cache.phase != phase || cache.randomized != randomized
      || cache.randomSeed != randomSeed || cache.uncaught != sEncUncaught
      || memcmp(&cache.flags, &flags, sizeof(flags)) != 0)
@@ -868,6 +933,7 @@ static void SnapshotEncounters(ViewState *s)
         BuildEncounterPage(&cache.page, sEncUncaught, group, num, mapsec);
         cache.night = night;
         cache.valid = TRUE;
+        cache.window = sMw;
         cache.group = group;
         cache.num = num;
         cache.requestedPage = sEncPage;
@@ -886,6 +952,7 @@ static void SnapshotEncounters(ViewState *s)
     s->encTotal = cache.page.total;
     s->encCaught = cache.page.caught;
     s->encTogglePage = cache.page.togglePage;
+    s->encMethods = cache.page.methods;
     s->encUncaught = cache.uncaught;
     memcpy(s->enc, cache.page.rows, sizeof(s->enc));
 }
@@ -896,8 +963,8 @@ static void SnapshotMapExtras(ViewState *s)
     SnapshotSafari(s);
     /* The Safari Zone's panel has its areas' lists whatever the setting:
      * the title goes back to the panel. */
-    if (s->sz.on)
-        s->encOn = TRUE;
+    if (s->sz.on || sMw)
+        s->encOn = TRUE;        /* the menu window's map always has it */
     s->encView = s->encOn && sEncView;
     if (s->sz.on && !s->encView)
     {
@@ -910,8 +977,15 @@ static void SnapshotMapExtras(ViewState *s)
     {
         /* The list has no marks: walking in the area redraws nothing. */
         s->cursorX = s->cursorY = 0;
-        s->pickMapsec = MAPSEC_NONE;
         s->pickX = s->pickY = 0;
+        if (!sMw || s->sz.on)
+            s->pickMapsec = MAPSEC_NONE;    /* in the menu window: whose they are */
+        SnapshotEncounters(s);
+    }
+    /* The menu window's map has them beside it. */
+    else if (sMw && s->encOn && !s->sz.on && !s->mapZoom)
+    {
+        sWinMap = WIN_MAP_WILD;
         SnapshotEncounters(s);
     }
     s->clockNotice = CtrExtras_Get("clock_notice") == 1 && CtrClockStore_NeedsNotice(CtrClockStore_Status())
@@ -971,6 +1045,8 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     s->mode = mode;
     s->pressed = pressed;
     s->fmCancel = sFmCancel;
+    s->win = sMw;
+    s->winFocus = sMw ? sWinFocus : 0;
     s->pickMapsec = MAPSEC_NONE;
     /* Away from the controller the Blender's panel is gone: its pictures go too. */
     if (mode != MODE_PAD)
@@ -1071,6 +1147,9 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
         s->screen = SCR_COUNT;   /* the boxes, a caught mon's page: the whole screen */
     if (s->screen < SCR_COUNT && !((s->enabled >> s->screen) & 1))
         s->screen = SCR_MAP;
+    /* On its way to the menu window: its icon there until it is in. */
+    if (mode == MODE_FIELD && sWinSection < SCR_COUNT)
+        s->screen = sWinSection;
     /* In a battle, its party menu, summary and bag in their section, nothing else
      * of the bottom screen's to go to: the dock with only their own button. */
     s->dock = mode < MODE_BATTLE_INFO && s->screen < SCR_COUNT
@@ -1095,6 +1174,7 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
         MapFlyGlide(s);
         if (s->screen == SCR_MAP)
         {
+            sWinMap = sMapZoom ? WIN_MAP_ZOOM : WIN_MAP_ALONE;
             s->pickMapsec = sPickMapsec;
             s->pickX = sPickX;
             s->pickY = sPickY;
@@ -1247,7 +1327,7 @@ static bool8 Prefetch(const ViewState *s)
         if (s->party[i].species)
             MonIconFrame(s->party[i].iconSpecies, s->party[i].deoxys, 1);
     for (int i = 0; i < s->encCount && sIconBudget; ++i)
-        if (s->enc[i].seen)
+        if (s->enc[i].seen || s->win)
             MonIcon(GetIconSpecies(s->enc[i].species, 0), FALSE);
     if (sIconBudget && s->registered != ITEM_NONE && s->mode < MODE_BATTLE_INFO)
         ItemIcon(s->registered);

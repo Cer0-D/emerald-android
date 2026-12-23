@@ -43,6 +43,15 @@ static const OptHelp sOptHelp[] = {
         "Der BEUTEL-Bildschirm zeigt deine Items, ohne das Spiel anzuhalten. Ein Item zu benutzen öffnet den Originalbeutel.",
         "ゲームを とめずに バッグの どうぐを みられます. どうぐを つかうと もとの バッグが ひらきます.")},
 
+    {"single_menus", 0, CTR_TEXT(
+        "On a device with one screen, START and battles have menus made for it, played with the buttons alone. Off, START opens the second screen's window and battles have the original menus.",
+        "En un dispositivo con una sola pantalla, START y los combates tienen menús hechos para ella, que se usan solo con los botones. Desactivado, START abre la ventana de la segunda pantalla y los combates usan los menús originales.",
+        "Sur un appareil à un seul écran, START et les combats ont des menus faits pour lui, aux boutons seulement. Désactivé, START ouvre la fenêtre du second écran et les combats ont les menus d'origine.",
+        "Su un dispositivo con un solo schermo, START e le lotte hanno menu fatti apposta, da usare solo con i pulsanti. Disattivato, START apre la finestra del secondo schermo e le lotte usano i menu originali.",
+        "Num aparelho com uma só tela, START e as batalhas têm menus feitos para ela, usados só com os botões. Desligado, START abre a janela da segunda tela e as batalhas usam os menus originais.",
+        "Auf einem Gerät mit einem Bildschirm haben START und Kämpfe eigene Menüs, nur mit den Tasten bedient. Aus: START öffnet das Fenster des zweiten Bildschirms, Kämpfe haben die originalen Menüs.",
+        "がめんが 1つの ときは STARTと バトルに せんようの メニューが でます. ボタンだけで つかいます. オフなら START で 2つめの がめんの ウインドウが ひらき, バトルは もとの メニューに なります.")},
+
     /* GENERAL > SYSTEM */
     {"speed", 0, CTR_TEXT(
         "How fast the whole game runs: 1x is normal, up to 4x. On a New 3DS, ZL and ZR change it too.",
@@ -573,6 +582,15 @@ static const char *const sHelpCheatsOn = CTR_TEXT(
     "Você descobriu a aba oculta TRAPAÇAS. Toque em GERAL sete vezes para ocultá-la.",
     "Du hast den versteckten Reiter CHEATS entdeckt. Tippe noch siebenmal auf ALLGEMEIN, um ihn zu verbergen.",
     "かくれた チート タブを みつけました. もう いちど ぜんぱんに 7かい タッチすると かくれます.");
+/* ... where there is no touch (3ds_bottom_window.inc). */
+static const char *const sHelpCheatsOnKeys = CTR_TEXT(
+    "You found the hidden CHEATS tab. On the first tab, press L seven times again to hide it.",
+    "Has descubierto la pestaña oculta TRUCOS. En la primera pestaña, pulsa L siete veces otra vez para ocultarla.",
+    "Vous avez trouvé l'onglet caché ASTUCES. Sur le premier onglet, appuyez sept fois sur L pour le cacher.",
+    "Hai scoperto la scheda nascosta TRUCCHI. Sulla prima scheda, premi L sette volte per nasconderla.",
+    "Você descobriu a aba oculta TRAPAÇAS. Na primeira aba, aperte L sete vezes para ocultá-la.",
+    "Du hast den versteckten Reiter CHEATS entdeckt. Drücke auf dem ersten Reiter noch siebenmal L, um ihn zu verbergen.",
+    "かくれた チート タブを みつけました. さいしょの タブで もう いちど Lを 7かい おすと かくれます.");
 static const char *const sHelpCheatsOff = CTR_TEXT(
     "The CHEATS tab is hidden again. Cheats you turned on keep working.",
     "La pestaña TRUCOS vuelve a estar oculta. Los trucos que activaste siguen funcionando.",

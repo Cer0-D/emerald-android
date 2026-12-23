@@ -38,6 +38,10 @@ static void StartPlan(u8 kind, s16 target)
     /* Replacing the planned field-party open means its live selection is
      * no longer valid. OpenAsked arms a new handoff AFTER StartPlan. */
     sLivePartyHandoff = PARTY_SIZE;
+    /* A screen of the game's own on its way: left with B, it goes back to a
+     * single screen's start menu, not to the section it was opened over. */
+    if (kind == PLAN_START)
+        sPanelStay = FALSE;
     sPlan = MakePlan(kind, target);
 }
 

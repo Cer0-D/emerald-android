@@ -217,6 +217,9 @@ fail:
 }
 
 int CtrVideo_SingleScreen(void) { return 0; }
+void CtrVideo_StartMenu(const CtrStartMenuPicture *picture, bool fresh) { (void)picture; (void)fresh; }
+void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh) { (void)pixels; (void)w; (void)h; (void)fresh; }
+void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture) { (void)picture; }
 void CtrVideo_Bind(CtrVideoMemory memory)
 {
     sMemory = memory;

@@ -1075,6 +1075,7 @@ void CtrBattleHud_BoxCreated(unsigned char healthboxSpriteId, unsigned char batt
     slot->gender = 2;
     MarkAll(slot);
     box->used = true;
+    box->player = kind != CTR_HUD_SINGLE_OPPONENT && kind != CTR_HUD_DOUBLE_OPPONENT;
     box->boxTile = left->oam.tileNum;
     box->boxTiles = (kind == CTR_HUD_SINGLE_PLAYER || kind == CTR_HUD_SINGLE_OPPONENT || kind == CTR_HUD_SAFARI) ? 128 : 64;
     if (kind == CTR_HUD_SAFARI)

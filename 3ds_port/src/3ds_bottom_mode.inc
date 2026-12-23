@@ -59,10 +59,15 @@ static bool8 RemotePcChallengeMap(void)
     }
 }
 
-static bool8 RemotePcAvailable(void)
+static bool8 RemotePcAllowed(void)
 {
     return CtrExtras_Get("remote_pc") && FlagGet(FLAG_SYS_POKEMON_GET)
-        && FieldIdle() && CtrStartMenu_Available() && !RemotePcChallengeMap() && !GetSafariZoneFlag();
+        && CtrStartMenu_Available() && !RemotePcChallengeMap() && !GetSafariZoneFlag();
+}
+
+static bool8 RemotePcAvailable(void)
+{
+    return RemotePcAllowed() && FieldIdle();
 }
 
 /* A field message box is up (field_message_box.c), as when a person talks. */
@@ -382,6 +387,18 @@ static void BeginSession(bool8 battle)
     sSession.awaitMenu = FALSE;
     sSession.battle = battle;
     sSession.frames = sSession.away = 0;
+}
+
+static bool8 sBoxesUp;
+
+/* The PC's boxes and what they open, until the field is back: on the top
+ * screen where that is the only one (CtrBottom_Vanilla, CtrBottom_PanelShown). */
+static void UpdateBoxesUp(void)
+{
+    if (CtrStorage_Active())
+        sBoxesUp = TRUE;
+    else if (gMain.callback2 == CB2_Overworld && !gPaletteFade.active && !sSession.active)
+        sBoxesUp = FALSE;
 }
 
 /*

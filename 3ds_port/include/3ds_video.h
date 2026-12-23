@@ -38,6 +38,42 @@ extern unsigned short gDisplayWidth;
  * the top one (CtrBottom_PanelShown), and the PC's boxes are on the top
  * screen as on the GBA. Never on a 3DS. */
 int CtrVideo_SingleScreen(void);
+/*
+ * The single screen's start menu (3ds_bottom_startmenu.inc): its picture and
+ * the plate beside it (the Safari Balls left), RGBA rows from the top with
+ * the colour already multiplied by the alpha, laid over the top screen - the
+ * menu down its right side, the plate in its top left corner. `fresh`: the
+ * pixels changed since the last call. `margin`: the room round the plates in
+ * both, for their shadow. picture NULL: nothing is shown.
+ */
+typedef struct
+{
+    const uint32_t *menu, *info;
+    int menuW, menuH, infoW, infoH, margin;
+} CtrStartMenuPicture;
+void CtrVideo_StartMenu(const CtrStartMenuPicture *picture, bool fresh);
+/*
+ * The single screen's battle menu (3ds_bottom_battletop.inc), called every
+ * frame it is up: pixels as above, w x h, in the top screen's bottom right
+ * corner. The player's info boxes move up and the text box ends short of it meanwhile. pixels
+ * NULL: no menu.
+ */
+void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh);
+/*
+ * The window an entry of that menu opens (3ds_bottom_window.inc), beside its
+ * plates: the part (x, y, w, h) of the bottom screen's canvas, with what the
+ * compositor draws there, inside a frame. `frame`: RGBA rows from the top, w +
+ * 2 margin wide and h + 2 margin tall, the colour multiplied by the alpha, of
+ * what is not the canvas; `inside`: how much of the canvas each of those
+ * pixels shows, 0 to 255. Both stay as they are. NULL: no window.
+ */
+typedef struct
+{
+    const uint32_t *frame;
+    const uint8_t *inside;
+    int x, y, w, h, margin;
+} CtrMenuWindowPicture;
+void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture);
 #define CTR_GAME_HEIGHT 240
 
 /*
@@ -603,13 +639,20 @@ void CtrVideo_SetLineWindowInside(const uint16_t *values);
 void CtrVideo_SetFieldLight(bool on, int x, int y, int radius);
 /* Where a game screen's 240x160 picture sits on the bottom screen, 1:1: the
  * window 3ds_bottom_ui.c frames. Everything else there is its canvas. */
-#define CTR_BOTTOM_WIN_X 40
 #define CTR_BOTTOM_WIN_Y 40
 /* Its row on the screen, which is what the picture and the touches use. The
  * views - the window's frame among them - are laid out for the 3DS's 240 rows
  * and drawn half a taller canvas's extra rows lower (3ds_bottom.h,
  * CTR_BOTTOM_EXTRA: 40 on the Thor's 280, none on the 3DS). */
+#ifdef PLATFORM_ANDROID
+/* A single screen's menu window has it elsewhere (3ds_bottom_window.inc). */
+extern int gCtrBottomWinX, gCtrBottomWinScreenY;
+#define CTR_BOTTOM_WIN_X gCtrBottomWinX
+#define CTR_BOTTOM_WIN_SCREEN_Y gCtrBottomWinScreenY
+#else
+#define CTR_BOTTOM_WIN_X 40
 #define CTR_BOTTOM_WIN_SCREEN_Y (CTR_BOTTOM_WIN_Y + CTR_BOTTOM_EXTRA / 2)
+#endif
 /* Whether the last frame drew a game screen into the bottom screen's window:
  * the PokéNav, the bag, the party menu, the Pokédex, the boxes. */
 bool CtrVideo_BottomInUse(void);

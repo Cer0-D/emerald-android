@@ -72,6 +72,7 @@ static Plan sPlan;
 static u8 sLivePartyCursor;
 static u8 sLivePartyHandoff = PARTY_SIZE;
 static u16 sLivePartyHandoffFrames;
+static bool8 sPanelStay;
 static u8 sScreen = SCR_POKEMON;
 static u8 gPlayerPartyCount;
 static struct Pokemon { u16 species; } gPlayerParty[PARTY_SIZE];

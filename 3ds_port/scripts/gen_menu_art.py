@@ -23,6 +23,10 @@ so that edge's mint glow is covered too.
 With --top, the same backdrop 400 wide for a panel the bottom screen's code
 draws on the top screen (the Rental Pokemon's): no strip, no dock, the
 emerald in the middle (romfs/bottom/menu_top.bin).
+
+With --window, the inside of the single screen's menu window
+(3ds_bottom_window.inc), 296x220: the same light emerald, the dock's dark band
+as a 20-row foot for the buttons' hints (romfs/bottom/window.bin).
 """
 import argparse
 import math
@@ -140,6 +144,20 @@ def backdrop(dock=True):
     return p.im.resize((W, H), Image.LANCZOS)
 
 
+WINDOW_W, WINDOW_H, WINDOW_FOOT = 296, 220, 20
+
+
+def window_backdrop():
+    """The menu window's inside: the backdrop bare, over the dock's band."""
+    global W, H, TOP, DOCK_Y
+    W, H, TOP = WINDOW_W, WINDOW_H, True
+    im = backdrop()
+    TOP, DOCK_Y = False, H - WINDOW_FOOT
+    top = DOCK_Y - 3    # the edge's glow reaches this far over it
+    im.paste(backdrop().crop((0, top, W, H)), (0, top))
+    return im
+
+
 def element(ident, pixels, y0):
     raw = bytearray(struct.pack("<BBhhHH", ident, 8, 0, y0, W, H - y0))
     for x in range(W):
@@ -166,8 +184,17 @@ def main():
     ap.add_argument("--height", type=int, default=240,
                     help="the canvas' height (CTR_BOTTOM_HEIGHT): 280 on Android, the dock at its foot")
     ap.add_argument("--top", action="store_true", help="400 wide, without the strip and the dock")
+    ap.add_argument("--window", action="store_true", help="the single screen's menu window, 296x220")
     args = ap.parse_args()
     global W, TOP
+    if args.window:
+        im = window_backdrop()
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_bytes(MAGIC + struct.pack("<H", 1) + element(ID_BACKDROP, im.load(), 0))
+        if args.png:
+            im.save(args.png)
+        print("menu art: %s" % args.output)
+        return
     if args.top:
         W, TOP = 400, True
     else:

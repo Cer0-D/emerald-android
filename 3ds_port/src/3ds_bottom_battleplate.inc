@@ -63,6 +63,16 @@
 #endif
 #define CANCEL_W 152
 #define CANCEL_H 26
+/* The small plates on a single screen's top one (3ds_bottom_battletop.inc),
+ * gen_battle_art.py's TOP_SHAPES. */
+#define TOP_PLATE_H 28
+#define TOP_FIGHT_W_FULL 204
+#define TOP_FIGHT_W_WIDE 145
+#define TOP_BALL_W 56
+#define TOP_BAG_W 68
+#define TOP_RUN_W 60
+#define TOP_MON_W 70
+#define TOP_MOVE_W 100
 /* FIGHT's Rayquaza, from the plate's right, down its middle. */
 #define FIGHT_RAY_DY ((ACT_H - 74) / 2)
 
@@ -158,9 +168,12 @@ static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
 {
     const BtaElem *e = &sBta.e[id];
     bool8 wide = id >= BTA_FIGHT_WIDE && id < BTA_FIGHT_WIDE + 3, full = id >= BTA_FIGHT_FULL && id < BTA_FIGHT_FULL + 3;
-    u8 clip = wide ? BTA_CLIP_FIGHT_WIDE : BTA_CLIP_FIGHT_FULL;
+    bool8 top = id >= BTA_TOP_FIGHT_FULL && id < BTA_TOP_BALL, topWide = top && id >= BTA_TOP_FIGHT_WIDE;
+    u8 clip = topWide ? BTA_CLIP_TOP_FIGHT_WIDE : top ? BTA_CLIP_TOP_FIGHT_FULL
+            : wide ? BTA_CLIP_FIGHT_WIDE : BTA_CLIP_FIGHT_FULL;
     int sink = (wide && id - BTA_FIGHT_WIDE == BTA_PRESSED) || (full && id - BTA_FIGHT_FULL == BTA_PRESSED) ? BTA_SINK : 0;
-    int plateW = wide ? FIGHT_W_WIDE : FIGHT_W_FULL;
+    int plateW = topWide ? TOP_FIGHT_W_WIDE : top ? TOP_FIGHT_W_FULL : wide ? FIGHT_W_WIDE : FIGHT_W_FULL;
+    int rayDy = top ? (TOP_PLATE_H - 74) / 2 : FIGHT_RAY_DY;
     const Rgb body = Shade(sHueFight, 82), lines = Shade(sHueFight, 66);
 
     if (!resume)
@@ -199,9 +212,9 @@ static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
 
                 al = e->alpha[q];
                 /* FIGHT's watermark, over the colour, inside it. */
-                if (wide || full)
+                if (wide || full || top)
                 {
-                    int px = e->x + i, py = e->y + j, rx = px - (plateW - 84), ry = py - (sink - 1) - FIGHT_RAY_DY;
+                    int px = e->x + i, py = e->y + j, rx = px - (plateW - 84), ry = py - (sink - 1) - rayDy;
 
                     if (rx >= 0 && ry >= 0 && rx < RAY_SIZE && ry < RAY_SIZE)
                     {
