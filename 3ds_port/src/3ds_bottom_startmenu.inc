@@ -365,8 +365,15 @@ static void SetWindowLayout(bool8 in)
  */
 static void WindowFrame(u8 mode)
 {
-    bool8 in = sMw, window, plates;
+    bool8 in = sMw, window, plates, covered = sUpdateShown && !CtrBottom_NewMenus();
 
+    /* The main menu's: its card, or OPTION's page (MainMenuFrame has the buttons). */
+    if (sMainMenu.up)
+    {
+        SetWindowLayout(TRUE);
+        CtrVideo_MenuWindow(sMainMenu.saved || sMenuOptions ? WindowPicture() : NULL);
+        return;
+    }
     if (!sPanelFromMenu || !sInGame || !CtrBottom_NewMenus() || CtrVideo_BottomWhole())
         in = FALSE;
     else if (mode == MODE_PAD || mode == MODE_NAMING || mode == MODE_STORAGE || mode == MODE_DEX_CAUGHT
@@ -377,11 +384,11 @@ static void WindowFrame(u8 mode)
     SetWindowLayout(in);
     if (mode != MODE_FIELD || !sPanelVeil)
         sWinSection = SCR_COUNT;        /* there */
-    window = sMw && !sUpdateShown && (!sPanelVeil || sWinSection < SCR_COUNT);
+    window = sMw && !covered && (!sPanelVeil || sWinSection < SCR_COUNT);
     CtrVideo_MenuWindow(window ? WindowPicture() : NULL);
     if (sStartMenuShown)
         return;
-    plates = sMenuView.count && !sUpdateShown
+    plates = sMenuView.count && !covered
           && (window || sMenuReopen || sMenuChosen < SCR_COUNT
               || (sPanelVeil && sPanelFromMenu && sPanelQuit != PANEL_QUIT_GAME));
     if (plates)

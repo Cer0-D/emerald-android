@@ -11,7 +11,9 @@
  * screen shows, darkened under it, as a picture of its own in the screen's
  * place (AndroidVideo_BottomOverlay): the screen below keeps drawing as ever,
  * untouched, and is back as it was when the window goes. On a single screen
- * it is the bottom screen's window that shows it (CtrBottom_PanelShown).
+ * with its own menus it is alone in the middle, over the game or whatever menu
+ * is up, darkened (CtrVideo_Popup), and takes the buttons only; without them
+ * the bottom screen's window shows it (CtrBottom_PanelShown).
  *
  * Its buttons take taps, and LEFT / RIGHT, A and B; meanwhile the game sees
  * none (CtrBottom_FilterKeys), and the A or B that closes it is kept from
@@ -31,6 +33,9 @@
 #define UPD_BUTTON_Y (UPD_Y + UPD_H - UPD_BUTTON_H - 8)
 #define UPD_LINE_H 13
 #define UPD_BAR_H 12
+#define UPD_MARGIN 8        /* room round it for its shadow, as a picture of its own */
+#define UPD_PIC_W (UPD_W + 2 * UPD_MARGIN)
+#define UPD_PIC_H (UPD_H + 2 * UPD_MARGIN)
 #define UPD_SETTLE 30       /* frames before its buttons take a press */
 
 enum { UPD_BUTTON_NONE = -1, UPD_BUTTON_LEFT, UPD_BUTTON_RIGHT };
@@ -211,23 +216,13 @@ static void UpdBody(char *out, size_t size)
     snprintf(out, size, "%s", f);
 }
 
-/* The window, into its own canvas: the screen darkened, the window on it. */
-static void DrawUpdate(void)
+/* The window itself, on what is there. */
+static void DrawUpdateBox(void)
 {
     static u8 text[512];
     char body[400];
-    u16 *dst = sDst;
-    int ox = sOX, oy0 = sOY, cx0 = sClipX0, cy0 = sClipY0, cx1 = sClipX1, cy1 = sClipY1;
     int top = UPD_Y + 6 + UPD_TITLE_H + 6, bottom = UPD_BUTTON_Y - 4, room, lines, oy;
     const char *title = UpdTitle();
-
-    for (int i = 0; i < W * H; ++i)
-        sUpdCanvas[i] = (sCanvas[i] >> 1) & 0x7BEF;
-    sDst = sUpdCanvas;
-    sOX = sOY = 0;
-    sClipX0 = sClipY0 = 0;
-    sClipX1 = W;
-    sClipY1 = H;
 
     Plate(UPD_X, UPD_Y, UPD_W, UPD_H, sCreamPlate, PLATE_STATE_NORMAL);
     oy = PlateEx(UPD_X + 6, UPD_Y + 6, UPD_W - 12, UPD_TITLE_H,
@@ -270,14 +265,58 @@ static void DrawUpdate(void)
     UpdButton(UPD_BUTTON_LEFT);
     if (UpdTwoButtons())
         UpdButton(UPD_BUTTON_RIGHT);
+}
 
+/* Into its own canvas: the bottom screen darkened, the window on it. */
+static void DrawUpdate(void)
+{
+    u16 *dst = sDst;
+    int ox = sOX, oy = sOY, cx0 = sClipX0, cy0 = sClipY0, cx1 = sClipX1, cy1 = sClipY1;
+
+    for (int i = 0; i < W * H; ++i)
+        sUpdCanvas[i] = (sCanvas[i] >> 1) & 0x7BEF;
+    sDst = sUpdCanvas;
+    sOX = sOY = 0;
+    sClipX0 = sClipY0 = 0;
+    sClipX1 = W;
+    sClipY1 = H;
+    DrawUpdateBox();
     sDst = dst;
     sOX = ox;
-    sOY = oy0;
+    sOY = oy;
     sClipX0 = cx0;
     sClipY0 = cy0;
     sClipX1 = cx1;
     sClipY1 = cy1;
+}
+
+static bool8 DrawUpdatePopup(const void *unused)
+{
+    int ox = sOX, oy = sOY;
+
+    sOX = UPD_MARGIN - UPD_X;
+    sOY = UPD_MARGIN - UPD_Y;
+    DrawUpdateBox();
+    sOX = ox;
+    sOY = oy;
+    return TRUE;
+}
+
+/* The single screen's: the window alone, over the darkened game. */
+static void ShowUpdatePopup(bool8 fresh)
+{
+    static u32 pic[UPD_PIC_W * UPD_PIC_H];
+    static CtrUpdateView drawn;
+    static u8 drawnSel;
+
+    fresh = fresh || drawnSel != sUpdSel || memcmp(&drawn, &sUpd, sizeof(drawn)) != 0;
+    if (fresh)
+    {
+        drawn = sUpd;
+        drawnSel = sUpdSel;
+        OverlayPicture(DrawUpdatePopup, NULL, pic, UPD_PIC_W, UPD_PIC_H);
+    }
+    CtrVideo_Popup(pic, UPD_PIC_W, UPD_PIC_H, UPD_MARGIN, fresh);
 }
 
 static s8 UpdButtonAt(int tx, int ty)
@@ -308,7 +347,9 @@ static void UpdActivate(u8 which)
 static bool8 UpdateFrame(void)
 {
     const CtrInput *in = CtrInput_Get();
-    bool8 shown = CtrUpdate_Get(&sUpd);
+    bool8 shown = CtrUpdate_Get(&sUpd), popup = CtrBottom_NewMenus();
+    static bool8 wasPopup;
+    bool8 fresh = !sUpdateShown || !wasPopup;
 
     if (!shown)
     {
@@ -316,6 +357,7 @@ static bool8 UpdateFrame(void)
         {
             /* Gone: the screen as it is, the closing press kept from the game. */
             AndroidVideo_BottomOverlay(NULL);
+            CtrVideo_Popup(NULL, 0, 0, 0, FALSE);
             sUpdateShown = FALSE;
             sUpdPress = UPD_BUTTON_NONE;
             sSwallow = TRUE;
@@ -336,6 +378,19 @@ static bool8 UpdateFrame(void)
     sUpdateShown = TRUE;
     if (sUpdAge < UPD_SETTLE)
         sUpdAge++;
+    else if (popup)
+    {
+        sUpdPress = UPD_BUTTON_NONE;
+        if ((in->down & (DPAD_LEFT | DPAD_RIGHT)) && UpdTwoButtons())
+        {
+            sUpdSel = !sUpdSel;
+            PlaySE(SE_SELECT);
+        }
+        else if (in->down & A_BUTTON)
+            UpdActivate(sUpdSel);
+        else if (in->down & B_BUTTON)
+            UpdActivate(UpdTwoButtons() ? UPD_BUTTON_RIGHT : UPD_BUTTON_LEFT);
+    }
     else
     {
         if (in->touchActive)
@@ -369,6 +424,14 @@ static bool8 UpdateFrame(void)
     CtrUpdate_Get(&sUpd);
     if (sUpd.state == CTR_UPDATE_NONE)
         return TRUE;   /* closed by this press: gone next frame */
+    wasPopup = popup;
+    if (popup)
+    {
+        AndroidVideo_BottomOverlay(NULL);
+        ShowUpdatePopup(fresh);
+        return TRUE;
+    }
+    CtrVideo_Popup(NULL, 0, 0, 0, FALSE);
     DrawUpdate();
     AndroidVideo_BottomOverlay(sUpdCanvas);
     return TRUE;

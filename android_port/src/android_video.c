@@ -2742,7 +2742,7 @@ static void DrawStartMenu(int w, int h, float place[8])
     PlaceTop(w, h, &px, &py, &vw, &vh);
     k = (float)vh / TOP_H;
     x = (px + vw < w ? px + vw : w) - sMenu.menuW * k;
-    y = py > 0 ? py : 0;
+    y = (py > 0 ? py : 0) + sMenu.menuY * k;
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUniform1i(sURotate, 3);
@@ -2751,6 +2751,7 @@ static void DrawStartMenu(int w, int h, float place[8])
     if (sMenu.info)
     {
         x = px > 0 ? px : 0;
+        y = py > 0 ? py : 0;
         MenuQuad(&sMenuInfoTex, sMenu.info, sMenu.infoW, sMenu.infoH, sMenu.infoH, w, h, x, y, k);
         MenuPlates(place + 4, sMenu.infoW, sMenu.infoH, w, h, x, y, k);
     }
@@ -2875,6 +2876,140 @@ static const uint32_t *WindowPixels(int pw, int ph)
     return out;
 }
 
+/*
+ * The single screen's main menu (3ds_bottom_mainmenu.inc): the title's art in
+ * place of the game's picture, under the plates and the window above, and the
+ * game's fade over them all.
+ */
+static CtrMainMenuPicture sMain;
+static bool sMainShown;
+
+void CtrVideo_MainMenu(const CtrMainMenuPicture *picture)
+{
+    sMainShown = picture != NULL;
+    if (picture)
+        sMain = *picture;
+}
+
+/* A picture that never changes, to its texture the first time. */
+static void StillTexture(GLuint *tex, const uint32_t *pixels, int w, int h)
+{
+    if (!*tex)
+    {
+        *tex = Texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    }
+    glBindTexture(GL_TEXTURE_2D, *tex);
+}
+
+static void PictureRect(int w, int h, float x, float y, float vw, float vh)
+{
+    glUniform1i(sURotate, 3);
+    glUniform4f(sURect, 2.0f * x / w - 1.0f, 1.0f - 2.0f * (y + vh) / h,
+                2.0f * (x + vw) / w - 1.0f, 1.0f - 2.0f * y / h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* Whether the window fits beside the plates (DrawMenuWindow). */
+static bool MainCardFits(int w, int h)
+{
+    int px, py, vw, vh, left, right;
+    float k;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    left = px > 0 ? px : 0;
+    right = px + vw < w ? px + vw : w;
+    return right - left - (sMenu.menuW - sMenu.margin) * k >= (sWindow.w + 2) * k;
+}
+
+/* Rayquaza, whole pixels as large as cover the display, a little under its
+ * middle; the logo in the window's place, as large as the menu's pixels. */
+#define MAIN_LOGO_Y 51
+static void DrawMainBack(int w, int h, bool window)
+{
+    static GLuint backTex, logoTex;
+    int px, py, vw, vh, left, right;
+    float k;
+
+    glDisable(GL_BLEND);
+    SolidRect(w, h, 0, 0, w, h, 0, 0, 0, 1);
+    if (sMain.back)
+    {
+        k = (float)w / sMain.backW > (float)h / sMain.backH ? (float)w / sMain.backW : (float)h / sMain.backH;
+        StillTexture(&backTex, sMain.back, sMain.backW, sMain.backH);
+        PictureRect(w, h, (w - sMain.backW * k) * 0.5f, (h - sMain.backH * k) * 0.75f, sMain.backW * k, sMain.backH * k);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        SolidRect(w, h, 0, 0, w, h, 0, 0, 0, sMain.dark / 255.0f);
+    }
+    if (sMain.logo && !window)
+    {
+        PlaceTop(w, h, &px, &py, &vw, &vh);
+        k = (float)vh / TOP_H;
+        left = px > 0 ? px : 0;
+        right = (px + vw < w ? px + vw : w) - (int)((sMenu.menuW - sMenu.margin) * k);
+        StillTexture(&logoTex, sMain.logo, sMain.logoW, sMain.logoH);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        PictureRect(w, h, (float)(int)(left + (right - left - sMain.logoW * k) * 0.5f),
+                    (float)(int)((py > 0 ? py : 0) + MAIN_LOGO_Y * k), sMain.logoW * k, sMain.logoH * k);
+    }
+    glDisable(GL_BLEND);
+}
+
+/* The window over everything (the update's, 3ds_bottom_update.inc). */
+#define POPUP_DARK 0.5f
+static const uint32_t *sPopup;
+static int sPopupW, sPopupH, sPopupMargin;
+static bool sPopupFresh;
+static GLuint sPopupTex;
+
+void CtrVideo_Popup(const uint32_t *pixels, int w, int h, int margin, bool fresh)
+{
+    sPopup = pixels;
+    if (!pixels)
+        return;
+    sPopupW = w;
+    sPopupH = h;
+    sPopupMargin = margin;
+    sPopupFresh |= fresh;
+}
+
+static void DrawPopup(int w, int h, float place[4])
+{
+    int px, py, vw, vh;
+    float k, x, y;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    x = (float)(int)((w - sPopupW * k) * 0.5f);
+    y = (float)(int)((h - sPopupH * k) * 0.5f);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    SolidRect(w, h, 0, 0, w, h, 0, 0, 0, POPUP_DARK);
+    if (!sPopupTex)
+    {
+        sPopupTex = Texture(sPopupW, sPopupH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        sPopupFresh = true;
+    }
+    glBindTexture(GL_TEXTURE_2D, sPopupTex);
+    if (sPopupFresh)
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sPopupW, sPopupH, GL_RGBA, GL_UNSIGNED_BYTE, sPopup);
+        sPopupFresh = false;
+    }
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    PictureRect(w, h, x, y, sPopupW * k, sPopupH * k);
+    glDisable(GL_BLEND);
+    place[0] = (x + sPopupMargin * k) / w;
+    place[1] = (y + sPopupMargin * k) / h;
+    place[2] = (x + (sPopupW - sPopupMargin) * k) / w;
+    place[3] = (y + (sPopupH - sPopupMargin) * k) / h;
+}
+
 /* FALSE: no room for the plates beside it. */
 static bool DrawMenuWindow(int w, int h, float place[4])
 {
@@ -2973,14 +3108,35 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
 
         if (sSingle && !sPanelShown)
         {
-            bool plates = sMenuShown;
+            bool plates = sMenuShown, window = sWindowShown;
 
-            if (sWindowShown)
+            if (sMainShown)
+            {
+                if (window && sMain.card && !MainCardFits(w, h))
+                    window = false;
+                DrawMainBack(w, h, window);
+            }
+            if (window)
                 plates = DrawMenuWindow(w, h, place + 4);
             if (plates)
                 DrawStartMenu(w, h, place);
             else if (sBattleMenu)
                 DrawBattleMenu(w, h, place);
+            if (sMainShown && sMain.fade > 0)
+            {
+                float to = sMain.white ? 1.0f : 0.0f;
+
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                SolidRect(w, h, 0, 0, w, h, to, to, to, sMain.fade / 16.0f);
+                glDisable(GL_BLEND);
+            }
+        }
+        /* The buttons on the screen fade over the popup alone, meanwhile. */
+        if (sSingle && sPopup)
+        {
+            memset(place, 0, sizeof(place));
+            DrawPopup(w, h, place + 4);
         }
         MenuPlaced(place);
     }

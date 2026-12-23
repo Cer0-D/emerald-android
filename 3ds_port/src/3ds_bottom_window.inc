@@ -230,12 +230,21 @@ static void GameHints(const ViewState *s, Hints *h);
 /* What the buttons do in the section on show. */
 static void WindowHints(const ViewState *s, Hints *h)
 {
-    if (s->native || s->mode != MODE_FIELD)
+    u8 screen = s->mainMenu ? SCR_OPTION : s->screen;
+
+    if (s->mainMenu && !s->menuOptions)
+    {
+        AddHint(h, "A", HINT_CHOOSE);
+        AddHint(h, "B", CTR_TEXT("TITLE SCREEN", "PANTALLA DE TÍTULO", "ÉCRAN TITRE", "SCHERMATA TITOLO", "TELA DE TÍTULO",
+                                 "TITELBILDSCHIRM", "タイトル"));
+        return;
+    }
+    if (s->native || (s->mode != MODE_FIELD && !s->mainMenu))
     {
         GameHints(s, h);
         return;
     }
-    switch (s->screen)
+    switch (screen)
     {
     case SCR_MAP:
         if (s->mapFly)
@@ -368,6 +377,21 @@ static void DrawWindowFoot(const ViewState *s)
 /* ------------------------------------------------------------------------ */
 /* The header                                                               */
 /* ------------------------------------------------------------------------ */
+
+/* The main menu's: where the saved game goes on, or OPTION; no clock, as no
+ * game runs yet. */
+static void DrawMainMenuHeader(const ViewState *s)
+{
+    u8 name[32];
+    const u8 *title = name;
+    int oy = PlateEx(AREA_X, HEAD_Y, AREA_W, HEAD_H, sLight, PLATE_STATE_NORMAL, AREA_W - 10, 30, PlateCut(HEAD_H), 0);
+
+    if (s->menuOptions)
+        title = SectionName(SCR_OPTION);
+    else
+        GetMapName(name, s->mapsec, 0);
+    TextIn(title, AREA_X, oy, AREA_W - 8, HEAD_H, &sNormal, 'l', STYLE_INK, 7);
+}
 
 /* The title and the clock as on the bottom screen; on the map with AREA WILD
  * LIST on, its two pages in the clock's place. */

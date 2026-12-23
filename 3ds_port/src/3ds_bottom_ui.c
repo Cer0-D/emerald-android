@@ -468,6 +468,7 @@ typedef struct
     u8 title;                         /* MODE_OFF on the title screen */
     u8 dim;                           /* MODE_OFF from the main menu to the field: the idle backdrop */
     u8 menuOptions;                   /* MODE_OFF with OPTION chosen on the main menu: that page alone */
+    u8 mainMenu;                      /* the single screen's main menu: the card or that page, in the window */
     u16 enabled;                      /* bit per section */
     /* Whether the dock and the header are on screen (not under the game's
      * screen opened from a shop or the PC); in a battle's party menu or bag
@@ -768,6 +769,19 @@ static u8 sMenuReopenWait;
 static u8 sMenuChosen = SCR_COUNT;
 /* A screen of the game's own on its way to the menu window: its section. */
 static u8 sWinSection = SCR_COUNT;
+/* The single screen's main menu (3ds_bottom_mainmenu.inc): up, and for how
+ * many frames more without a word from the game; whether there is a saved
+ * game, and its card; the fade over it all; `still`, OPTION on its way in or
+ * out, without one. */
+static struct
+{
+    bool8 up, saved, still, white;
+    u8 hold, fade;
+    u8 place, gender, hasDex, stars, badges, minutes;
+    u16 id, dex, hours;
+    u32 money;
+    u8 name[PLAYER_NAME_LENGTH + 1];
+} sMainMenu;
 /* R in it: the Remote PC, once the field is free. */
 static bool8 sMenuRemotePc;
 static void MenuWindowBack(bool8 menu);
@@ -909,6 +923,7 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_windowkeys.inc"
 #include "3ds_bottom_focus.inc"
 #include "3ds_bottom_startmenu.inc"
+#include "3ds_bottom_mainmenu.inc"
 #include "3ds_bottom_update.inc"
 
 /* ------------------------------------------------------------------------ */
@@ -1358,6 +1373,7 @@ void CtrBottom_Frame(void)
     StartMenuFrame(mode);
     BattleTopFrame();
     PanelLatch(mode);
+    MainMenuFrame(mode);
     WindowFrame(mode);
     SaveTick();
     OpenAsked(mode);
@@ -1593,8 +1609,9 @@ bool CtrBottom_PanelShown(void)
 {
     if (!CtrVideo_SingleScreen())
         return false;
-    /* The update's window, wherever the game is. */
-    if (sUpdateShown)
+    /* The update's window, wherever the game is; with the single screen's own
+     * menus it is a picture of its own (CtrVideo_Popup). */
+    if (sUpdateShown && !CtrBottom_NewMenus())
         return true;
     /* The menu's own window has the section (CtrVideo_MenuWindow). */
     if (sMw)

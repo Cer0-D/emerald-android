@@ -263,7 +263,22 @@ static void Render(const ViewState *s)
     sOX = 0;
     sOY = 0;
 
-    if (s->mode == MODE_OFF && s->menuOptions)
+    if (s->mode == MODE_OFF && s->mainMenu)
+    {
+        /* The single screen's main menu: the saved game's card, or OPTION's page. */
+        CopyCache(CACHE_WINDOW);
+        phase[1] = CtrPlatform_Ticks();
+        sOY = VIEW_OY;
+        if (s->menuOptions)
+            DrawOptions(s);
+        else
+            DrawTrainerCard(s);
+        sOY = 0;
+        DrawMainMenuHeader(s);
+        DrawWindowFoot(s);
+        phase[2] = CtrPlatform_Ticks();
+    }
+    else if (s->mode == MODE_OFF && s->menuOptions)
     {
         /* OPTION on the main menu: that page alone, no dock and no header. */
         CopyCache(CACHE_MENU);

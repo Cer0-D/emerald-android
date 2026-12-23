@@ -1055,6 +1055,21 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     {
         s->title = CtrTitleScreen_RayquazaBg() >= 0;
         s->dim = sPreField && !s->title;
+        s->mainMenu = sMainMenu.up;
+        if (sMainMenu.up && !sMenuOptions)
+        {
+            s->mapsec = sMainMenu.place;
+            StringCopy(s->name, sMainMenu.name);
+            s->id = sMainMenu.id;
+            s->money = sMainMenu.money;
+            s->hours = sMainMenu.hours;
+            s->minutes = sMainMenu.minutes;
+            s->hasDex = sMainMenu.hasDex;
+            s->dex = sMainMenu.dex;
+            s->stars = sMainMenu.stars;
+            s->badges = sMainMenu.badges;
+            s->gender = sMainMenu.gender;
+        }
         /* OPTION chosen on the main menu: the OPTIONS page has the screen to
          * itself, so none of the menus below is read for it. */
         if (sMenuOptions)

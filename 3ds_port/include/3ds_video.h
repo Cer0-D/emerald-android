@@ -50,6 +50,7 @@ typedef struct
 {
     const uint32_t *menu, *info;
     int menuW, menuH, infoW, infoH, margin;
+    int menuY;          /* the menu's rows below the top */
 } CtrStartMenuPicture;
 void CtrVideo_StartMenu(const CtrStartMenuPicture *picture, bool fresh);
 /*
@@ -74,6 +75,27 @@ typedef struct
     int x, y, w, h, margin;
 } CtrMenuWindowPicture;
 void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture);
+/*
+ * The single screen's main menu (3ds_bottom_mainmenu.inc), every frame it is
+ * up: `back` in place of the game's picture, covering the screen, `dark` of
+ * 255 towards black; `logo` where the window would be, with none. The plates
+ * and the window go over it, and over them all the game's fade, 0 to 16, to
+ * black or white. Pixels as above; they stay as they are. `card`: the window
+ * is only for show, so with no room for both the plates stay. NULL: gone.
+ */
+typedef struct
+{
+    const uint32_t *back, *logo;
+    int backW, backH, logoW, logoH, dark, fade;
+    bool white, card;
+} CtrMainMenuPicture;
+void CtrVideo_MainMenu(const CtrMainMenuPicture *picture);
+/*
+ * A window over everything on a single screen (the update's), in the middle,
+ * the rest darkened: pixels as above, w x h with `margin` round the window for
+ * its shadow. pixels NULL: none.
+ */
+void CtrVideo_Popup(const uint32_t *pixels, int w, int h, int margin, bool fresh);
 #define CTR_GAME_HEIGHT 240
 
 /*
