@@ -1644,6 +1644,11 @@ static bool BottomWholeScreen(unsigned screen)
 {
     if (sSingle && CtrBottom_Vanilla())
         return false;
+    /* These have the menu window: drawn there, or their picture in it. */
+    if ((screen == CTR_CENTRED_SHOP || screen == CTR_CENTRED_TRADE_MENU || screen == CTR_CENTRED_TRADE
+         || screen == CTR_CENTRED_STORAGE || screen == CTR_CENTRED_SUMMARY)
+        && sSingle && CtrBottom_GameWindows())
+        return false;
     return screen == CTR_CENTRED_STORAGE || screen == CTR_CENTRED_SUMMARY || screen == CTR_CENTRED_BAG_WHOLE
         || screen == CTR_CENTRED_PARTY_WHOLE || screen == CTR_CENTRED_SHOP || screen == CTR_CENTRED_TRADE_MENU
         || screen == CTR_CENTRED_TRADE || screen == CTR_CENTRED_POKEDEX_CAUGHT;
@@ -1781,6 +1786,44 @@ static void RenderBottomWhole(void)
     sBottomDirty = true;
 }
 
+static struct
+{
+    const uint32_t *pixels;
+    int x, y, w, h;
+} sCaption;
+
+void CtrVideo_WindowCaption(const uint32_t *pixels, int x, int y, int w, int h)
+{
+    sCaption.pixels = pixels;
+    sCaption.x = x;
+    sCaption.y = y;
+    sCaption.w = w;
+    sCaption.h = h;
+}
+
+/* The caption over the game's picture: its colour has its alpha in it. */
+static void DrawWindowCaption(void)
+{
+    for (int y = 0; sCaption.pixels && y < sCaption.h; y++)
+        for (int x = 0; x < sCaption.w; x++)
+        {
+            uint32_t c = sCaption.pixels[y * sCaption.w + x], *to, under, out = 0xFF000000u;
+            unsigned through = 255 - (c >> 24);
+
+            if (sCaption.x + x >= GBA_W || sCaption.y + y >= GBA_H)
+                continue;
+            to = &sBottomPicture[(size_t)(sCaption.y + y) * TOP_W + sCaption.x + x];
+            under = *to;
+            for (int s = 0; s < 24; s += 8)
+            {
+                unsigned v = ((c >> s) & 0xFF) + (((under >> s) & 0xFF) * through + 127) / 255;
+
+                out |= (uint32_t)(v > 255 ? 255 : v) << s;
+            }
+            *to = out;
+        }
+}
+
 static void RenderBottomWindow(void)
 {
     /* The frame's rim, light at its top and darker at its foot (its 164 rows). */
@@ -1789,6 +1832,7 @@ static void RenderBottomWindow(void)
     sOut = sBottomPicture;
     RenderPicture(GBA_W, GBA_H, 0, 0);
     sOut = sTop;
+    DrawWindowCaption();
     for (int x = 0; x < GBA_W; x++)
     {
         uint16_t *column = sBottom + (size_t)(CTR_BOTTOM_WIN_X + x) * CTR_BOTTOM_HEIGHT;
@@ -2208,6 +2252,9 @@ static bool BottomWindowScreen(unsigned screen)
         return false;
     if (screen == CTR_CENTRED_POKENAV || screen == CTR_CENTRED_CARD)
         return true;
+    if (screen == CTR_CENTRED_TRADE || screen == CTR_CENTRED_MAIL || screen == CTR_CENTRED_STORAGE
+        || screen == CTR_CENTRED_BLENDER)
+        return sSingle && CtrBottom_GameWindows();
     return !sNativeMenus && (screen == CTR_CENTRED_BAG || screen == CTR_CENTRED_POKEDEX
                              || screen == CTR_CENTRED_PARTY);
 }
@@ -2877,6 +2924,69 @@ static void DrawBattleMenu(int w, int h, float place[4])
     glDisable(GL_BLEND);
 }
 
+/* Plates where the game would have drawn its own (3ds_bottom_choices.inc). */
+static CtrOverlayPicture sPlates;
+static bool sPlatesFresh;
+static GLuint sPlatesTex;
+
+void CtrVideo_Overlay(const CtrOverlayPicture *picture, bool fresh)
+{
+    if (!picture)
+    {
+        sPlates.pixels = NULL;
+        return;
+    }
+    sPlates = *picture;
+    sPlatesFresh |= fresh;
+}
+
+static void DrawOverlay(int w, int h, float place[4])
+{
+    static int texW, texH;
+    int px, py, vw, vh, pw = sPlates.w, ph = sPlates.h;
+    float k, x, y;
+
+    PlaceTop(w, h, &px, &py, &vw, &vh);
+    k = (float)vh / TOP_H;
+    if (sPlates.anchor < 0)
+        x = (px > 0 ? px : 0) + sPlates.x * k;
+    else if (sPlates.anchor > 0)
+        x = (px + vw < w ? px + vw : w) - (sPlates.x + pw) * k;
+    else
+        x = px + vw * 0.5f + sPlates.x * k;
+    y = py + sPlates.y * k;
+    if (sPlatesTex && (texW != pw || texH != ph))
+    {
+        glDeleteTextures(1, &sPlatesTex);
+        sPlatesTex = 0;
+    }
+    if (!sPlatesTex)
+    {
+        texW = pw;
+        texH = ph;
+        sPlatesTex = Texture(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+        sPlatesFresh = true;
+    }
+    glBindTexture(GL_TEXTURE_2D, sPlatesTex);
+    if (sPlatesFresh)
+    {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, sPlates.pixels);
+        sPlatesFresh = false;
+    }
+    place[0] = (x + sPlates.margin * k) / w;
+    place[1] = (y + sPlates.margin * k) / h;
+    place[2] = (x + (pw - sPlates.margin) * k) / w;
+    place[3] = (y + (ph - sPlates.margin) * k) / h;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUniform1i(sURotate, 3);
+    glUniform4f(sURect, 2.0f * x / w - 1.0f, 1.0f - 2.0f * (y + ph * k) / h,
+                2.0f * (x + pw * k) / w - 1.0f, 1.0f - 2.0f * y / h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_BLEND);
+}
+
 /*
  * The window an entry of that menu opens (3ds_bottom_window.inc), left of its
  * plates and as large as they are: a part of the bottom screen's canvas, as
@@ -3173,6 +3283,8 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
                 DrawStartMenu(w, h, place);
             else if (sBattleMenu)
                 DrawBattleMenu(w, h, place);
+            else if (sPlates.pixels && !window)
+                DrawOverlay(w, h, place);
             if (sMainShown && sMain.fade > 0)
             {
                 float to = sMain.white ? 1.0f : 0.0f;
@@ -5241,7 +5353,7 @@ static void StageRender(void)
     sStageMenu = StageCentredFill();
     CornerPrepare();
 
-    if (!sStageMenu && sStage && sStageContest && sSingle)
+    if (!sStageMenu && sStage && sStageContest && CtrContest_GbaPicture())
     {
         /* No second screen for its boxes and its moves: the GBA's picture,
          * whole (ctr_contest_layout.h), magnified to the screen's height. */
@@ -5294,6 +5406,32 @@ static void StageRender(void)
 }
 
 /*
+ * The hall on a single screen with its new menus: the contestants' boxes go
+ * over its right side (3ds_bottom_contestwin.inc). The stage across the whole
+ * screen, at least doubled, its last row over the GBA's text box near the
+ * screen's foot, the floor carried on under it; and the text box 1:1 over the
+ * stage, short of the boxes: its left cap with the message, the cap's last
+ * column carried on, the cap mirrored at its end.
+ */
+static void ComposeContestSingle(void)
+{
+    const float zoom = TOP_W > 2 * GBA_W ? (float)TOP_W / GBA_W : 2.0f, foot = 224.0f, tw = TOP_W, th = TOP_H;
+    const float r0 = 112 - foot / zoom, u = TOP_W / zoom / tw;
+    const float x0 = 5, x1 = TOP_W - 151, y0 = 190, y1 = y0 + 48, x = x0 + CTR_CONTEST_BOXES_X;
+
+    Quad(sOverlayTex, false, QUAD_TEXTURE, 0, 0, TOP_W, foot, 0, r0 / th, u, 112 / th, 1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, 0, foot, TOP_W, TOP_H, 0, 110 / th, u, 111 / th, 1, 1, 1, 1, 1, 1);
+    /* A hair inside the picture's pixels: at this scale some of the screen's
+     * fall right between two, and took the next one's (a letter's edge). */
+    const float e = 0.02f, v0 = (112 + e) / th, v1 = (160 - e) / th;
+
+    Quad(sOverlayTex, false, QUAD_TEXTURE, x0, y0, x, y1, e / tw, v0, (CTR_CONTEST_BOXES_X - e) / tw, v1,
+         1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, x, y0, x1 - 8, y1, 7.5f / tw, v0, 7.5f / tw, v1, 1, 1, 1, 1, 1, 1);
+    Quad(sOverlayTex, false, QUAD_TEXTURE, x1 - 8, y0, x1, y1, (8 - e) / tw, v0, e / tw, v1, 1, 1, 1, 1, 1, 1);
+}
+
+/*
  * The contest hall (ctr_contest_layout.h, 3ds_video.c ContestBlit): the
  * stage, the GBA picture's x 0..200 doubled, sharp, down to where the text
  * box starts; then the text box 1:1 over the bottom 48 lines, from the
@@ -5308,6 +5446,11 @@ static void ComposeContest(void)
     const float vh = (TOP_H - box) / zoom, dx = (TOP_W - vw * zoom) * 0.5f, y = TOP_H - box;
     const float tw = TOP_W, th = TOP_H;
 
+    if (sSingle)
+    {
+        ComposeContestSingle();
+        return;
+    }
     Quad(sOverlayTex, false, QUAD_TEXTURE, dx, 0, dx + vw * zoom, TOP_H - box, 0, 0, vw / tw, vh / th,
          1, 1, 1, 1, 1, 1);
     Quad(sOverlayTex, false, QUAD_TEXTURE, 0, y, CTR_CONTEST_BOXES_X, TOP_H, 0, 112 / th,

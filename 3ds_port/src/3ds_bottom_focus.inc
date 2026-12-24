@@ -19,10 +19,12 @@
 uint16_t CtrBottom_FilterKeys(uint16_t held)
 {
     /* With the single screen's own start menu X is START on the field: it
-     * opens that menu and closes it; and in the naming screen's window, where
-     * START goes to OK. Not as part of the soft reset's chord. */
+     * opens that menu and closes it; in the naming screen's window, where
+     * START goes to OK, and the chat's, which it sends; and in one the game
+     * opened. Not as part of the soft reset's chord. */
     if ((CtrInput_Get()->physicalHeld & CTR_KEY_X)
-        && ((gMain.callback2 == CB2_Overworld && !gMain.inBattle) || CtrNaming_IsOpen())
+        && ((gMain.callback2 == CB2_Overworld && !gMain.inBattle) || CtrNaming_IsOpen() || CtrChat_IsOpen()
+            || (sMw && sWindowAlone && !gMain.inBattle))
         && ((held | START_BUTTON) & CTR_SOFT_RESET_KEYS) != CTR_SOFT_RESET_KEYS && CtrBottom_NewMenus())
         held |= START_BUTTON;
     /* The soft reset's chord reaches the game whatever has the buttons
@@ -196,7 +198,7 @@ static bool8 FieldMenuCancelKeys(u8 mode, u16 down)
 {
     const struct CtrFieldMenuView *v = &sShown.fm;
     bool8 plate = (mode == MODE_FIELD || mode == MODE_PAD || mode == MODE_OFF)
-               && v->count && !sShown.fl.count && !v->locked && !v->yesNo && !v->noCancel;
+               && !CtrBottom_NewMenus() && v->count && !sShown.fl.count && !v->locked && !v->yesNo && !v->noCancel;
 
     /* The menu it was on answered or gone. */
     if (sFmCancel && (!plate || v->serial != sFmCancelSerial))
@@ -268,7 +270,10 @@ static void ProcessKeys(u8 mode)
     if (FieldMenuCancelKeys(mode, down))
         return;
     if (NamingWindow(mode))
+    {
         NamingWindowKeys(down);
+        ChatWindowKeys(down, in->held);
+    }
     if (!ColumnShown(mode))
     {
         if (sFocus != FOCUS_NONE || sInside != INSIDE_NONE)

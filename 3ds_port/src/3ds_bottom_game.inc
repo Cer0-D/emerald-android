@@ -446,9 +446,18 @@ static void DrawGameParty(const ViewState *s)
 
     if (!sMw)
         DrawPartyLead(s, lead);
-    oy = Plate(AREA_X, PARTY_PROMPT_Y, PARTY_LEFT_W, PARTY_PROMPT_H, sCreamPlate, PLATE_STATE_NORMAL);
-    TextLines(v->prompt, AREA_X + 8, oy + 5 + (PARTY_PROMPT_H - 44) / 2, PARTY_LEFT_W - 14, PARTY_LINE, 2, &sNormal,
-              STYLE_INK, TRUE);
+    /* The menu window has CONFIRM there while the cursor is on it. */
+    if (sMw && v->confirm && v->cursor == PARTY_SIZE && v->state == CTR_PARTY_VIEW_LIST)
+    {
+        oy = Plate(AREA_X, PARTY_PROMPT_Y, PARTY_LEFT_W, PARTY_PROMPT_H, sEmerald, PLATE_STATE_FOCUS);
+        TextIn(gMenuText_Confirm, AREA_X, oy, PARTY_LEFT_W, PARTY_PROMPT_H, &sNormal, 'c', STYLE_WHITE, 4);
+    }
+    else
+    {
+        oy = Plate(AREA_X, PARTY_PROMPT_Y, PARTY_LEFT_W, PARTY_PROMPT_H, sCreamPlate, PLATE_STATE_NORMAL);
+        TextLines(v->prompt, AREA_X + 8, oy + 5 + (PARTY_PROMPT_H - 44) / 2, PARTY_LEFT_W - 14, PARTY_LINE, 2, &sNormal,
+                  STYLE_INK, TRUE);
+    }
     if (!sMw)
     {
         /* Choosing a team: CONFIRM and CANCEL side by side, the cursor's
@@ -1127,7 +1136,16 @@ static bool8 BagListShown(const struct CtrBagView *v)
 static void DrawBagPocket(const ViewState *s)
 {
     const struct CtrBagView *v = &s->bv;
-    int x = AREA_X, oy, slot = BagPic(v->female, v->bagFrame), px = x, pw = BAG_LEFT_W;
+    int x = AREA_X, oy, slot, px = x, pw = BAG_LEFT_W;
+
+    /* The Battle Pyramid's has no pockets. */
+    if (v->pyramid)
+    {
+        if (PyramidBagPic(v->pyramidLevel))
+            DrawSprite(sPyramidPic.tiles, 8, 8, x + (BAG_LEFT_W - 64) / 2, GV_Y + (BAG_LIST_H - 64) / 2, sPyramidPic.pal.c);
+        return;
+    }
+    slot = BagPic(v->female, v->bagFrame);
 
     /* The menu window has L and R where the arrows are. */
     if (v->pocketSwitch)
@@ -1267,6 +1285,18 @@ static void DrawBagActions(const ViewState *s)
     }
 }
 
+/* An amount of money, the game's sign before it. */
+static const u8 *MoneyText(u32 amount)
+{
+    static u8 text[2][12];
+    static u8 n;
+    u8 *out = text[n ^= 1];
+
+    out[0] = CHAR_CURRENCY;
+    ConvertIntToDecimalStringN(out + 1, amount, STR_CONV_MODE_LEFT_ALIGN, 6);
+    return out;
+}
+
 /* A plate of the foot's row: its text centred, its hit. */
 static void BagFootButton(const ViewState *s, int x, int w, Rgb colour, const u8 *text, const Font *font, u8 id)
 {
@@ -1283,9 +1313,31 @@ static void BagFootButton(const ViewState *s, int x, int w, Rgb colour, const u8
 static void BagPrompt(const u8 *text, int w)
 {
     int oy = Plate(AREA_X, BAG_FOOT_Y, w, BAG_FOOT_H, sCreamPlate, PLATE_STATE_NORMAL);
-    int lines = TextLines(text, 0, 0, w - 12, 12, 3, &sSmall, STYLE_INK, FALSE);
+    u8 joined[CTR_VIEW_TEXT];
+    int lines;
 
+    /* The window's: broken where this plate ends, not the game's box. */
+    if (sMw)
+        text = Rewrapped(joined, sizeof(joined), text);
+    lines = TextLines(text, 0, 0, w - 12, 12, 3, &sSmall, STYLE_INK, FALSE);
     TextLines(text, AREA_X + 6, oy + (BAG_FOOT_H - 4 - lines * 12) / 2, w - 12, 12, 3, &sSmall, STYLE_INK, TRUE);
+}
+
+/* The menu window's: how many, and what they are worth, bought or sold. */
+#define COUNT_PRICE_W 118
+#define COUNT_PRICE_N 44
+static void DrawCountPrice(const u8 *question, int count, int max, u32 price)
+{
+    int x = AREA_X + AREA_W - COUNT_PRICE_W, oy;
+    u8 text[8] = {CHAR_MULT_SIGN};
+
+    BagPrompt(question, AREA_W - COUNT_PRICE_W - 4);
+    ConvertIntToDecimalStringN(text + 1, count, STR_CONV_MODE_LEADING_ZEROS, max >= 100 ? 3 : 2);
+    oy = Plate(x, BAG_FOOT_Y, COUNT_PRICE_W, BAG_FOOT_H, sLight, PLATE_STATE_FOCUS);
+    TextIn(text, x, oy, COUNT_PRICE_N, BAG_FOOT_H, &sNormal, 'c', STYLE_INK, 2);
+    FillRgb(x + COUNT_PRICE_N, oy + 9, 1, BAG_FOOT_H - 20, sRule);
+    TextIn(MoneyText(price), x + COUNT_PRICE_N, oy, COUNT_PRICE_W - COUNT_PRICE_N, BAG_FOOT_H, &sNormal, 'r',
+           STYLE_GREEN, 10);
 }
 
 static void DrawBagQuantity(const ViewState *s)
@@ -1294,6 +1346,11 @@ static void DrawBagQuantity(const ViewState *s)
     int bx = AREA_X + 100, oy;
     u8 count[8] = {CHAR_MULT_SIGN};
 
+    if (sMw && v->selling)
+    {
+        DrawCountPrice(v->msg, v->count, v->max, v->price);
+        return;
+    }
     /* The menu window has the number alone: the D-pad counts. */
     if (sMw)
     {
@@ -2232,6 +2289,19 @@ static void DrawSectionWait(const ViewState *s)
     IconCentred(icon->tiles, icon->size, 2 * (AREA_X + AREA_W / 2), 2 * (AREA_Y + AREA_H / 2), icon->pal.c, TRUE);
 }
 
+static void DrawGameShop(const ViewState *s);
+static void DrawGameTrade(const ViewState *s);
+static void DrawPcItems(const ViewState *s);
+static void DrawRelearner(const ViewState *s);
+static void DrawPokeblocks(const ViewState *s);
+static void DrawMailbox(const ViewState *s);
+static void DrawDecor(const ViewState *s);
+static void DrawGroup(const ViewState *s);
+static void DrawEasyChatWindow(const ViewState *s);
+static void DrawFactory(const ViewState *s);
+static void DrawBlenderWindow(const ViewState *s);
+static void DrawContestWindow(const ViewState *s);
+
 static void DrawGameView(const ViewState *s)
 {
     switch (s->native)
@@ -2240,6 +2310,18 @@ static void DrawGameView(const ViewState *s)
     case NATIVE_SUMMARY: DrawGameSummary(s); break;
     case NATIVE_BAG: DrawGameBag(s); break;
     case NATIVE_DEX: DrawGameDex(s); break;
+    case NATIVE_SHOP: DrawGameShop(s); break;
+    case NATIVE_TRADE: DrawGameTrade(s); break;
+    case NATIVE_PC_ITEMS: DrawPcItems(s); break;
+    case NATIVE_RELEARNER: DrawRelearner(s); break;
+    case NATIVE_POKEBLOCKS: DrawPokeblocks(s); break;
+    case NATIVE_MAILBOX: DrawMailbox(s); break;
+    case NATIVE_DECOR: DrawDecor(s); break;
+    case NATIVE_GROUP: DrawGroup(s); break;
+    case NATIVE_EASY_CHAT: DrawEasyChatWindow(s); break;
+    case NATIVE_FACTORY: DrawFactory(s); break;
+    case NATIVE_BLENDER: DrawBlenderWindow(s); break;
+    case NATIVE_CONTEST: DrawContestWindow(s); break;
     case NATIVE_BLANK: DrawSectionWait(s); break;   /* not there yet */
     }
 }

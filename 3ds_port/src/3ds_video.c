@@ -220,6 +220,8 @@ int CtrVideo_SingleScreen(void) { return 0; }
 void CtrVideo_StartMenu(const CtrStartMenuPicture *picture, bool fresh) { (void)picture; (void)fresh; }
 void CtrVideo_BattleMenu(const uint32_t *pixels, int w, int h, bool fresh) { (void)pixels; (void)w; (void)h; (void)fresh; }
 void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture) { (void)picture; }
+void CtrVideo_WindowCaption(const uint32_t *pixels, int x, int y, int w, int h) { (void)pixels; (void)x; (void)y; (void)w; (void)h; }
+void CtrVideo_Overlay(const CtrOverlayPicture *picture, bool fresh) { (void)picture; (void)fresh; }
 void CtrVideo_MainMenu(const CtrMainMenuPicture *picture) { (void)picture; }
 void CtrVideo_Popup(const uint32_t *pixels, int w, int h, int margin, bool fresh) { (void)pixels; (void)w; (void)h; (void)margin; (void)fresh; }
 void CtrVideo_HoldSceneAlone(void) {}

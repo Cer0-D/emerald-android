@@ -246,6 +246,8 @@ static bool8 DirtyRect(const ViewState *now, const ViewState *shown, Rect *r)
     if (now->mode != shown->mode || now->screen != shown->screen || now->dock != shown->dock)
         return FALSE;
     /* The keyboards: the key, the cursor or the text that changed (3ds_bottom_naming.inc, _chat.inc). */
+    if (now->mode == MODE_NAMING && now->chat && now->win)
+        return FALSE;       /* the menu window's own keys (DrawChatWindow) */
     if (now->mode == MODE_NAMING)
         return now->chat == shown->chat && (now->chat ? ChatDirty(now, shown, r) : NamingDirty(now, shown, r));
     if (now->mode == MODE_PAD)

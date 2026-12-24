@@ -39,6 +39,7 @@ static u32 sCtrPrintSeq;
 static u32 sCtrMenuPolled;
 static u8 sCtrMenuSerial;
 static bool8 sCtrMenuLocked;
+static bool8 sCtrMenuHidden;       // its window was taken off the picture
 static bool8 sCtrNoCancel;
 static u8 sCtrNoCancelWindow;
 static u8 sCtrExpanded[CTR_EXPANDED_SIZE];
@@ -169,8 +170,23 @@ static void CtrMenu_NewMenu(void)
     sCtrMenuSerial++;
     sCtrMenuLocked = FALSE;
     sCtrNoCancel = FALSE;
-    if (CtrMenu_ShownBelow())
+    sCtrMenuHidden = CtrMenu_ShownBelow();
+    if (sCtrMenuHidden)
         CtrMenu_TakeOffTop(sMenu.windowId);
+}
+
+// A menu set up while another screen was still the one seen (behind a fade).
+void CtrFieldMenu_Hide(void)
+{
+    if (sCtrMenuHidden || sMenu.windowId == WINDOW_NONE)
+        return;
+    sCtrMenuHidden = TRUE;
+    CtrMenu_TakeOffTop(sMenu.windowId);
+}
+
+void CtrMenu_HideWindow(u8 windowId)
+{
+    CtrMenu_TakeOffTop(windowId);
 }
 
 // A window is gone or whole again, and its number will serve another one. What
@@ -389,6 +405,11 @@ static void CtrFieldMenu_EntryText(u8 windowId, s16 x0, s16 x1, s16 y0, s16 y1, 
     }
 }
 
+void CtrMenu_PrintedAt(u8 windowId, s16 x0, s16 x1, s16 y0, s16 height, u8 *out)
+{
+    CtrFieldMenu_EntryText(windowId, x0, x1, y0, y0 + height, height, out);
+}
+
 bool8 CtrFieldMenu_GetView(struct CtrFieldMenuView *view)
 {
     u8 i, count;
@@ -429,6 +450,11 @@ bool8 CtrFieldMenu_GetView(struct CtrFieldMenuView *view)
     view->locked = sCtrMenuLocked;
     view->noCancel = CtrMenu_NoCancel();
     view->serial = sCtrMenuSerial;
+    view->hidden = sCtrMenuHidden;
+    view->left = gWindows[sMenu.windowId].window.tilemapLeft;
+    view->top = gWindows[sMenu.windowId].window.tilemapTop;
+    view->width = gWindows[sMenu.windowId].window.width;
+    view->height = gWindows[sMenu.windowId].window.height;
     for (i = 0; i < count; i++)
     {
         u8 row = i / columns, column = i % columns;

@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     static native void nativeSetSingleScreen(boolean single);
     static native void nativeTouchTop(int action, float x, float y, int w, int h);
     static native void nativeCapture();
+    static native void nativeMenu(String name);
 
     public static final int SCREEN_TOP = 0, SCREEN_BOTTOM = 1;
 
@@ -327,6 +328,10 @@ public class MainActivity extends Activity {
     // writes both screens to <external files>/capture_{top,bottom}.raw.
     private void handleIntent(android.content.Intent i) {
         if (mStarted && i != null && i.getBooleanExtra("capture", false)) nativeCapture();
+        // Development: `--es menu NAME` opens a menu where the player stands
+        // (3ds_bottom_devmenu.inc has the names).
+        String menu = mStarted && i != null && Languages.isDev(this) ? i.getStringExtra("menu") : null;
+        if (menu != null) nativeMenu(menu);
     }
 
     @Override protected void onNewIntent(android.content.Intent i) {

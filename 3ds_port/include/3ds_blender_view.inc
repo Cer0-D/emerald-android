@@ -101,3 +101,13 @@ void CtrBlender_GetArt(struct CtrBlenderArt *art)
 {
     art->outerPal = sBlenderOuter_Pal;
 }
+
+/* What the blend came to, and whether to blend another: the game's own
+ * windows over its bowl, which nothing here draws. */
+bool8 CtrBlender_ShowsResults(void)
+{
+    MainCallback cb = gMain.callback2;
+
+    return sBerryBlender != NULL && (cb == CB2_CheckPlayAgainLocal || cb == CB2_CheckPlayAgainLink
+                                     || (cb == CB2_EndBlenderGame && sBerryBlender->gameEndState >= 5));
+}

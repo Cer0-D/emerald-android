@@ -223,9 +223,15 @@ static void AddHint(Hints *h, const char *key, const char *text)
 #define HINT_MAP CTR_TEXT("MAP", "MAPA", "CARTE", "MAPPA", "MAPA", "KARTE", "マップ")
 #define HINT_WILD CTR_TEXT("WILD", "SALVAJES", "SAUVAGES", "SELVATICI", "SELVAGENS", "WILDE", "やせい")
 #define HINT_OPEN CTR_TEXT("OPEN", "ABRIR", "OUVRIR", "APRI", "ABRIR", "ÖFFNEN", "ひらく")
+#define HINT_NO CTR_TEXT("NO", "NO", "NON", "NO", "NÃO", "NEIN", "いいえ")
+#define HINT_CONFIRM CTR_TEXT("CONFIRM", "CONFIRMAR", "CONFIRMER", "CONFERMA", "CONFIRMAR", "BESTÄTIGEN", "けってい")
 #define HINT_CANCEL CTR_TEXT("CANCEL", "CANCELAR", "ANNULER", "ANNULLA", "CANCELAR", "ABBRUCH", "やめる")
 
 static void GameHints(const ViewState *s, Hints *h);
+static void DrawGameTitle(const ViewState *s);
+static void ShopHints(const ViewState *s, Hints *h);
+static void TradeHints(const ViewState *s, Hints *h);
+static void ChatHints(const ViewState *s, Hints *h);
 
 /* What the buttons do in the section on show. */
 static void WindowHints(const ViewState *s, Hints *h)
@@ -397,6 +403,11 @@ static void DrawMainMenuHeader(const ViewState *s)
  * LIST on, its two pages in the clock's place. */
 static void DrawWindowHeader(const ViewState *s)
 {
+    if (s->winTitled)
+    {
+        DrawGameTitle(s);
+        return;
+    }
     if (TitleToggles(s) && !s->mapFly && !s->sz.on)
     {
         DrawTitle(s);
@@ -437,12 +448,26 @@ static void PartyHints(const ViewState *s, Hints *h)
         AddHint(h, "B", HINT_MENU);
         return;
     }
+    /* A team to choose: START takes it, as A on CONFIRM. */
+    if (v->confirm && v->state == CTR_PARTY_VIEW_LIST && !v->yesNo)
+    {
+        if (v->cursor == PARTY_SIZE)
+            AddHint(h, "A", HINT_CONFIRM);
+        else
+        {
+            AddHint(h, "A", HINT_CHOOSE);
+            AddHint(h, "START", HINT_CONFIRM);
+        }
+        AddHint(h, "B", HINT_CANCEL);
+        return;
+    }
     AddHint(h, "A", s->inBattle && v->state == CTR_PARTY_VIEW_LIST && !v->yesNo
                     && gPartyMenu.action != PARTY_ACTION_USE_ITEM ? HINT_ACTIONS : HINT_CHOOSE);
     /* One has to go in after a faint: no way back but from its menu. */
     if (s->inBattle && v->state == CTR_PARTY_VIEW_LIST && gPartyMenu.action == PARTY_ACTION_SEND_OUT)
         return;
-    AddHint(h, "B", v->moving >= 0 && v->state == CTR_PARTY_VIEW_LIST ? HINT_CANCEL : HINT_BACK);
+    AddHint(h, "B", v->yesNo && s->winTitled ? HINT_NO
+                  : (v->moving >= 0 || s->winTitled) && v->state == CTR_PARTY_VIEW_LIST ? HINT_CANCEL : HINT_BACK);
 }
 
 static void SummaryHints(const ViewState *s, Hints *h)
@@ -472,7 +497,28 @@ static void SummaryHints(const ViewState *s, Hints *h)
         AddHint(h, "A", CTR_TEXT("IVS/EVS", "IV/EV", "IV/EV", "IV/EV", "IV/EV", "IV/EV", "IV/EV"));
     else if (v->page >= 2)
         AddHint(h, "A", CTR_TEXT("DETAILS", "DETALLES", "DÉTAILS", "DETTAGLI", "DETALHES", "DETAILS", "くわしく"));
-    AddHint(h, "B", CTR_TEXT("PARTY", "EQUIPO", "ÉQUIPE", "SQUADRA", "EQUIPE", "TEAM", "てもち"));
+    AddHint(h, "B", s->winTitled ? HINT_BACK
+                                 : CTR_TEXT("PARTY", "EQUIPO", "ÉQUIPE", "SQUADRA", "EQUIPE", "TEAM", "てもち"));
+}
+
+/* What A does with an item in the bag the game opened. */
+static const char *BagGameAction(void)
+{
+    if (CtrPyramidBag_IsOpen())
+        return HINT_CHOOSE;
+    switch (gBagPosition.location)
+    {
+    case ITEMMENULOCATION_SHOP:
+        return CTR_TEXT("SELL", "VENDER", "VENDRE", "VENDI", "VENDER", "VERKAUFEN", "うる");
+    case ITEMMENULOCATION_ITEMPC:
+        return CTR_TEXT("DEPOSIT", "DEJAR", "STOCKER", "DEPOSITA", "GUARDAR", "ABLEGEN", "あずける");
+    case ITEMMENULOCATION_BERRY_TREE:
+        return CTR_TEXT("PLANT", "PLANTAR", "PLANTER", "PIANTA", "PLANTAR", "PFLANZEN", "うえる");
+    case ITEMMENULOCATION_PCBOX:
+    case ITEMMENULOCATION_FAVOR_LADY:
+        return CTR_TEXT("GIVE", "DAR", "DONNER", "DAI", "DAR", "GEBEN", "わたす");
+    }
+    return HINT_CHOOSE;
 }
 
 static void BagHints(const ViewState *s, Hints *h)
@@ -482,12 +528,14 @@ static void BagHints(const ViewState *s, Hints *h)
     switch (v->state)
     {
     case CTR_BAG_VIEW_LIST:
-        AddHint(h, "A", v->item != ITEM_NONE && (s->winTop || s->inBattle) ? HINT_ACTIONS : HINT_CHOOSE);
+        AddHint(h, "A", v->item != ITEM_NONE && s->winTitled ? BagGameAction()
+                      : v->item != ITEM_NONE && (s->winTop || s->inBattle) ? HINT_ACTIONS : HINT_CHOOSE);
         if (v->pocketSwitch)
             AddHint(h, "L/R", CTR_TEXT("POCKET", "BOLSILLO", "POCHE", "TASCA", "BOLSO", "TASCHE", "ポケット"));
-        if (s->winTop)
+        if (s->winTop || v->pyramid)
             AddHint(h, "SELECT", CTR_TEXT("MOVE", "MOVER", "DÉPLACER", "SPOSTA", "MOVER", "BEWEGEN", "いれかえる"));
-        AddHint(h, "B", s->winTop ? HINT_MENU : HINT_BACK);
+        AddHint(h, "B", v->pyramid ? CTR_TEXT("CLOSE", "CERRAR", "FERMER", "CHIUDI", "FECHAR", "ZU", "とじる")
+                      : s->winTop ? HINT_MENU : HINT_BACK);
         return;
     case CTR_BAG_VIEW_QUANTITY:
         AddHint(h, "^v", "-/+1");
@@ -500,7 +548,8 @@ static void BagHints(const ViewState *s, Hints *h)
         return;
     }
     AddHint(h, "A", HINT_CHOOSE);
-    AddHint(h, "B", v->state == CTR_BAG_VIEW_SWAP ? HINT_CANCEL : HINT_BACK);
+    AddHint(h, "B", v->state == CTR_BAG_VIEW_YESNO && s->winTitled ? HINT_NO
+                  : v->state == CTR_BAG_VIEW_SWAP ? HINT_CANCEL : HINT_BACK);
 }
 
 static void DexHints(const ViewState *s, Hints *h)
@@ -564,12 +613,37 @@ static void NamingHints(const ViewState *s, Hints *h)
     AddHint(h, "START", "OK");
 }
 
+static void ListHints(const ViewState *s, Hints *h);
+static void GroupHints(const ViewState *s, Hints *h);
+static void EasyChatHints(const ViewState *s, Hints *h);
+static void FactoryHints(const ViewState *s, Hints *h);
+static void ContestHints(Hints *h);
+
+/* The PC's boxes: the game's picture, and its keys. */
+static void StorageHints(const ViewState *s, Hints *h)
+{
+    AddHint(h, "A", HINT_CHOOSE);
+    if (s->fm.count || !s->boxKeys)
+    {
+        AddHint(h, "B", HINT_BACK);
+        return;
+    }
+    if (s->boxKeys & 2)
+        AddHint(h, "SELECT", CTR_TEXT("CURSOR", "CURSOR", "CURSEUR", "CURSORE", "CURSOR", "CURSOR", "カーソル"));
+    if (s->boxKeys & 4)
+        AddHint(h, "START", CTR_TEXT("BOX NAME", "NOMBRE CAJA", "NOM BOÎTE", "NOME BOX", "NOME CAIXA", "BOXNAME", "ボックス めい"));
+    AddHint(h, "B", CTR_TEXT("EXIT", "SALIR", "QUITTER", "ESCI", "SAIR", "ENDE", "やめる"));
+}
+
 /* The game's own screens in the window. */
 static void GameHints(const ViewState *s, Hints *h)
 {
     if (s->mode == MODE_NAMING)
     {
-        NamingHints(s, h);
+        if (s->chat)
+            ChatHints(s, h);
+        else
+            NamingHints(s, h);
         return;
     }
     switch (s->native)
@@ -578,7 +652,30 @@ static void GameHints(const ViewState *s, Hints *h)
     case NATIVE_SUMMARY: SummaryHints(s, h); return;
     case NATIVE_BAG: BagHints(s, h); return;
     case NATIVE_DEX: DexHints(s, h); return;
+    case NATIVE_SHOP: ShopHints(s, h); return;
+    case NATIVE_TRADE: TradeHints(s, h); return;
+    case NATIVE_PC_ITEMS:
+    case NATIVE_RELEARNER:
+    case NATIVE_POKEBLOCKS:
+    case NATIVE_MAILBOX:
+    case NATIVE_DECOR: ListHints(s, h); return;
+    case NATIVE_GROUP: GroupHints(s, h); return;
+    case NATIVE_EASY_CHAT: EasyChatHints(s, h); return;
+    case NATIVE_FACTORY: FactoryHints(s, h); return;
+    case NATIVE_BLENDER:
+        if (s->bl.state == CTR_BLENDER_PLAY)
+            AddHint(h, "A", CTR_TEXT("BLEND", "MEZCLAR", "MIXER", "FRULLA", "MISTURAR", "MIXEN", "おす"));
+        return;
+    case NATIVE_CONTEST: ContestHints(h); return;
     case NATIVE_BLANK: return;
+    }
+    if (s->mode == MODE_WINDOW)
+    {
+        if (s->winKind == GAME_WIN_MAIL)
+            AddHint(h, "B", HINT_BACK);
+        else if (s->winKind == GAME_WIN_STORAGE)
+            StorageHints(s, h);
+        return;
     }
     if (s->mode == MODE_POKENAV)
     {

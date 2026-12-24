@@ -359,13 +359,15 @@ static void SetWindowLayout(bool8 in)
  * Every frame, after the buttons and before the section's state is read: the
  * window beside the menu for what was opened from it, and the plates that
  * stay on show while it is up or on its way in or out. A screen of the
- * game's own that fills the whole screen (a letter) or is not one of the
+ * game's own that is not one of the
  * menu's has the window for the bottom screen instead, as without this menu.
  *
  * A battle's party menu, bag and summary have the window too, alone in the
  * middle: no plates, nothing to go back to but the battle. So have the page
  * of a mon just caught, once the game has it up, and the naming screen, from
- * wherever it is opened; it shows once its question is printed.
+ * wherever it is opened; it shows once its question is printed. And so has
+ * what the game opens itself (WindowByGame): the bag to sell from, the party
+ * to choose one of, the shop, a trade, a letter.
  */
 static void WindowFrame(u8 mode)
 {
@@ -388,6 +390,8 @@ static void WindowFrame(u8 mode)
         if (in)
             sWindowAlone = TRUE;
     }
+    else if (WindowByGame(mode))
+        in = sWindowAlone = TRUE;
     else if (!sPanelFromMenu || !sInGame || !CtrBottom_NewMenus() || CtrVideo_BottomWhole())
         in = FALSE;
     else if (mode == MODE_PAD || mode == MODE_NAMING || mode == MODE_STORAGE || mode == MODE_DEX_CAUGHT
@@ -400,7 +404,9 @@ static void WindowFrame(u8 mode)
         sWinSection = SCR_COUNT;        /* there */
     window = sMw && !covered && (!sPanelVeil || sWinSection < SCR_COUNT)
           && (mode != MODE_NAMING || (sState.mode == MODE_NAMING && sState.win
-                                      && sState.nm.state != CTR_NAMING_VIEW_NONE))
+                                      && (sState.chat ? sState.ch.state != CTR_CHAT_VIEW_NONE
+                                                      : sState.nm.state != CTR_NAMING_VIEW_NONE)))
+          && (mode != MODE_WINDOW || (sState.mode == MODE_WINDOW && sState.win && sState.native != NATIVE_BLANK))
           && (mode != MODE_DEX_CAUGHT || (sState.mode == MODE_DEX_CAUGHT && sState.win && sState.native == NATIVE_DEX));
     CtrVideo_MenuWindow(window ? WindowPicture() : NULL);
     if (sStartMenuShown)

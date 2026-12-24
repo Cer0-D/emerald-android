@@ -330,6 +330,19 @@ JNIEXPORT void JNICALL FN(nativeCapture)(JNIEnv *env, jclass cls)
     atomic_store(&sCapture, true);
 }
 
+/* Development: a menu to open where the player stands (3ds_bottom_devmenu.inc). */
+void CtrBottom_DevMenu(const char *name);
+
+JNIEXPORT void JNICALL FN(nativeMenu)(JNIEnv *env, jclass cls, jstring name)
+{
+    (void)cls;
+    const char *n = (*env)->GetStringUTFChars(env, name, NULL);
+    if (n == NULL)
+        return;
+    CtrBottom_DevMenu(n);
+    (*env)->ReleaseStringUTFChars(env, name, n);
+}
+
 /* ── Loading ──────────────────────────────────────────────────────────── */
 /*
  * Java loads libemeraldboot.so (android_port/boot), which puts this library
@@ -368,6 +381,7 @@ JNIEXPORT jint AndroidMain_OnLoad(JavaVM *vm, JNIEnv *env)
         {"nativeTouch", "(IFFII)V", (void *)FN(nativeTouch)},
         {"nativePause", "(Z)V", (void *)FN(nativePause)},
         {"nativeCapture", "()V", (void *)FN(nativeCapture)},
+        {"nativeMenu", "(Ljava/lang/String;)V", (void *)FN(nativeMenu)},
     };
     jclass cls = (*env)->FindClass(env, "com/cer0/emerald/MainActivity");
 

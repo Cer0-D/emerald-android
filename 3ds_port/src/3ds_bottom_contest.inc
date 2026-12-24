@@ -9,10 +9,11 @@
  */
 #define CONTEST_HEAD_Y 16
 #define CONTEST_HEAD_H 34
-#define CONTEST_MOVE_Y 56
-#define CONTEST_MOVE_W 150
+/* Closer together in the menu window (3ds_bottom_contestwin.inc). */
+#define CONTEST_MOVE_Y (sMw ? 52 : 56)
+#define CONTEST_MOVE_W (sMw ? 142 : 150)
 #define CONTEST_MOVE_H 44
-#define CONTEST_MOVE_STEP_Y 50
+#define CONTEST_MOVE_STEP_Y (sMw ? 48 : 50)
 #define CONTEST_DESC_Y 158
 #define CONTEST_DESC_H 34
 #define CONTEST_BTN_Y 198
@@ -107,7 +108,7 @@ static int ContestLighter(int v)
  */
 static int ContestMoveX(int i)
 {
-    return 8 + (i & 1) * 154;
+    return sMw ? 6 + (i & 1) * 146 : 8 + (i & 1) * 154;
 }
 
 static int ContestMoveY(int i)
@@ -183,6 +184,12 @@ static void DrawContestMove(const ViewState *s, const struct CtrContestView *v, 
 
 static void DrawContestStrip(const ViewState *s);
 
+static const u8 *ContestWhichMove(void)
+{
+    return Ascii(CTR_TEXT("Which move?", "¿Qué movimiento?", "Quelle capacité ?", "Quale mossa?", "Qual golpe?",
+                          "Welche Attacke?", "どのわざにする?"));
+}
+
 static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
 {
     int oy;
@@ -200,9 +207,7 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
             DrawSprite(tiles, 4, 4, 14, oy + 1, sRes.monIconPal[pal].c);
     }
     TextIn(v->nick, 48, oy + 2, 180, 14, &sNormal, 'l', STYLE_WHITE, 0);
-    TextIn(Ascii(CTR_TEXT("Which move?", "¿Qué movimiento?", "Quelle capacité ?", "Quale mossa?", "Qual golpe?",
-                          "Welche Attacke?", "どのわざにする?")),
-           48, oy + 16, 190, 12, &sSmall, 'l', STYLE_SOFT, 0);
+    TextIn(ContestWhichMove(), 48, oy + 16, 190, 12, &sSmall, 'l', STYLE_SOFT, 0);
     ConvertIntToDecimalStringN(label, v->round, STR_CONV_MODE_LEFT_ALIGN, 1);
     StringAppend(label, Ascii("/"));
     ConvertIntToDecimalStringN(label + StringLength(label), v->rounds, STR_CONV_MODE_LEFT_ALIGN, 1);
@@ -688,11 +693,12 @@ static const u8 *const sContestNames[CONTEST_CATEGORIES_COUNT] = {
     gText_CoolnessContest, gText_BeautyContest, gText_CutenessContest, gText_SmartnessContest, gText_ToughnessContest,
 };
 
+static const u8 *const sContestRanks[] = {gText_NormalRank, gText_SuperRank, gText_HyperRank, gText_MasterRank,
+                                          gText_LinkContest};
+
 /* The strip under the boxes: the appeals as pips, the contest's name and rank. */
 static void DrawContestStrip(const ViewState *s)
 {
-    static const u8 *const ranks[] = {gText_NormalRank, gText_SuperRank, gText_HyperRank, gText_MasterRank,
-                                      gText_LinkContest};
     static u8 text[64];
 
     for (int i = 0; i < s->cb.rounds && i < 8; ++i)
@@ -704,7 +710,7 @@ static void DrawContestStrip(const ViewState *s)
     }
     StringCopy(text, sContestNames[s->cb.category % CONTEST_CATEGORIES_COUNT]);
     StringAppend(text, Ascii(" - "));
-    StringAppend(text, ranks[s->cb.rank % ARRAY_COUNT(ranks)]);
+    StringAppend(text, sContestRanks[s->cb.rank % ARRAY_COUNT(sContestRanks)]);
     TextIn(text, 60, H - 15, W - 66, 15, &sSmall, 'r', STYLE_STRIP, 0);
 }
 

@@ -205,6 +205,12 @@ void CtrChat_NativeTap(u8 kind, u8 a, u8 b)
     case CTR_CHAT_TAP_MESSAGE:
         CtrChat_PostKey(A_BUTTON);
         break;
+    case CTR_CHAT_TAP_CURSOR:
+        if (a >= CTR_CHAT_COLS || b >= CTR_CHAT_ROWS)
+            return;
+        sChat->currentCol = a;
+        sChat->currentRow = b;
+        break;
     }
 }
 

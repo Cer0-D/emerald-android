@@ -313,6 +313,37 @@ u8 CtrBottom_BagRows(void)
     return sMw ? 8 : CTR_BAG_ROWS;
 }
 
+/* A menu or a question the window draws side by side, which the game goes
+ * through with UP and DOWN (Menu_ProcessInputNoWrap). */
+static bool8 RowOfButtons(void)
+{
+    switch (sShown.native)
+    {
+    case NATIVE_PARTY:
+        return sShown.pv.yesNo;
+    case NATIVE_BAG:
+        return sShown.bv.state == CTR_BAG_VIEW_YESNO
+            || (sShown.bv.state == CTR_BAG_VIEW_ACTIONS && sShown.bv.numEntries <= 2);  /* more: CtrBag_ContextStep */
+    case NATIVE_SHOP:
+        return sShown.sh.state == CTR_SHOP_VIEW_YESNO;
+    case NATIVE_TRADE:
+        return sShown.tr.state == CTR_TRADE_VIEW_YESNO;
+    case NATIVE_PC_ITEMS:
+    case NATIVE_RELEARNER:
+    case NATIVE_POKEBLOCKS:
+    case NATIVE_MAILBOX:
+    case NATIVE_DECOR:
+        return sShown.wl.state == CTR_WL_YESNO || sShown.wl.state == CTR_WL_MENU;
+    case NATIVE_GROUP:
+        return sShown.gr.state == CTR_GROUP_VIEW_YESNO;
+    case NATIVE_EASY_CHAT:
+        return sShown.ec.asks;
+    case NATIVE_FACTORY:
+        return sShown.fac.phase == CTR_FAC_MENU || sShown.fac.phase == CTR_FAC_YESNO;
+    }
+    return FALSE;
+}
+
 /* What the game sees of the buttons held: L and R, on the ends of the
  * window's tabs, are LEFT and RIGHT whatever the button mode; and on the
  * Pokédex's entry and its search only what the window does not do itself
@@ -323,8 +354,17 @@ static u16 WindowGameHeld(u16 held)
 
     if (!sMw || !sShown.win)
         return held;
+    if (sShown.mode == MODE_NAMING && sShown.chat)
+        return ChatAsks(&sShown.ch) ? held : held & ~(DPAD_ANY | L_BUTTON | R_BUTTON | SELECT_BUTTON);  /* ChatWindowKeys */
     if (sShown.mode == MODE_NAMING)
         return held & ~(L_BUTTON | R_BUTTON);   /* NamingWindowKeys */
+    if (RowOfButtons())
+    {
+        u16 across = held & (DPAD_LEFT | DPAD_RIGHT);
+
+        held &= ~(DPAD_LEFT | DPAD_RIGHT | L_BUTTON | R_BUTTON);
+        return held | ((across & DPAD_LEFT) ? DPAD_UP : 0) | ((across & DPAD_RIGHT) ? DPAD_DOWN : 0);
+    }
     switch (sShown.native)
     {
     case NATIVE_DEX:
@@ -442,6 +482,61 @@ static void NamingWindowKeys(u16 down)
     if (want != tab)
         NamingTap(HIT_NAME_TAB + want);
     want = NAME_TABS;
+}
+
+/*
+ * The chat's: its keys lie ten across, two of the game's rows side by side
+ * (the registered texts two by five), so the D-pad moves the game's cursor
+ * from here. L and R go through the tabs without the game's page menu, and
+ * SELECT is its R: the last letter's case, or the text to register.
+ */
+static void ChatWindowKeys(u16 down, u16 held)
+{
+    static u8 want = 4, frames;
+    const struct CtrChatView *v = &sShown.ch;
+    bool8 keys = v->state == CTR_CHAT_VIEW_KEYS;
+    int cols, x, y;
+    u16 pad = down & DPAD_ANY;
+
+    if (sShown.mode != MODE_NAMING || !sShown.chat || !sShown.win
+     || !(keys || v->state == CTR_CHAT_VIEW_BUSY || v->state == CTR_CHAT_VIEW_PICK))
+    {
+        want = 4;
+        frames = 0;
+        return;
+    }
+    /* Held on after a moment, as the game's own. */
+    if (pad || !(held & DPAD_ANY))
+        frames = 0;
+    else if (++frames >= 20)
+    {
+        frames = 15;
+        pad = held & DPAD_ANY;
+    }
+    if ((down & (L_BUTTON | R_BUTTON)) && v->state != CTR_CHAT_VIEW_PICK)
+        want = ((want < 4 ? want : v->page) + ((down & R_BUTTON) ? 1 : 3)) % 4;
+    if (keys && want < 4)
+    {
+        if (want != v->page)
+            CtrChat_NativeTap(CTR_CHAT_TAP_PAGE, want, 0);
+        want = 4;
+        return;
+    }
+    if (keys && (down & SELECT_BUTTON))
+    {
+        CtrChat_NativeTap(CTR_CHAT_TAP_CASE, 0, 0);
+        return;
+    }
+    if (!pad || v->state == CTR_CHAT_VIEW_BUSY)
+        return;
+    cols = v->page == CTR_CHAT_PAGE_REGISTER ? 1 : CTR_CHAT_COLS;
+    x = (v->row & 1) * cols + (cols > 1 ? v->col : 0);
+    y = v->row / 2;
+    if (pad & (DPAD_LEFT | DPAD_RIGHT))
+        x = (x + ((pad & DPAD_RIGHT) ? 1 : 2 * cols - 1)) % (2 * cols);
+    else
+        y = (y + ((pad & DPAD_DOWN) ? 1 : CTR_CHAT_ROWS / 2 - 1)) % (CTR_CHAT_ROWS / 2);
+    CtrChat_NativeTap(CTR_CHAT_TAP_CURSOR, cols > 1 ? x % cols : 0, 2 * y + x / cols);
 }
 
 static void WindowGameKeys(u16 down, u16 held)

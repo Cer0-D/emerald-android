@@ -110,6 +110,7 @@
 #include "fieldmap.h"
 #include "fonts.h"
 #include "graphics.h"
+#include "link.h"
 #include "item.h"
 #include "berry.h"
 #include "item_icon.h"
@@ -201,6 +202,7 @@ void CtrPokenavMatchCall_SetOption(u16 cursor);
 void CtrMonMarkings_SetCursor(s8 cursor);
 bool8 CtrStorage_IsOpen(void);
 bool8 CtrStorage_Active(void);
+u8 CtrStorage_Keys(void);
 bool8 CtrStorage_OpenRemote(void);
 int CtrTitleScreen_RayquazaBg(void);
 void CtrStorage_Tap(s16 x, s16 y);
@@ -364,6 +366,9 @@ enum
     /* The Pokédex page of a mon just caught, over a battle: drawn here over
      * the whole screen, or (classic menus) the game's in its window. */
     MODE_DEX_CAUGHT,
+    /* A screen of the game's in the single screen's menu window (GameWindowKind): the shop's BUY and the
+     * trade menu, drawn here; a trade and a letter, the game's picture in it. */
+    MODE_WINDOW,
     /* The naming screen's keyboard, drawn here over the whole screen. */
     MODE_NAMING,
     /* A screen of the game that is not the field: one of those drawn here over the backdrop (the Berry
@@ -385,6 +390,8 @@ typedef struct
     u16 hp, maxHp;
     u8 nick[POKEMON_NAME_LENGTH + 2];
 } MonView;
+
+#define WIN_TITLE 40        /* the menu window's title, when the game opened it */
 
 /* A battler the target choice shows (species SPECIES_NONE: nobody there):
  * its party icon, whether the move can be aimed at it. */
@@ -578,6 +585,20 @@ typedef struct
     /* In the single screen's menu window (sMw), and what its cursor is on in
      * a section that has one only there (WindowKeys). */
     u8 win, winFocus;
+    /* Opened by the game, not from the start menu: what for, in the title's
+     * place, and the player's money in the clock's (winMoney - 1), or 0. */
+    u8 winTitled, winTitle[WIN_TITLE];
+    u32 winMoney;
+    u8 winKind;             /* MODE_WINDOW: GAME_WIN_* */
+    u8 boxKeys;             /* the boxes: what their buttons do (CtrStorage_Keys) */
+    struct CtrShopView sh;
+    struct CtrTradeView tr;
+    struct CtrWindowListView wl;        /* the relearner's Pokemon in trMons[0][0] */
+    struct CtrGroupView gr;             /* the wireless lists (3ds_bottom_groupwin.inc) */
+    MonView trMons[2][PARTY_SIZE];
+    u16 trMoves[2][MAX_MON_MOVES];      /* the two shown alone (tr.cards) */
+    u8 trShiny[2];
+    u8 trNames[2][PLAYER_NAME_LENGTH + 1];
     u8 fmCancel;            /* that menu's CANCEL plate walked onto with the buttons */
     /* The Berry Blender, over the controller (3ds_bottom_blender.inc). */
     struct CtrBlenderView bl;
@@ -597,7 +618,10 @@ typedef struct
 
 /* NATIVE_BLANK: one of those whose view is not there yet: the section's
  * backdrop alone, never the game's picture. */
-enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_BLANK };
+enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_BLANK,
+       NATIVE_SHOP, NATIVE_TRADE, NATIVE_PC_ITEMS, NATIVE_RELEARNER, NATIVE_POKEBLOCKS, NATIVE_MAILBOX,
+       NATIVE_DECOR, NATIVE_GROUP, NATIVE_EASY_CHAT,
+       NATIVE_FACTORY, NATIVE_BLENDER, NATIVE_CONTEST /* MODE_WINDOW */ };
 
 /* Which of the game's bag is on show. */
 enum { BAG_VIEW_NONE, BAG_VIEW_SECTION, BAG_VIEW_WHOLE };
@@ -614,6 +638,8 @@ static bool8 BagShown(u8 mode)
  * locked to its own BAG, which closes it as B does. */
 static bool8 BagReturnsToMenu(u8 mode)
 {
+    if (mode == MODE_BAG_MENU && CtrPyramidBag_IsOpen())
+        return CtrPyramidBag_ToToss();
     return mode == MODE_BAG_MENU && CtrBag_InWindow() && gBagPosition.location != ITEMMENULOCATION_FIELD
         && gBagPosition.location != ITEMMENULOCATION_BATTLE && gBagPosition.location != ITEMMENULOCATION_PARTY;
 }
@@ -789,6 +815,10 @@ static bool8 sWindowAlone;
 static bool8 sMenuRemotePc;
 static void MenuWindowBack(bool8 menu);
 static u32 sFrames;
+/* Who the PC's bag gives an item to (CtrBottom_BoxBagAhead), and whether the
+ * talk under way is about one of the game's own trades. */
+static u8 sGiveTo[POKEMON_NAME_LENGTH + 1];
+static bool8 sTradeTalk;
 
 static bool8 RectsMeet(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1);
 
@@ -913,8 +943,13 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_battleplate.inc"
 #include "3ds_bottom_battledraw.inc"
 #include "3ds_bottom_battletop.inc"
+#include "3ds_bottom_choices.inc"
 #include "3ds_bottom_battlewarm.inc"
 #include "3ds_bottom_window.inc"
+#include "3ds_bottom_gamewindow.inc"
+#include "3ds_bottom_contestwin.inc"
+#include "3ds_bottom_listwin.inc"
+#include "3ds_bottom_groupwin.inc"
 #include "3ds_bottom_render.inc"
 #include "3ds_bottom_rects.inc"
 #include "3ds_bottom_keys_dirty.inc"
@@ -974,6 +1009,28 @@ void CtrBottom_NamingAhead(bool8 battle)
     /* Round the window too, with the classic menus as well. */
     if (CtrBottom_NewMenus())
         CtrVideo_HoldSceneAlone();
+}
+
+/* The menu window is about to have a screen the game opens (after the fade
+ * that comes first): the world stays in sight round it. */
+void CtrBottom_WindowAhead(void)
+{
+    if (CtrBottom_GameWindows())
+        CtrBottom_KeepWorld();
+}
+
+/* trade.c: somebody asks for a Pokémon in exchange for theirs. */
+void CtrBottom_InGameTradeTalk(void)
+{
+    sTradeTalk = TRUE;
+}
+
+/* The PC's boxes open the bag to give `mon` an item. */
+void CtrBottom_BoxBagAhead(const u8 *mon)
+{
+    StringCopyN(sGiveTo, mon, POKEMON_NAME_LENGTH);
+    sGiveTo[POKEMON_NAME_LENGTH] = EOS;
+    CtrBottom_WindowAhead();
 }
 
 /* A box of the PC is about to be named. With two screens the PC is on the
@@ -1312,6 +1369,8 @@ void CtrBottom_OnResume(void)
     sResumed = true;
 }
 
+#include "3ds_bottom_devmenu.inc"
+
 void CtrBottom_Frame(void)
 {
     static u32 frames;
@@ -1343,6 +1402,7 @@ void CtrBottom_Frame(void)
         sTouch.pressed = HIT_NONE;
         sForceRedraw = TRUE;
     }
+    DevMenuFrame();
     ++frames;
     /* Last frame's press is over, also on the frames the battle's entrance
      * skips RunPlan and RunNav: a press left in would stay held through it. */
@@ -1360,6 +1420,8 @@ void CtrBottom_Frame(void)
     sClassicMenus = CtrExtras_Get("classic_menus") == 1;
     mode = CurrentMode();
     CompleteLivePartyHandoff(mode);
+    if (mode == MODE_FIELD && gMain.callback2 == CB2_Overworld && !ArePlayerFieldControlsLocked())
+        sTradeTalk = FALSE;
     /* Away from the action menu its labels may give way: looked at again. */
     if (mode != MODE_BATTLE_ACTION)
         sQuickWarmBall = ITEM_NONE;
@@ -1395,6 +1457,7 @@ void CtrBottom_Frame(void)
         sCaughtPage = FALSE;
     }
     BattleTopFrame();
+    ChoicesFrame();
     PanelLatch(mode);
     MainMenuFrame(mode);
     WindowFrame(mode);
@@ -1424,11 +1487,13 @@ void CtrBottom_Frame(void)
      * and stops the player, whatever it shows: the game behind it darkens
      * while it is up, OPTIONS too. */
     if (CtrVideo_SingleScreen())
-        look = sPanelLatch || sFocus != FOCUS_NONE || sInside != INSIDE_NONE;
+        look = sPanelLatch || sFocus != FOCUS_NONE || sInside != INSIDE_NONE
+            || (mode == MODE_WINDOW && sWinKind == GAME_WIN_CONTEST);
     CtrVideo_LookDown(look);
-    CtrAudio_DuckMusic(hold || look);
+    /* The Berry Blender and the contest's move choice are the game itself. */
+    CtrAudio_DuckMusic((hold || look) && !(mode == MODE_WINDOW && (sWinKind == GAME_WIN_CONTEST || sWinKind == GAME_WIN_BLENDER)));
     if (hold && mode != MODE_POKENAV && mode != MODE_STORAGE && mode != MODE_PARTY_MENU && mode != MODE_SUMMARY
-     && mode != MODE_CARD && mode != MODE_DEX_CAUGHT
+     && mode != MODE_CARD && mode != MODE_DEX_CAUGHT && mode != MODE_WINDOW
      && !BagShown(mode)
      && !DexShown(mode))   /* on show */
         FastForward();
@@ -1460,6 +1525,7 @@ void CtrBottom_Frame(void)
         else
             titleWait = 0;
     }
+    SceneCaptionFrame();
     CtrVideo_SetBottomNative(sState.native != NATIVE_NONE);
     CtrVideo_SetNativeMenus(!sClassicMenus);
 
@@ -1475,7 +1541,7 @@ void CtrBottom_Frame(void)
         sIconsIn = TRUE;
         /* A native view's icons are all in its area (an item described, a
          * mon's): that drawn again, unless the header's Y waited too. */
-        if (sState.native && sState.native == sShown.native && !sHeaderYMissing && !sForceRedraw
+        if (sState.native && sState.native == sShown.native && sState.mode != MODE_WINDOW && !sHeaderYMissing && !sForceRedraw
          && sShown.mode != 0xFF && !CtrVideo_BottomWhole())
             sAreaRedraw = TRUE;
         else
@@ -1658,7 +1724,14 @@ bool CtrBottom_PanelShown(void)
         || CtrVideo_BottomWhole();
 }
 
+/* The contest as the GBA's own picture, boxes and moves in it (ctr_contest_layout.h):
+ * a single screen without its new menus. */
+int CtrContest_GbaPicture(void)
+{
+    return CtrVideo_SingleScreen() && !(CtrBottom_NewMenus() && CtrExtras_Get("classic_menus") != 1);
+}
+
 bool CtrBottom_Vanilla(void)
 {
-    return CtrVideo_SingleScreen() && sInGame && (CtrStorage_Active() || gMain.inBattle);
+    return CtrVideo_SingleScreen() && sInGame && (gMain.inBattle || (CtrStorage_Active() && !CtrBottom_GameWindows()));
 }

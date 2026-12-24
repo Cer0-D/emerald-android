@@ -10,11 +10,44 @@
  * is shown in its window as before.
  */
 
+#include "constants/characters.h"
 #include "global.h"
 #include "3ds_naming_layout.h"
 
 #define CTR_VIEW_ENTRIES 8
 #define CTR_VIEW_TEXT 160
+
+/* A text of the game's into a view: no further than its end, nor than size. */
+static inline void CtrView_CopyText(u8 *dst, const u8 *src, u32 size)
+{
+    u32 i;
+
+    for (i = 0; i + 1 < size && src[i] != EOS; i++)
+        dst[i] = src[i];
+    dst[i] = EOS;
+}
+
+/* One of the game's lists in the menu window, on the field: up until the game
+ * takes it off, or until nobody has asked for a while (the game reset under it). */
+struct CtrUp
+{
+    bool8 up;
+    u32 seen;
+};
+
+static inline void CtrUp_Set(struct CtrUp *u, u32 now)
+{
+    u->up = TRUE;
+    u->seen = now;
+}
+
+static inline bool8 CtrUp_Is(struct CtrUp *u, u32 now)
+{
+    if (now - u->seen > 120)
+        u->up = FALSE;
+    u->seen = now;
+    return u->up;
+}
 
 /* ------------------------------------------------------------ party menu */
 
@@ -173,10 +206,19 @@ struct CtrBagView
     u8 entryPos[CTR_BAG_ENTRIES];  /* each one's place in the game's menu */
     const u8 *entries[CTR_BAG_ENTRIES];
     s16 count, max;
+    bool8 selling;          /* QUANTITY: how many to sell, what that many fetch (price); the question is msg */
+    u32 price;
     u8 text[CTR_VIEW_TEXT]; /* what the description window says */
     u8 msg[CTR_VIEW_TEXT];  /* the message printed */
+    bool8 pyramid;          /* the Battle Pyramid's own bag, its colours by its level (pyramidLevel) */
+    u8 pyramidLevel;
 };
 
+bool8 CtrPyramidBag_IsOpen(void);
+bool8 CtrPyramidBag_GetView(struct CtrBagView *view);
+bool8 CtrPyramidBag_Close(void);
+bool8 CtrPyramidBag_FromField(void);
+bool8 CtrPyramidBag_ToToss(void);
 bool8 CtrBag_GetView(struct CtrBagView *view);
 /* The bag in the bottom screen's window (from the field, the field's party
  * menu, a battle, the PC's deposit or a shop's SELL), not over the whole
@@ -198,6 +240,194 @@ void CtrBag_TapCount(bool8 ok);
 /* Moving an item: left where it was. */
 void CtrBag_CancelSwap(void);
 u8 CtrBag_SpriteFrame(u8 pocket);
+
+/* ------------------------------------------------------------ the shop's BUY */
+
+enum
+{
+    CTR_SHOP_VIEW_NONE,
+    CTR_SHOP_VIEW_LIST,     /* choosing what to buy */
+    CTR_SHOP_VIEW_COUNT,    /* how many (text is the question) */
+    CTR_SHOP_VIEW_YESNO,    /* the price asked (text) and YES/NO */
+    CTR_SHOP_VIEW_MESSAGE,  /* a message (text); waiting: for A */
+};
+
+#define CTR_SHOP_ROWS 8     /* the game's own list's */
+
+struct CtrShopView
+{
+    u8 state;
+    bool8 decor, waiting;
+    u8 numRows, cursor;
+    u16 scroll, total;
+    u16 item;               /* the one under the cursor; ITEM_NONE: CANCEL */
+    u16 inBag;
+    s16 count, max;
+    u32 money, price;       /* COUNT: price is all of them's */
+    u32 prices[CTR_SHOP_ROWS];  /* 0: CANCEL */
+    u8 names[CTR_SHOP_ROWS][CTR_BAG_NAME];
+    u8 text[CTR_VIEW_TEXT];
+    /* A decoration's picture, a copy of the game's sprite of it: picW x picH tiles, 0 for none. */
+    u8 picW, picH;
+    u16 picPal[16];
+    u8 pic[16 * 32];
+};
+
+bool8 CtrShop_GetView(struct CtrShopView *view);
+
+/* ------------------------------------------------------------ the single screen's lists: the PC's items, the
+ * Move Relearner's moves, the Pokeblock Case */
+
+#define CTR_WL_ROWS 8
+#define CTR_WL_VALUE 12
+#define CTR_WL_NO_ROW 0xFF
+
+enum
+{
+    CTR_WL_NONE,
+    CTR_WL_LIST,
+    CTR_WL_SWAP,        /* moving one: swapRow is it, the cursor where it would go */
+    CTR_WL_COUNT,       /* count of max: how many */
+    CTR_WL_MENU,        /* what to do with it: a menu of the game's (CtrFieldMenu_GetView) */
+    CTR_WL_YESNO,
+    CTR_WL_MESSAGE,     /* waiting: for A */
+    CTR_WL_BUSY,        /* the list, on its way somewhere */
+};
+
+struct CtrWindowListView
+{
+    u8 state;
+    bool8 waiting;
+    u8 numRows, cursor, swapRow;
+    u16 scroll, total;
+    s16 at;                         /* the one under the cursor, -1 for the row that leaves */
+    u16 item;                       /* the PC's: ITEM_NONE on that row */
+    u16 have;                       /* how many of it; a Pokeblock's feel */
+    s16 count, max;
+    bool8 toss;                     /* the PC's TOSS ITEM */
+    bool8 contest;                  /* the relearner's: the move as in contests */
+    u8 mon;                         /* ... the party's Pokemon to teach */
+    u16 move;                       /* ... MOVE_NONE on the row that leaves */
+    u8 flavours[5];
+    u8 names[CTR_WL_ROWS][CTR_BAG_NAME];
+    u8 values[CTR_WL_ROWS][CTR_WL_VALUE];   /* at the row's end, if anything */
+    u8 levels[CTR_WL_ROWS];         /* ... a Pokeblock's level instead, 0 for none */
+    u8 text[CTR_VIEW_TEXT];         /* the message or question; else what the row is */
+    /* The decorations: the category, where each is in use, the picture of the one under the cursor (as the shop's). */
+    u8 title[CTR_BAG_NAME];
+    u8 marks[CTR_WL_ROWS];          /* CTR_WL_MARK_*, 0 for none */
+    u8 picW, picH;
+    u16 picPal[16];
+    u8 pic[16 * 32];
+};
+
+#define CTR_WL_MARK_BASE 1
+#define CTR_WL_MARK_ROOM 2
+
+/* Which rows show, of a game's list `shown` high: eight, the cursor's among them. */
+static inline void CtrWindowList_Rows(struct CtrWindowListView *view, u16 scroll, u16 row, u16 total)
+{
+    view->text[0] = EOS;
+    view->total = total;
+    view->numRows = total < CTR_WL_ROWS ? total : CTR_WL_ROWS;
+    view->scroll = row >= CTR_WL_ROWS ? scroll + row - CTR_WL_ROWS + 1 : scroll;
+    if (view->scroll + view->numRows > total)
+        view->scroll = total - view->numRows;
+    view->cursor = scroll + row - view->scroll;
+    view->swapRow = CTR_WL_NO_ROW;
+    view->at = scroll + row < total - 1 ? scroll + row : -1;
+}
+
+static inline void CtrWindowList_Swap(struct CtrWindowListView *view, u16 moved)
+{
+    view->state = CTR_WL_SWAP;
+    if (moved >= view->scroll && moved < view->scroll + view->numRows)
+        view->swapRow = moved - view->scroll;
+}
+
+bool8 CtrPcItems_IsOpen(void);
+bool8 CtrPcItems_GetView(struct CtrWindowListView *view);
+bool8 CtrRelearner_IsOpen(void);
+bool8 CtrRelearner_GetView(struct CtrWindowListView *view);
+bool8 CtrPokeblocks_IsOpen(void);   /* not a battle's */
+bool8 CtrPokeblocks_GetView(struct CtrWindowListView *view);
+bool8 CtrMailbox_IsOpen(void);
+bool8 CtrMailbox_GetView(struct CtrWindowListView *view);
+bool8 CtrDecor_IsOpen(void);
+bool8 CtrDecor_GetView(struct CtrWindowListView *view);
+
+/* ------------------------------------------------------------ the wireless lists: the groups to join, the
+ * members a leader waits for, the Union Room's TRADING BOARD */
+
+#define CTR_GROUP_ROWS 6
+#define CTR_GROUP_NAME 12
+
+enum { CTR_GROUP_NONE, CTR_GROUP_JOIN, CTR_GROUP_LEAD, CTR_GROUP_BOARD };
+
+enum
+{
+    CTR_GROUP_VIEW_LIST,        /* choosing; for a leader, waiting */
+    CTR_GROUP_VIEW_WAIT,        /* asked, or on its way */
+    CTR_GROUP_VIEW_YESNO,
+    CTR_GROUP_VIEW_MESSAGE,     /* waiting for A */
+};
+
+struct CtrGroupRow
+{
+    u8 name[CTR_GROUP_NAME];    /* EOS: nobody there */
+    u16 id;
+    bool8 busy;                 /* started without us */
+    u8 type, level;             /* the board's: what is wanted, what is offered */
+    u16 species;
+};
+
+struct CtrGroupView
+{
+    u8 kind, state;
+    bool8 canStart;             /* a leader's: START, with these */
+    u8 numRows, cursor;         /* 0xFF: no cursor */
+    u16 scroll, total;          /* the board's last is EXIT */
+    struct CtrGroupRow own, rows[CTR_GROUP_ROWS];
+    u8 title[32];
+    u8 text[CTR_VIEW_TEXT];
+};
+
+bool8 CtrGroup_IsOpen(void);
+bool8 CtrGroup_GetView(struct CtrGroupView *view);
+
+/* ------------------------------------------------------------ the trade menu */
+
+enum
+{
+    CTR_TRADE_VIEW_NONE,
+    CTR_TRADE_VIEW_LIST,    /* the two parties, choosing one */
+    CTR_TRADE_VIEW_MENU,    /* the chosen one's SUMMARY, TRADE */
+    CTR_TRADE_VIEW_YESNO,   /* a question (text) and YES/NO */
+    CTR_TRADE_VIEW_WAIT,    /* nothing to choose: text, if there is any; waiting: for A */
+};
+
+struct CtrTradeView
+{
+    u8 state;
+    bool8 waiting;
+    u8 cursor;              /* 0-5 the player's, 6-11 the friend's */
+    u8 entryCursor;
+    u8 cards[2];            /* each side's chosen one shown alone, 1 + its place in the party; 0: the party */
+    u8 text[CTR_VIEW_TEXT];
+};
+
+/* The menu is up, or on its way back from a summary. */
+bool8 CtrTrade_MenuUp(void);
+bool8 CtrTrade_GetView(struct CtrTradeView *view);
+/* A trade under way: its scenes, the save after it; what its window says, FALSE with nothing. */
+bool8 CtrTrade_SceneOpen(void);
+bool8 CtrTrade_SceneText(u8 *text, u16 size);
+
+/* ------------------------------------------------------------ a letter */
+
+bool8 CtrMail_IsOpen(void);
+/* The kind of MAIL it is written on. */
+u16 CtrMail_Item(void);
 
 /* ------------------------------------------------------------ Pokédex */
 
@@ -429,6 +659,7 @@ enum
     CTR_CHAT_TAP_CASE,      /* R: the last letter's case, or register on the registered page */
     CTR_CHAT_TAP_ITEM,      /* a = the page menu's item, or 0 yes, 1 no */
     CTR_CHAT_TAP_MESSAGE,   /* on with a message */
+    CTR_CHAT_TAP_CURSOR,    /* the cursor to column a, row b, nothing typed */
 };
 
 struct CtrChatView
@@ -458,7 +689,7 @@ void CtrChat_NativeTap(u8 kind, u8 a, u8 b);
 /* ------------------------------------------------------------ a menu in the field */
 
 #define CTR_FM_MAX 12
-#define CTR_FM_TEXT 24
+#define CTR_FM_TEXT 32
 
 /*
  * The game's own menu (menu.c: a script's multichoice, a yes/no box, the PC's
@@ -476,6 +707,8 @@ struct CtrFieldMenuView
     u8 locked;              /* still up, but the game is not taking an answer (an animation of its own) */
     u8 noCancel;            /* B does nothing in it: no CANCEL button */
     u8 serial;              /* which menu this is: a tap is given back with it (CtrFieldMenu_Pick) */
+    u8 hidden;              /* the game's own window for it is off the picture (CtrMenu_ShownBelow) */
+    u8 left, top, width, height;    /* where that window is, in the GBA's tiles */
     u8 text[CTR_FM_MAX][CTR_FM_TEXT];
 };
 
@@ -495,6 +728,14 @@ void CtrMenu_ForgetAll(void);
  * own screens - the bag's, the party's, the boxes' - are not: those screens
  * have buttons of their own here, and their picture is not the field's. */
 bool8 CtrMenu_ShownBelow(void);
+/* The menu waiting is offered as those buttons after all: its window goes now. */
+void CtrFieldMenu_Hide(void);
+/* The same of the game's lists that are only their rows, a script's long
+ * choice: whether they are drawn otherwise, and their window left out. */
+bool8 CtrList_ShownElsewhere(void);
+void CtrMenu_HideWindow(u8 windowId);
+/* What was printed in a window from (x0, y0) on, to x1 and one line down. */
+void CtrMenu_PrintedAt(u8 windowId, s16 x0, s16 x1, s16 y0, s16 height, u8 *out);
 
 /* ------------------------------------------------------------ Berry Blender */
 
@@ -531,6 +772,7 @@ struct CtrBlenderArt
 };
 void CtrBlender_GetArt(struct CtrBlenderArt *art);
 bool8 CtrBlender_GetView(struct CtrBlenderView *view);
+bool8 CtrBlender_ShowsResults(void);
 /* The Berry Blender's screen is the one running, from its first frame to its last. */
 bool8 CtrBlender_Active(void);
 
@@ -689,6 +931,8 @@ struct CtrEasyChatView
     const u8 *title;
     const u8 *group[CTR_EC_GROUPS];
     const u8 *groupOpen;            /* the name of the group opened, NULL in the alphabet */
+    const u8 *says[2];              /* a message or a prompt's lines, NULL for none */
+    u8 asks;                        /* ... with the game's YES / NO */
 };
 
 bool8 CtrEasyChat_GetView(struct CtrEasyChatView *view);
@@ -778,6 +1022,8 @@ struct CtrFieldListView
     u8 header;              /* bit per row: a heading, not to be chosen */
     u8 first;               /* the rows of the game's window above the first shown: it has more than CTR_FL_ROWS */
     u8 serial;              /* which list this is: a tap is given back with it (CtrFieldList_Pick) */
+    u8 hidden;              /* the game's own window for it is off the picture (CtrList_ShownElsewhere) */
+    u8 left, width;         /* where that window is, in the GBA's tiles */
     u8 text[CTR_FL_ROWS][CTR_FM_TEXT];
 };
 

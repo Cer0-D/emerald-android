@@ -280,6 +280,7 @@ build/root/src/roulette.o: FULLCFLAGS += -DCTR_CENTRED_ROULETTE
 build/root/src/slot_machine.o: FULLCFLAGS += -DCTR_CENTRED_SLOTS
 build/root/src/hall_of_fame.o: FULLCFLAGS += -DCTR_CENTRED_HALL_OF_FAME
 build/root/src/battle_factory_screen.o: FULLCFLAGS += -DCTR_CENTRED_FACTORY
+build/root/src/mail.o: FULLCFLAGS += -DCTR_CENTRED_MAIL
 # On the bottom screen, as the PC's boxes it is mostly opened from.
 build/root/src/pokemon_summary_screen.o: FULLCFLAGS += -DCTR_CENTRED_SUMMARY
 # The PokéNav: every screen of it laid out for the GBA screen, shown whole on

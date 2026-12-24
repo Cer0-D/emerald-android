@@ -26,6 +26,11 @@ const u8 *Port_ResolveTextPointer(const u8 *ptr);
 static u8 sCtrListTask;
 static u32 sCtrListPolled = 0xFFFFFFF0;
 static u8 sCtrListSerial;
+static bool8 sCtrListPrints;        // what the next list's rows say is printed over them, not their names (the Day Care's)
+static bool8 sCtrListPrinted;       // and this one's
+// Rows whose names are empty, what they say asked of the list's own file: the next list's, and this one's.
+static void (*sCtrListNextNames)(u32 id, u8 *dst, u32 size), (*sCtrListNames)(u32 id, u8 *dst, u32 size);
+static u8 sCtrListHidden = TASK_NONE;   // the list whose window is off the picture
 static u8 sCtrListExpanded[CTR_LIST_EXPANDED_SIZE];
 static struct {
     bool8 pending;
@@ -38,6 +43,40 @@ static struct {
 static void CtrList_NewList(void)
 {
     sCtrListSerial++;
+    sCtrListPrinted = sCtrListPrints;
+    sCtrListPrints = FALSE;
+    sCtrListNames = sCtrListNextNames;
+    sCtrListNextNames = NULL;
+    sCtrListHidden = TASK_NONE;
+}
+
+void CtrList_NextNames(void (*name)(u32 id, u8 *dst, u32 size))
+{
+    sCtrListNextNames = name;
+}
+
+void CtrList_NextIsPrinted(void)
+{
+    sCtrListPrints = TRUE;
+}
+
+// The list's window is up (ListMenuInit): off again if its rows are drawn
+// otherwise. Only of the lists that are no more than their rows.
+static void CtrList_HideWindow(u8 listTaskId)
+{
+    struct ListMenu *list = LIST_MENU(listTaskId);
+
+    if ((list->template.itemPrintFunc != NULL && !sCtrListPrinted) || !CtrList_ShownElsewhere())
+        return;
+    sCtrListHidden = listTaskId;
+    CtrMenu_HideWindow(list->template.windowId);
+}
+
+// Its scroll arrows go with it (Task_ScrollIndicatorArrowPair).
+static bool8 CtrList_ArrowsHidden(void)
+{
+    return sCtrListHidden != TASK_NONE && gTasks[sCtrListHidden].isActive
+        && gTasks[sCtrListHidden].func == ListMenuDummyTask;
 }
 
 // The bytes a name takes as StringExpandPlaceholders reads it from s: 1 for a
@@ -199,6 +238,9 @@ bool8 CtrFieldList_GetView(struct CtrFieldListView *view)
     view->total = list->template.totalItems;
     view->scroll = list->scrollOffset + first;
     view->serial = sCtrListSerial;
+    view->hidden = sCtrListHidden == sCtrListTask;
+    view->left = GetWindowAttribute(list->template.windowId, WINDOW_TILEMAP_LEFT);
+    view->width = GetWindowAttribute(list->template.windowId, WINDOW_WIDTH);
     for (i = 0; i < shown; i++)
     {
         const struct ListMenuItem *item = &list->template.items[list->scrollOffset + first + i];
@@ -210,6 +252,34 @@ bool8 CtrFieldList_GetView(struct CtrFieldListView *view)
         CtrList_CopyUnits(raw, CTR_LIST_RAW, CTR_RESOLVE_TEXT(item->name), CTR_LIST_PLACEHOLDERS);
         StringExpandPlaceholders(sCtrListExpanded, raw);
         CtrList_CopyUnits(view->text[i], CTR_FM_TEXT - 1, sCtrListExpanded, 0);
+        if (sCtrListNames && view->text[i][0] == EOS)
+        {
+            u8 said[2 * CTR_FM_TEXT];
+
+            said[0] = EOS;
+            sCtrListNames(item->id, said, sizeof(said));
+            CtrList_CopyUnits(view->text[i], CTR_FM_TEXT - 1, said, 0);
+        }
+        else if (sCtrListPrinted && view->text[i][0] == EOS)
+        {
+            // The row's two halves, as the lists with a price have them.
+            u8 height = GetFontAttribute(list->template.fontId, FONTATTR_MAX_LETTER_HEIGHT) + list->template.itemVerticalPadding;
+            s16 y = list->template.upText_Y + (first + i) * height - 2;
+            u8 half[CTR_FM_TEXT];
+            u8 n;
+
+            CtrMenu_PrintedAt(list->template.windowId, 0, 56, y, height, view->text[i]);
+            CtrMenu_PrintedAt(list->template.windowId, 56, 256, y, height, half);
+            for (n = 0; view->text[i][n] != EOS; n++)
+                ;
+            if (half[0] != EOS && n + 4 < CTR_FM_TEXT)
+            {
+                view->text[i][n++] = EXT_CTRL_CODE_BEGIN;
+                view->text[i][n++] = EXT_CTRL_CODE_CLEAR_TO;
+                view->text[i][n++] = 64;
+                CtrList_CopyUnits(view->text[i] + n, CTR_FM_TEXT - 1 - n, half, 0);
+            }
+        }
     }
     return TRUE;
 }

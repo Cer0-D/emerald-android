@@ -58,6 +58,8 @@
 #define SetVBlankCallback CtrCentredHallOfFame_SetVBlankCallback
 #elif defined(CTR_CENTRED_FACTORY)
 #define SetVBlankCallback CtrCentredFactory_SetVBlankCallback
+#elif defined(CTR_CENTRED_MAIL)
+#define SetVBlankCallback CtrCentredMail_SetVBlankCallback
 #elif defined(CTR_CENTRED_CARD)
 #define SetVBlankCallback CtrCentredCard_SetVBlankCallback
 #elif defined(CTR_CENTRED_PASS)

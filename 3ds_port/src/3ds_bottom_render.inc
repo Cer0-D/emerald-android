@@ -358,10 +358,12 @@ static void Render(const ViewState *s)
     }
     else if (s->mode == MODE_NAMING)
     {
-        CopyCache(CACHE_MENU);
+        CopyCache(sMw ? CACHE_WINDOW : CACHE_MENU);
         phase[1] = CtrPlatform_Ticks();
         /* The naming screen lays itself out over the whole canvas. */
-        if (s->chat)
+        if (s->chat && sMw)
+            DrawChatWindow(s);
+        else if (s->chat)
         {
             sOY = VIEW_OY;
             DrawGameChat(s);
@@ -387,6 +389,22 @@ static void Render(const ViewState *s)
         sOY = 0;
         if (sMw)
             DrawWindowFoot(s);
+        phase[2] = CtrPlatform_Ticks();
+    }
+    else if (s->mode == MODE_WINDOW)
+    {
+        /* What the game opened in the menu window: drawn here, or its picture there. */
+        CopyCache(s->native || !sCache[CACHE_WINDOW_GAME] ? CACHE_WINDOW : CACHE_WINDOW_GAME);
+        phase[1] = CtrPlatform_Ticks();
+        if (s->native && s->native != NATIVE_BLANK)
+        {
+            sOY = VIEW_OY;
+            DrawGameView(s);
+            sOY = 0;
+        }
+        if (s->winTitled)
+            DrawWindowHeader(s);
+        DrawWindowFoot(s);
         phase[2] = CtrPlatform_Ticks();
     }
     else if (!s->dock)

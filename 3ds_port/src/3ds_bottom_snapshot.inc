@@ -219,53 +219,57 @@ static void SnapshotCardBack(ViewState *s)
 }
 
 /* The party's icons, a fainted one grey. */
+/* What a mon is and its icon; nothing of an empty place. */
+static void ReadMonIcon(MonView *view, struct Pokemon *mon)
+{
+    u16 species = GetMonData(mon, MON_DATA_SPECIES);
+
+    if (species == SPECIES_NONE)
+        return;
+    view->species = species;
+    view->isEgg = GetMonData(mon, MON_DATA_IS_EGG);
+    view->iconSpecies = view->isEgg ? SPECIES_EGG : GetIconSpecies(species, GetMonData(mon, MON_DATA_PERSONALITY));
+    view->deoxys = species == SPECIES_DEOXYS;
+    view->fainted = !view->isEgg && GetMonData(mon, MON_DATA_HP) == 0;
+}
+
 static void SnapshotParty(ViewState *s)
 {
     for (int i = 0; i < PARTY_SIZE && i < gPlayerPartyCount; ++i)
-    {
-        struct Pokemon *mon = &gPlayerParty[i];
-        u16 species = GetMonData(mon, MON_DATA_SPECIES);
-        MonView *view = &s->party[i];
-
-        if (species == SPECIES_NONE)
-            continue;
-        view->species = species;
-        view->isEgg = GetMonData(mon, MON_DATA_IS_EGG);
-        view->iconSpecies = view->isEgg ? SPECIES_EGG : GetIconSpecies(species, GetMonData(mon, MON_DATA_PERSONALITY));
-        view->deoxys = species == SPECIES_DEOXYS;
-        view->fainted = !view->isEgg && GetMonData(mon, MON_DATA_HP) == 0;
-    }
+        ReadMonIcon(&s->party[i], &gPlayerParty[i]);
 }
 
 /* The party as its own menu shows it: names, levels, genders, HP. */
+static void ReadMon(MonView *view, struct Pokemon *mon);
+
 static void SnapshotPartyFull(ViewState *s)
 {
     SnapshotParty(s);
     for (int i = 0; i < PARTY_SIZE && i < gPlayerPartyCount; ++i)
+        if (s->party[i].species)
+            ReadMon(&s->party[i], &gPlayerParty[i]);
+}
+
+/* The rest of a mon's view, its species read already. */
+static void ReadMon(MonView *view, struct Pokemon *mon)
+{
+    view->level = GetMonData(mon, MON_DATA_LEVEL);
+    view->hp = GetMonData(mon, MON_DATA_HP);
+    view->maxHp = GetMonData(mon, MON_DATA_MAX_HP);
+    /* As the party menu reads it: fainted too, and Pokérus. */
+    view->ailment = GetMonAilment(mon);
     {
-        struct Pokemon *mon = &gPlayerParty[i];
-        MonView *view = &s->party[i];
+        u16 item = GetMonData(mon, MON_DATA_HELD_ITEM);
 
-        if (!view->species)
-            continue;
-        view->level = GetMonData(mon, MON_DATA_LEVEL);
-        view->hp = GetMonData(mon, MON_DATA_HP);
-        view->maxHp = GetMonData(mon, MON_DATA_MAX_HP);
-        /* As the party menu reads it: fainted too, and Pokérus. */
-        view->ailment = GetMonAilment(mon);
-        {
-            u16 item = GetMonData(mon, MON_DATA_HELD_ITEM);
-
-            view->held = item == ITEM_NONE ? HELD_NONE : ItemIsMail(item) ? HELD_MAIL : HELD_ITEM;
-        }
-        GetMonData(mon, MON_DATA_NICKNAME, view->nick);
-        StringGet_Nickname(view->nick);
-        view->gender = view->isEgg ? MON_GENDERLESS : GetMonGender(mon);
-        /* The game shows no sign by a NIDORAN still called so. */
-        if ((view->species == SPECIES_NIDORAN_M || view->species == SPECIES_NIDORAN_F)
-         && StringCompare(view->nick, gSpeciesNames[view->species]) == 0)
-            view->gender = MON_GENDERLESS;
+        view->held = item == ITEM_NONE ? HELD_NONE : ItemIsMail(item) ? HELD_MAIL : HELD_ITEM;
     }
+    GetMonData(mon, MON_DATA_NICKNAME, view->nick);
+    StringGet_Nickname(view->nick);
+    view->gender = view->isEgg ? MON_GENDERLESS : GetMonGender(mon);
+    /* The game shows no sign by a NIDORAN still called so. */
+    if ((view->species == SPECIES_NIDORAN_M || view->species == SPECIES_NIDORAN_F)
+     && StringCompare(view->nick, gSpeciesNames[view->species]) == 0)
+        view->gender = MON_GENDERLESS;
 }
 
 /* Populate the approved v4.2 Bag renderer without running the game's Bag
@@ -467,8 +471,10 @@ static void SnapshotNative(ViewState *s)
         if (sMw && ((kind == NATIVE_PARTY && s->pv.yesNo) || (kind == NATIVE_BAG && s->bv.state == CTR_BAG_VIEW_YESNO)))
             s->winFocus = Menu_GetCursorPos();
         if (sMw)
-            s->winTop = kind == NATIVE_PARTY ? !s->inBattle && gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
-                      : kind == NATIVE_BAG ? gBagPosition.location == ITEMMENULOCATION_FIELD : FALSE;
+            s->winTop = sWindowAlone ? FALSE
+                      : kind == NATIVE_PARTY ? !s->inBattle && gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
+                      : kind == NATIVE_BAG ? s->bv.pyramid ? CtrPyramidBag_FromField()
+                                           : gBagPosition.location == ITEMMENULOCATION_FIELD : FALSE;
     }
     else if (sShown.native == kind)
     {
@@ -1037,6 +1043,10 @@ static void SnapshotMapFly(ViewState *s)
 }
 
 static void ContestAnimate(ViewState *s);
+static void SnapshotWindowTitle(ViewState *s);
+static void SnapshotGameWindow(ViewState *s);
+static void SnapshotFactory(ViewState *s);
+static u16 TradePicSpecies(const ViewState *s, int side);
 static void BlenderAnimate(ViewState *s);
 
 static void Snapshot(ViewState *s, u8 mode, u8 pressed)
@@ -1049,7 +1059,7 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     s->winFocus = sMw ? sWinFocus : 0;
     s->pickMapsec = MAPSEC_NONE;
     /* Away from the controller the Blender's panel is gone: its pictures go too. */
-    if (mode != MODE_PAD)
+    if (mode != MODE_PAD && !(mode == MODE_WINDOW && sWinKind == GAME_WIN_BLENDER))
         BlenderAnimate(s);
     if (s->mode == MODE_OFF)
     {
@@ -1100,12 +1110,7 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
         CtrContest_GetBoard(&s->cb);
         ContestAnimate(s);
         CtrEasyChat_GetView(&s->ec);
-        CtrFactory_GetView(&s->fac);
-        /* The Rental Pokemon's plates come up whole: once every icon on them is in. */
-        s->fac.loaded = s->fac.count != 0;
-        for (int i = 0; i < s->fac.count && i < CTR_FAC_MONS; ++i)
-            if (!MonIconIn(GetIconSpecies(s->fac.species[i], s->fac.personality[i])))
-                s->fac.loaded = FALSE;
+        SnapshotFactory(s);
         CtrFieldMenu_GetView(&s->fm);
         CtrFieldList_GetView(&s->fl);
         return;
@@ -1122,9 +1127,21 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
         s->screen = SCR_COUNT;
         s->chat = CtrChat_IsOpen();
         if (s->chat)
+        {
             CtrChat_GetView(&s->ch);
+            if (sMw && s->ch.state == CTR_CHAT_VIEW_YESNO)
+                s->winFocus = Menu_GetCursorPos();
+        }
         else
             CtrNaming_GetView(&s->nm);
+        return;
+    }
+    if (s->mode == MODE_WINDOW)
+    {
+        /* Beside the start menu's plates (a letter read from there), the section it came from. */
+        s->screen = sPanelFromMenu && sShown.screen < SCR_COUNT ? sShown.screen : SCR_COUNT;
+        SnapshotClock(s);
+        SnapshotGameWindow(s);
         return;
     }
     s->gender = gSaveBlock2Ptr->playerGender ? FEMALE : MALE;
@@ -1232,6 +1249,8 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     }
 
     SnapshotNative(s);
+    if (sMw && sWindowAlone && !s->inBattle && s->native)
+        SnapshotWindowTitle(s);
     switch (s->mode)
     {
     case MODE_FIELD:
@@ -1368,21 +1387,21 @@ static bool8 Prefetch(const ViewState *s)
         && (s->nm.use == NAMING_SCREEN_CAUGHT_MON || s->nm.use == NAMING_SCREEN_NICKNAME) && sIconBudget)
         FrontPic(s->nm.species, FALSE);
     /* The berries in the Berry Blender. */
-    for (int i = 0; i < s->bl.numPlayers && i < CTR_BLENDER_PLAYERS && sIconBudget && s->mode == MODE_PAD && s->bl.state; ++i)
+    for (int i = 0; i < s->bl.numPlayers && i < CTR_BLENDER_PLAYERS && sIconBudget && s->bl.state; ++i)
         ItemIcon(s->bl.items[i]);
     /* The contest's Pokemon and the Rental Pokemon, loaded one a frame. */
-    if (s->mode == MODE_PAD && s->co.state && s->co.species)
+    if (s->co.state && s->co.species)
         MonIcon(GetIconSpecies(s->co.species, s->co.personality), FALSE);
     /* The board's four, both frames (the one appealing hops). */
-    for (int i = 0; i < CTR_CONTEST_BOXES && sIconBudget && s->mode == MODE_PAD && s->cb.state; ++i)
+    for (int i = 0; i < CTR_CONTEST_BOXES && sIconBudget && s->cb.state; ++i)
         if (s->cb.box[i].species)
             for (u8 f = 0; f < 2 && sIconBudget; ++f)
                 MonIconFrame(GetIconSpecies(s->cb.box[i].species, s->cb.box[i].personality), FALSE, f);
-    if (s->mode == MODE_PAD && s->fac.screen)
+    if (s->fac.screen)
         for (int i = 0; i < s->fac.count && i < CTR_FAC_MONS && sIconBudget; ++i)
             if (s->fac.species[i])
                 MonIcon(GetIconSpecies(s->fac.species[i], s->fac.personality[i]), FALSE);
-    if (s->mode == MODE_PAD && s->fac.screen && s->fac.count && s->fac.focus < s->fac.count && sIconBudget)
+    if (s->fac.screen && s->fac.count && s->fac.focus < s->fac.count && sIconBudget)
         FrontPic(FacPicSpecies(s->fac.species[s->fac.focus], s->fac.personality[s->fac.focus]), s->fac.shiny);
     if (s->native == NATIVE_DEX)
     {
@@ -1392,9 +1411,29 @@ static bool8 Prefetch(const ViewState *s)
             if (s->dx.rows[i].species)
                 MonIcon(GetIconSpecies(s->dx.rows[i].species, 0), FALSE);
     }
+    if (s->native == NATIVE_SHOP && !s->sh.decor && sIconBudget)
+        ItemIcon(s->sh.item != ITEM_NONE ? s->sh.item : ITEM_LIST_END);
+    if (s->native == NATIVE_PC_ITEMS && sIconBudget)
+        ItemIcon(s->wl.item != ITEM_NONE ? s->wl.item : ITEM_LIST_END);
+    if (s->native == NATIVE_MAILBOX && sIconBudget)
+        ItemIcon(s->wl.item != ITEM_NONE ? s->wl.item : ITEM_LIST_END);
+    if (s->native == NATIVE_DECOR && s->wl.at < 0 && sIconBudget)
+        ItemIcon(ITEM_LIST_END);
+    if (s->native == NATIVE_POKEBLOCKS && sIconBudget)
+        ItemIcon(ITEM_POKEBLOCK_CASE);
+    if (s->native == NATIVE_RELEARNER && sIconBudget && s->trMons[0][0].species)
+        MonIcon(s->trMons[0][0].iconSpecies, s->trMons[0][0].deoxys);
+    for (int i = 0; i < 2 * PARTY_SIZE && sIconBudget && s->native == NATIVE_TRADE; ++i)
+        if (s->trMons[i / PARTY_SIZE][i % PARTY_SIZE].species)
+            MonIcon(s->trMons[i / PARTY_SIZE][i % PARTY_SIZE].iconSpecies, s->trMons[i / PARTY_SIZE][i % PARTY_SIZE].deoxys);
+    for (int i = 0; i < 2 && sIconBudget && s->native == NATIVE_TRADE; ++i)
+        if (s->tr.cards[i])
+            FrontPic(TradePicSpecies(s, i), s->trShiny[i]);
     if (s->native == NATIVE_BAG)
     {
-        if (sIconBudget)
+        if (sIconBudget && s->bv.pyramid)
+            PyramidBagPic(s->bv.pyramidLevel);
+        else if (sIconBudget)
             BagPic(s->bv.female, s->bv.bagFrame);
         if (sIconBudget)
             ItemIcon(s->bv.item != ITEM_NONE ? s->bv.item : ITEM_LIST_END);

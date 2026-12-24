@@ -428,6 +428,14 @@ void CtrCentredFactory_SetVBlankCallback(IntrCallback callback)
     SetCentredCallback(callback, CTR_CENTRED_FACTORY);
 }
 
+/* A letter: in the single screen's menu window with what else the game opens there. */
+bool8 CtrBottom_GameWindows(void);
+
+void CtrCentredMail_SetVBlankCallback(IntrCallback callback)
+{
+    SetCentredCallback(callback, CtrBottom_GameWindows() ? CTR_CENTRED_MAIL : CTR_CENTRED_PLAIN);
+}
+
 /* trade.c: the trade menu's VBlank callback; the trade's is the other. */
 IntrCallback CtrTrade_MenuVBlankCallback(void);
 

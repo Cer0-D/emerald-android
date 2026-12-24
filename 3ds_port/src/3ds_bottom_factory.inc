@@ -19,14 +19,20 @@ enum
     FAC_HIT_BUTTON = HIT_ACTION + 8, /* + swapping: the button after the Pokemon */
 };
 
-#define FAC_HEAD_Y 14
-#define FAC_HEAD_H 26
-#define FAC_MON_Y 44
-#define FAC_MON_W 98
-#define FAC_MON_H 72
-#define FAC_MON_STEP_Y 76
-#define FAC_BUTTON_Y 200
+/* In the single screen's menu window (sMw) the same, closer together. */
+#define FAC_X (sMw ? 6 : 8)
+#define FAC_W (sMw ? 288 : 304)
+#define FAC_HEAD_Y (sMw ? HEAD_Y : 14)
+#define FAC_HEAD_H (sMw ? HEAD_H : 26)
+#define FAC_MON_Y (sMw ? 38 : 44)
+#define FAC_MON_W (sMw ? 94 : 98)
+#define FAC_MON_H (sMw ? 68 : 72)
+#define FAC_MON_STEP_X (sMw ? 97 : 102)
+#define FAC_MON_STEP_Y (sMw ? 70 : 76)
+#define FAC_BUTTON_Y (sMw ? 180 : 200)
 #define FAC_BUTTON_H 22
+#define FAC_ASK_X (sMw ? 30 : 40)
+#define FAC_ASK_Y (sMw ? 58 : 70)
 
 /* The front picture of a Pokemon: an UNOWN's letter is its own picture. */
 static u16 FacPicSpecies(u16 species, u32 personality)
@@ -59,14 +65,14 @@ static void DrawFacMon(const ViewState *s, int i, int x, int y)
                    s->pressed == FAC_HIT_MON + i ? PLATE_STATE_PRESSED : focus ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
     u8 first = gSpeciesInfo[species].types[0], second = gSpeciesInfo[species].types[1];
 
-    FacMonIcon(species, v->personality[i], x + FAC_MON_W / 2, oy + 6);
-    TextIn(gSpeciesNames[species], x, oy + 38, FAC_MON_W, 12, &sSmall, 'c', STYLE_INK, 3);
+    FacMonIcon(species, v->personality[i], x + FAC_MON_W / 2, oy + (sMw ? 4 : 6));
+    TextIn(gSpeciesNames[species], x, oy + (sMw ? 35 : 38), FAC_MON_W, 12, &sSmall, 'c', STYLE_INK, 3);
     if (first == second)
-        DrawTypeIcon(first, x + FAC_MON_W / 2 - 16, oy + 51);
+        DrawTypeIcon(first, x + FAC_MON_W / 2 - 16, oy + (sMw ? 48 : 51));
     else
     {
-        DrawTypeIcon(first, x + FAC_MON_W / 2 - 34, oy + 51);
-        DrawTypeIcon(second, x + FAC_MON_W / 2 + 2, oy + 51);
+        DrawTypeIcon(first, x + FAC_MON_W / 2 - 34, oy + (sMw ? 48 : 51));
+        DrawTypeIcon(second, x + FAC_MON_W / 2 + 2, oy + (sMw ? 48 : 51));
     }
     if (v->order[i])
     {
@@ -91,19 +97,19 @@ static void FacButton(const ViewState *s, int x, int w, u8 hit, Rgb colour, cons
 
 static int FacMonY(const struct CtrFactoryView *v, int i)
 {
-    return v->screen == CTR_FAC_SELECT ? FAC_MON_Y + (i / 3) * FAC_MON_STEP_Y : FAC_MON_Y + 32;
+    return v->screen == CTR_FAC_SELECT ? FAC_MON_Y + (i / 3) * FAC_MON_STEP_Y : FAC_MON_Y + (sMw ? 36 : 32);
 }
 
 /* The game's message that waits for A: any tap answers it. */
 static void DrawFacInfo(const ViewState *s)
 {
     const struct CtrFactoryView *v = &s->fac;
-    int oy = Plate(40, 70, 240, 100, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(FAC_ASK_X, FAC_ASK_Y, 240, 100, sCreamPlate, PLATE_STATE_NORMAL);
     Rgb green = {88, 192, 128};
-    int by = Plate(110, oy + 62, 100, 24, green, s->pressed == HIT_OK ? PLATE_STATE_PRESSED : PLATE_STATE_FOCUS);
+    int by = Plate(FAC_ASK_X + 70, oy + 62, 100, 24, green, s->pressed == HIT_OK ? PLATE_STATE_PRESSED : PLATE_STATE_FOCUS);
 
-    TextLines(v->question, 52, oy + 12, 216, 14, 3, &sNormal, STYLE_INK, TRUE);
-    TextIn(Ascii("OK"), 110, by, 100, 24, &sSmall, 'c', STYLE_WHITE, 3);
+    TextLines(v->question, FAC_ASK_X + 12, oy + 12, 216, 14, 3, &sNormal, STYLE_INK, TRUE);
+    TextIn(Ascii("OK"), FAC_ASK_X + 70, by, 100, 24, &sSmall, 'c', STYLE_WHITE, 3);
     /* After the plates' zones, which it covers: the whole screen is the answer. */
     AddHit(0, 0, W, H, HIT_OK);
 }
@@ -111,21 +117,36 @@ static void DrawFacInfo(const ViewState *s)
 static void DrawFacQuestion(const ViewState *s)
 {
     const struct CtrFactoryView *v = &s->fac;
-    int oy = Plate(40, 70, 240, 104, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(FAC_ASK_X, FAC_ASK_Y, 240, 104, sCreamPlate, PLATE_STATE_NORMAL);
     Rgb green = {88, 192, 128};
 
-    TextLines(v->question, 52, oy + 12, 216, 14, 3, &sNormal, STYLE_INK, TRUE);
+    TextLines(v->question, FAC_ASK_X + 12, oy + 12, 216, 14, 3, &sNormal, STYLE_INK, TRUE);
     {
         int y = oy + 56;
-        int by = Plate(56, y, 100, 24, green, s->pressed == HIT_YES ? PLATE_STATE_PRESSED
+        int by = Plate(FAC_ASK_X + 16, y, 100, 24, green, s->pressed == HIT_YES ? PLATE_STATE_PRESSED
                                                  : v->yesNoCursor == 0 ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
 
-        TextIn(gText_Yes2, 56, by, 100, 24, &sSmall, 'c', STYLE_WHITE, 3);
-        AddHit(56, y, 100, 24, HIT_YES);
-        by = Plate(164, y, 100, 24, sCreamPlate, s->pressed == HIT_NO ? PLATE_STATE_PRESSED
+        TextIn(gText_Yes2, FAC_ASK_X + 16, by, 100, 24, &sSmall, 'c', STYLE_WHITE, 3);
+        AddHit(FAC_ASK_X + 16, y, 100, 24, HIT_YES);
+        by = Plate(FAC_ASK_X + 124, y, 100, 24, sCreamPlate, s->pressed == HIT_NO ? PLATE_STATE_PRESSED
                                                   : v->yesNoCursor == 1 ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
-        TextIn(gText_No2, 164, by, 100, 24, &sSmall, 'c', STYLE_INK, 3);
-        AddHit(164, y, 100, 24, HIT_NO);
+        TextIn(gText_No2, FAC_ASK_X + 124, by, 100, 24, &sSmall, 'c', STYLE_INK, 3);
+        AddHit(FAC_ASK_X + 124, y, 100, 24, HIT_NO);
+    }
+}
+
+/* The popup's three, the one its cursor is on drawn over the others. */
+static void FacThree(const ViewState *s, const u8 *look, const u8 *take, const u8 *back)
+{
+    const u8 *const text[3] = {look, take, back};
+    Rgb green = {88, 192, 128}, cream = {252, 245, 234};
+
+    for (int k = 0; k < 3; ++k)
+    {
+        int i = (s->fac.menuCursor + 1 + k) % 3, x = FAC_X + i * FAC_MON_STEP_X;
+
+        FacButton(s, x, i == 2 ? FAC_X + FAC_W - x : FAC_MON_W, FAC_HIT_OPTION + i, i == 1 ? green : cream, text[i],
+                  i == s->fac.menuCursor);
     }
 }
 
@@ -133,16 +154,17 @@ static void DrawFactory(const ViewState *s)
 {
     const struct CtrFactoryView *v = &s->fac;
     Rgb green = {88, 192, 128}, cream = {252, 245, 234};
-    int oy = Plate(8, FAC_HEAD_Y, 304, FAC_HEAD_H, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(FAC_X, FAC_HEAD_Y, FAC_W, FAC_HEAD_H, sCreamPlate, PLATE_STATE_NORMAL);
     bool8 menu = v->phase == CTR_FAC_MENU;
 
-    NameBackdrop();
-    TextIn(v->screen == CTR_FAC_SELECT ? gText_RentalPkmn2 : gText_PkmnSwap, 8, oy, 304, FAC_HEAD_H, &sSmall, 'l', STYLE_INK, 10);
+    if (!sMw)
+        NameBackdrop();
+    TextIn(v->screen == CTR_FAC_SELECT ? gText_RentalPkmn2 : gText_PkmnSwap, FAC_X, oy, FAC_W, FAC_HEAD_H, &sSmall, 'l', STYLE_INK, 10);
     if (!v->count || !v->loaded)
     {
         /* Nothing to say yet: the plates empty, and no zones to tap. */
         for (int i = 0; i < (v->screen == CTR_FAC_SELECT ? 6 : FRONTIER_PARTY_SIZE); ++i)
-            Plate(8 + (i % 3) * 102, FacMonY(v, i), FAC_MON_W, FAC_MON_H, sCreamPlate, PLATE_STATE_NORMAL);
+            Plate(FAC_X + (i % 3) * FAC_MON_STEP_X, FacMonY(v, i), FAC_MON_W, FAC_MON_H, sCreamPlate, PLATE_STATE_NORMAL);
         return;
     }
     if (v->screen == CTR_FAC_SELECT)
@@ -151,13 +173,14 @@ static void DrawFactory(const ViewState *s)
 
         ConvertIntToDecimalStringN(count, v->chosen, STR_CONV_MODE_LEFT_ALIGN, 1);
         StringAppend(count, Ascii(" / 3"));
-        TextIn(count, 8, oy, 304, FAC_HEAD_H, &sSmall, 'r', STYLE_GREEN, 10);
+        TextIn(count, FAC_X, oy, FAC_W, FAC_HEAD_H, &sSmall, 'r', STYLE_GREEN, 10);
     }
-    for (int i = 0; i < v->count; ++i)
+    /* The ringed one last, over its neighbours. */
+    for (int k = 0; k < v->count; ++k)
     {
-        int x = 8 + (i % 3) * 102;
+        int i = v->cursor < v->count ? (v->cursor + 1 + k) % v->count : k;
 
-        DrawFacMon(s, i, x, FacMonY(v, i));
+        DrawFacMon(s, i, FAC_X + (i % 3) * FAC_MON_STEP_X, FacMonY(v, i));
     }
     if (v->phase == CTR_FAC_YESNO)
     {
@@ -172,31 +195,27 @@ static void DrawFactory(const ViewState *s)
     if (v->screen == CTR_FAC_SELECT && menu)
     {
         /* The popup's three: the third closes it. */
-        FacButton(s, 8, 98, FAC_HIT_OPTION + 0, cream, gText_Summary, v->menuCursor == 0);
-        FacButton(s, 110, 98, FAC_HIT_OPTION + 1, green, v->cursorChosen ? gText_Deselect : gText_Rent, v->menuCursor == 1);
-        FacButton(s, 212, 100, FAC_HIT_OPTION + 2, cream, gText_Others2, v->menuCursor == 2);
+        FacThree(s, gText_Summary, v->cursorChosen ? gText_Deselect : gText_Rent, gText_Others2);
     }
     else if (v->screen == CTR_FAC_SELECT)
     {
-        FacButton(s, 8, 98, FAC_HIT_OPTION + 0, cream, gText_Summary, FALSE);
-        FacButton(s, 110, 202, FAC_HIT_OPTION + 1, green, v->cursorChosen ? gText_Deselect : gText_Rent, FALSE);
+        FacButton(s, FAC_X, FAC_MON_W, FAC_HIT_OPTION + 0, cream, gText_Summary, FALSE);
+        FacButton(s, FAC_X + FAC_MON_STEP_X, FAC_W - FAC_MON_STEP_X, FAC_HIT_OPTION + 1, green,
+                  v->cursorChosen ? gText_Deselect : gText_Rent, FALSE);
     }
     else if (menu)
-    {
-        FacButton(s, 8, 98, FAC_HIT_OPTION + 0, cream, gText_Summary2, v->menuCursor == 0);
-        FacButton(s, 110, 98, FAC_HIT_OPTION + 1, green, gText_Swap, v->menuCursor == 1);
-        FacButton(s, 212, 100, FAC_HIT_OPTION + 2, cream, gText_Rechoose, v->menuCursor == 2);
-    }
+        FacThree(s, gText_Summary2, gText_Swap, gText_Rechoose);
     else
     {
         /* The game's buttons: CANCEL, and while choosing the new one PKMN FOR SWAP before it. */
+        int half = (FAC_W - 4) / 2;
+
         for (int n = 0; n < v->buttons; ++n)
         {
             bool8 cancel = n == v->buttons - 1;
-            int w = v->buttons == 1 ? 304 : 150;
 
-            FacButton(s, 8 + n * 154, w, FAC_HIT_BUTTON + n, cancel ? cream : green, cancel ? gText_Cancel3 : gText_PkmnForSwap,
-                      v->cursor == FRONTIER_PARTY_SIZE + n);
+            FacButton(s, FAC_X + n * (half + 4), v->buttons == 1 ? FAC_W : half, FAC_HIT_BUTTON + n, cancel ? cream : green,
+                      cancel ? gText_Cancel3 : gText_PkmnForSwap, v->cursor == FRONTIER_PARTY_SIZE + n);
         }
     }
 }

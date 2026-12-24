@@ -58,6 +58,10 @@ bool CtrBottom_PanelShown(void);
  * open, and battles with their menus, bag and party (the last two in the menu
  * window instead with NEW SINGLE-SCREEN MENUS: BattleWindows). */
 bool CtrBottom_Vanilla(void);
+/* A single screen with those menus, out of battle: the shop, a trade, a
+ * letter, and the bag and party the game opens have the menu window too
+ * (bool8 to the game). */
+unsigned char CtrBottom_GameWindows(void);
 #ifdef CTR_TEST_SWOOP
 void CtrBottom_TestSwoop(unsigned step);
 #endif

@@ -235,11 +235,17 @@ void CtrBottom_MenuOptions(bool8 on)
  * it; the game puts its menus up between two of those, when the mode drawn is
  * the one the player is looking at.
  */
+static bool8 ChoicesOver(void);
+
 bool8 CtrMenu_ShownBelow(void)
 {
     /* A single screen with its window for the bottom screen closed (as it is
      * while the game runs a script): no buttons are seen, so the game's menu
-     * stays on the top screen, as on the GBA (the shop's BUY/SELL/QUIT). */
+     * stays on the top screen, as on the GBA (the shop's BUY/SELL/QUIT).
+     * With NEW SINGLE-SCREEN MENUS its entries are plates over the game, in
+     * its window's place (3ds_bottom_choices.inc). */
+    if (CtrBottom_NewMenus())
+        return ChoicesOver();
     if (CtrVideo_SingleScreen() && !CtrBottom_PanelShown())
         return FALSE;
     return sRes.ready
@@ -274,11 +280,85 @@ static bool8 BattleWindows(void)
 }
 
 /* The naming screen in that window, whatever asks for a name: a battle, the
- * field, the PC, the professor before there is a game. The classic menus do
- * not change it (CtrBottom_NamingAhead). */
+ * field, the PC, the professor before there is a game; and the Union Room's
+ * chat. The classic menus do not change it (CtrBottom_NamingAhead). */
 static bool8 NamingWindow(u8 mode)
 {
-    return mode == MODE_NAMING && CtrNaming_IsOpen() && CtrBottom_NewMenus();
+    return mode == MODE_NAMING && CtrBottom_NewMenus();
+}
+
+/* What the game itself opens out of a battle - a script, the PC, a shop, a
+ * trade - is in that window too, alone; not with the classic menus. */
+bool8 CtrBottom_GameWindows(void)
+{
+    return sInGame && !gMain.inBattle && CtrBottom_NewMenus() && CtrExtras_Get("classic_menus") != 1;
+}
+
+/* Those of them the bottom screen has whole, or not at all (MODE_WINDOW). */
+enum { GAME_WIN_NONE, GAME_WIN_SHOP, GAME_WIN_TRADE, GAME_WIN_TRADE_SCENE, GAME_WIN_MAIL, GAME_WIN_STORAGE,
+       GAME_WIN_PC_ITEMS, GAME_WIN_RELEARNER, GAME_WIN_POKEBLOCKS, GAME_WIN_MAILBOX, GAME_WIN_DECOR,     /* 3ds_bottom_listwin.inc */
+       GAME_WIN_GROUP,          /* 3ds_bottom_groupwin.inc */
+       GAME_WIN_EASY_CHAT, GAME_WIN_FACTORY, GAME_WIN_BLENDER,         /* the bottom screen's MODE_PAD */
+       GAME_WIN_CONTEST };      /* its move choice, over the stage going on */
+
+/* The Battle Pyramid's bag is the bag there; the bottom screen of two never had it. */
+bool8 CtrBottom_PyramidBag(void)
+{
+    return CtrPyramidBag_IsOpen() && CtrBottom_NewMenus() && CtrExtras_Get("classic_menus") != 1;
+}
+
+/* The one up this frame (CurrentMode). */
+static u8 sWinKind;
+
+static u8 GameWindowKind(void)
+{
+    if (!CtrBottom_GameWindows())
+        return GAME_WIN_NONE;
+    if (CtrShop_IsOpen())
+        return GAME_WIN_SHOP;
+    if (CtrTrade_MenuUp())
+        return GAME_WIN_TRADE;
+    if (CtrTrade_SceneOpen())
+        return GAME_WIN_TRADE_SCENE;
+    if (CtrMail_IsOpen())
+        return GAME_WIN_MAIL;
+    if (CtrStorage_IsOpen())
+        return GAME_WIN_STORAGE;
+    if (CtrPcItems_IsOpen())
+        return GAME_WIN_PC_ITEMS;
+    if (CtrRelearner_IsOpen())
+        return GAME_WIN_RELEARNER;
+    if (CtrPokeblocks_IsOpen())
+        return GAME_WIN_POKEBLOCKS;
+    if (CtrMailbox_IsOpen())
+        return GAME_WIN_MAILBOX;
+    if (CtrDecor_IsOpen())
+        return GAME_WIN_DECOR;
+    if (CtrGroup_IsOpen())
+        return GAME_WIN_GROUP;
+    if (CtrEasyChat_Active())
+        return GAME_WIN_EASY_CHAT;
+    if (CtrFactory_Active())
+        return GAME_WIN_FACTORY;
+    if (CtrBlender_Active())
+        return GAME_WIN_BLENDER;
+    if (CtrContest_Active())
+    {
+        static struct CtrContestView choice;
+
+        if (CtrContest_GetView(&choice))
+            return GAME_WIN_CONTEST;
+    }
+    return GAME_WIN_NONE;
+}
+
+/* A screen of the game's in the menu window, and not from the start menu. */
+static bool8 WindowByGame(u8 mode)
+{
+    if (sPanelFromMenu || !CtrBottom_GameWindows())
+        return FALSE;
+    return mode == MODE_WINDOW || mode == MODE_SUMMARY || (mode == MODE_BAG_MENU && CtrBag_InWindow())
+        || (mode == MODE_PARTY_MENU && CtrParty_InWindow());
 }
 
 static bool8 PartyMenuRuns(void)
@@ -296,7 +376,7 @@ static u8 BattleWindowMode(void)
         return MODE_BATTLE_INFO;
     if (CtrSummary_InWindow())
         return MODE_SUMMARY;
-    if (gMain.callback2 == CB2_BagMenuRun && gBagMenu && CtrBag_InWindow())
+    if (CtrBottom_PyramidBag() || (gMain.callback2 == CB2_BagMenuRun && gBagMenu && CtrBag_InWindow()))
         return MODE_BAG_MENU;
     if (PartyMenuRuns() && CtrParty_InWindow())
         return MODE_PARTY_MENU;
@@ -322,6 +402,13 @@ static u8 CurrentMode(void)
         sPreField = FALSE;
     if (!sInGame || !gSaveBlock1Ptr || !gSaveBlock2Ptr)
         return MODE_OFF;
+    /* What the game opens in the single screen's menu window. */
+    sWinKind = GameWindowKind();
+    if (sWinKind != GAME_WIN_NONE)
+    {
+        sPadFollows = sWinKind >= GAME_WIN_EASY_CHAT;
+        return MODE_WINDOW;
+    }
     /* Before the magnified stage: the contest is one, and its move choice is drawn here. */
     if (PadScreenActive())
     {
@@ -332,9 +419,10 @@ static u8 CurrentMode(void)
      * bottom one dark under them. */
     if (CtrVideo_StageZoomed())
         return MODE_OFF;
-    /* A single screen: the PC's boxes (and the summary and bag they open)
-     * and battles are the top screen's, as on the GBA, and no session of
-     * this one; but for the battle's own party menu, summary and bag. */
+    /* A single screen: the PC's boxes (and the summary and bag they open,
+     * all in the menu window with its new menus) and battles are the top
+     * screen's, as on the GBA, and no session of this one; but for the
+     * battle's own party menu, summary and bag. */
     if (CtrBottom_Vanilla())
         return gMain.inBattle ? BattleWindowMode() : MODE_FIELD;
     /* The Pokédex page of a mon just caught, over the battle. */
@@ -353,7 +441,7 @@ static u8 CurrentMode(void)
     if (!sClassicMenus && CtrSummary_InWindow())
         return MODE_SUMMARY;
     /* Before the boxes: the bag can be opened from them, whole screen too. */
-    if (gMain.callback2 == CB2_BagMenuRun && gBagMenu)
+    if (CtrBottom_PyramidBag() || (gMain.callback2 == CB2_BagMenuRun && gBagMenu))
         return MODE_BAG_MENU;
     /* A summary opened from the boxes is on the whole screen too. */
     if (CtrStorage_IsOpen() || CtrVideo_BottomWhole())
@@ -458,7 +546,8 @@ static bool8 UpdateSession(u8 mode, bool8 planRunning)
 {
     bool8 inMenu = mode == MODE_PARTY_MENU || mode == MODE_BAG_MENU || mode == MODE_POKENAV
                 || mode == MODE_STORAGE || mode == MODE_POKEDEX || mode == MODE_SUMMARY || mode == MODE_CARD
-                || mode == MODE_NAMING || mode == MODE_DEX_CAUGHT;
+                || mode == MODE_NAMING || mode == MODE_DEX_CAUGHT
+                || (mode == MODE_WINDOW && sWinKind != GAME_WIN_CONTEST);
     bool8 home = gMain.callback2 == CB2_Overworld || gMain.callback2 == BattleMainCB2;
 
     if (inMenu && !sSession.active)

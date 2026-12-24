@@ -25,6 +25,10 @@
 static u8 sCtrEcAct;
 static u16 sCtrEcA, sCtrEcTtl, sCtrEcFirst;
 static u32 sCtrEcSince;
+/* What the game says or asks in place of its instructions, up to two lines. */
+static const u8 *sCtrEcSays[2];
+static bool8 sCtrEcAsks;
+
 
 static u8 CtrEc_State(void)
 {
@@ -72,6 +76,17 @@ static void CtrEc_Reset(void)
 {
     sCtrEcAct = CTR_EC_ACT_NONE;
     sCtrEcFirst = 0;
+    sCtrEcSays[0] = sCtrEcSays[1] = NULL;
+}
+
+/* PrintEasyChatStdMessage: the instructions, or something in their place. */
+static void CtrEc_Says(u8 msgId, const u8 *text1, const u8 *text2)
+{
+    bool8 says = msgId != MSG_INSTRUCTIONS;
+
+    sCtrEcSays[0] = says ? text1 : NULL;
+    sCtrEcSays[1] = says ? text2 : NULL;
+    sCtrEcAsks = msgId == MSG_CONFIRM || msgId == MSG_CONFIRM_EXIT || msgId == MSG_CONFIRM_DELETE;
 }
 
 /* A group's words are opened: its list starts at the first page. */
@@ -138,6 +153,9 @@ bool8 CtrEasyChat_GetView(struct CtrEasyChatView *view)
         view->group[i] = GetEasyChatWordGroupName(GetUnlockedEasyChatGroupId(i));
     if (view->state == CTR_EC_WORDS_PAGE && !view->alphabet)
         view->groupOpen = GetEasyChatWordGroupName(GetUnlockedEasyChatGroupId(GetSelectedGroupIndex()));
+    view->says[0] = sCtrEcSays[0];
+    view->says[1] = sCtrEcSays[1];
+    view->asks = sCtrEcAsks && view->state == CTR_EC_OTHER;
     return TRUE;
 }
 
@@ -342,6 +360,142 @@ static u16 CtrEc_NextKey(void)
 }
 
 /*
+ * The single screen's menu window has the groups four across, the words three
+ * across and twelve to a page, and the keyboard's three buttons under it
+ * (3ds_bottom_easychat.inc): there the +Control Pad walks on what is seen, not
+ * on the game's two columns, which nothing shows. SELECT and START turn the
+ * words' pages, back and on.
+ */
+#define CTR_EC_GROUP_COLS 4
+#define CTR_EC_WORD_COLS 3
+
+static void CtrEc_SetGroup(int i)
+{
+    struct EasyChatScreen *ec = sEasyChatScreen;
+    int row = i / 2;
+
+    if (row < ec->keyboardScrollOffset)
+        ec->keyboardScrollOffset = row;
+    else if (row >= ec->keyboardScrollOffset + NUM_GROUP_NAME_ROWS)
+        ec->keyboardScrollOffset = row - NUM_GROUP_NAME_ROWS + 1;
+    ec->keyboardRow = row - ec->keyboardScrollOffset;
+    ec->keyboardColumn = i % 2;
+}
+
+/* The buttons as they stand, DELETE, A-Z, CANCEL: the game's rows of them. */
+static const s8 sCtrEcButtonRow[3] = {1, 0, 2};
+
+static void CtrEc_WalkKeyboard(u16 key)
+{
+    struct EasyChatScreen *ec = sEasyChatScreen;
+    bool8 letters = ec->inAlphabetMode;
+    int cols = letters ? NUM_ALPHABET_COLUMNS : CTR_EC_GROUP_COLS, count = GetNumUnlockedEasyChatGroups();
+    int rows = letters ? NUM_ALPHABET_ROWS : (count + cols - 1) / cols, row, column, last;
+
+    if (ec->keyboardColumn == -1)
+    {
+        int at = ec->keyboardRow == 1 ? 0 : ec->keyboardRow == 0 ? 1 : 2;
+
+        if (key == DPAD_LEFT || key == DPAD_RIGHT)
+        {
+            ec->keyboardRow = sCtrEcButtonRow[(at + (key == DPAD_RIGHT ? 1 : 2)) % 3];
+            return;
+        }
+        row = key == DPAD_DOWN ? 0 : rows - 1;
+        column = at == 0 ? 0 : at == 1 ? cols / 2 - (letters ? 1 : 0) : cols - 1;
+    }
+    else
+    {
+        int i = letters ? ec->keyboardRow * cols + ec->keyboardColumn : GetSelectedGroupIndex();
+
+        row = i / cols;
+        column = i % cols;
+        last = letters ? GetLastAlphabetColumn(row) : row == rows - 1 ? (count - 1) % cols : cols - 1;
+        if (key == DPAD_LEFT)
+            column = column > 0 ? column - 1 : last;
+        else if (key == DPAD_RIGHT)
+            column = column < last ? column + 1 : 0;
+        else
+            row += key == DPAD_DOWN ? 1 : -1;
+        if (row < 0 || row >= rows)
+        {
+            ec->keyboardColumn = -1;
+            ec->keyboardRow = sCtrEcButtonRow[column * 3 / cols];
+            return;
+        }
+    }
+    last = letters ? GetLastAlphabetColumn(row) : row == rows - 1 ? (count - 1) % cols : cols - 1;
+    if (column > last)
+        column = last;
+    if (letters)
+    {
+        ec->keyboardRow = row;
+        ec->keyboardColumn = column;
+    }
+    else
+        CtrEc_SetGroup(row * cols + column);
+}
+
+static void CtrEc_WalkWords(u16 key)
+{
+    struct EasyChatScreen *ec = sEasyChatScreen;
+    int count = GetNumWordsInSelectedGroup(), i = GetSelectedWordIndex(), row, most;
+
+    switch (key)
+    {
+    case DPAD_LEFT:     i -= i > 0; break;
+    case DPAD_RIGHT:    i += i + 1 < count; break;
+    case DPAD_UP:       i -= i >= CTR_EC_WORD_COLS ? CTR_EC_WORD_COLS : 0; break;
+    case DPAD_DOWN:
+        if (i / CTR_EC_WORD_COLS < (count - 1) / CTR_EC_WORD_COLS)
+            i += CTR_EC_WORD_COLS;
+        break;
+    case SELECT_BUTTON:
+        if (i >= CTR_EC_PAGE)
+            i -= CTR_EC_PAGE;
+        break;
+    case START_BUTTON:
+        if (i / CTR_EC_PAGE < (count - 1) / CTR_EC_PAGE)
+            i += CTR_EC_PAGE;
+        break;
+    }
+    if (i >= count)
+        i = count - 1;
+    row = i / 2;
+    most = ec->wordSelectLastRow - NUM_WORD_SELECT_ROWS + 1;
+    if (row < ec->wordSelectScrollOffset)
+        ec->wordSelectScrollOffset = row;
+    else if (row >= ec->wordSelectScrollOffset + NUM_WORD_SELECT_ROWS)
+        ec->wordSelectScrollOffset = row - NUM_WORD_SELECT_ROWS + 1;
+    if (most < 0)
+        most = 0;
+    if (ec->wordSelectScrollOffset > most)
+        ec->wordSelectScrollOffset = most;
+    ec->wordSelectRow = row - ec->wordSelectScrollOffset;
+    ec->wordSelectColumn = i % 2;
+}
+
+static void CtrEc_WindowKeys(void)
+{
+    u8 state = CtrEc_State();
+    u16 taken = state == CTR_EC_WORDS_PAGE ? DPAD_ANY | START_BUTTON | SELECT_BUTTON : DPAD_ANY, keys;
+
+    if ((state != CTR_EC_KEYBOARD && state != CTR_EC_WORDS_PAGE) || (gMain.newKeys & (A_BUTTON | B_BUTTON)))
+        return;
+    keys = gMain.newAndRepeatedKeys & taken;
+    gMain.newKeys &= ~taken;
+    gMain.newAndRepeatedKeys &= ~taken;
+    keys &= -keys;      /* one of them */
+    if (!keys)
+        return;
+    if (state == CTR_EC_KEYBOARD)
+        CtrEc_WalkKeyboard(keys);
+    else
+        CtrEc_WalkWords(keys);
+    PlaySE(SE_SELECT);
+}
+
+/*
  * The top of HandleEasyChatInput: adds the key of a tap to what the pads
  * gave. A press on the console's own buttons ends the tap: the two would
  * fight for the cursor.
@@ -350,6 +504,12 @@ static void CtrEc_Inject(void)
 {
     u16 key;
 
+    if (CtrBottom_MenuWindow())
+    {
+        sCtrEcAct = CTR_EC_ACT_NONE;
+        CtrEc_WindowKeys();
+        return;
+    }
     if ((gMain.newKeys | gMain.newAndRepeatedKeys) & CTR_EC_PAD_KEYS)
     {
         sCtrEcAct = CTR_EC_ACT_NONE;

@@ -512,6 +512,41 @@ static int BagPic(bool8 female, u8 frame)
     return sBagPic.valid ? 0 : -1;
 }
 
+/* The Battle Pyramid's, its colours by the challenge's level. */
+static struct
+{
+    bool8 valid, loaded;
+    u8 level;
+    u8 tiles[64 * 64 / 2];
+    Pal pal;
+} sPyramidPic;
+
+static bool8 PyramidBagPic(u8 level)
+{
+    u32 size = 0, palSize = 0;
+    u8 *tiles;
+    u16 *pal;
+
+    if (sPyramidPic.loaded && sPyramidPic.level == level)
+        return sPyramidPic.valid;
+    if (!sIconBudget)
+        return FALSE;
+    sIconBudget = FALSE;
+    tiles = Unlz(gBattlePyramidBag_Gfx, &size);
+    pal = Unlz(gBattlePyramidBag_Pal, &palSize);
+    sPyramidPic.valid = tiles && pal && size >= sizeof(sPyramidPic.tiles) && palSize >= (level + 1) * 32;
+    if (sPyramidPic.valid)
+    {
+        memcpy(sPyramidPic.tiles, tiles, sizeof(sPyramidPic.tiles));
+        ToPals(&sPyramidPic.pal, pal + level * 16, 1);
+    }
+    free(tiles);
+    free(pal);
+    sPyramidPic.level = level;
+    sPyramidPic.loaded = TRUE;
+    return sPyramidPic.valid;
+}
+
 static void DrawItemIcon(u16 item, int x, int y)
 {
     int slot = ItemIcon(item);

@@ -76,6 +76,28 @@ typedef struct
 } CtrMenuWindowPicture;
 void CtrVideo_MenuWindow(const CtrMenuWindowPicture *picture);
 /*
+ * What a trade's scene says (3ds_bottom_gamewindow.inc), over the game's own
+ * text box in its picture in that window: w x h at its (x, y), pixels as the
+ * frame's; they stay as they are. NULL: nothing.
+ */
+void CtrVideo_WindowCaption(const uint32_t *pixels, int x, int y, int w, int h);
+/*
+ * Plates of the single screen's laid on the game's picture where the game
+ * would have drawn them (3ds_bottom_choices.inc): a script's choices, a long
+ * list, the contestants' boxes. `anchor` says what x counts from: -1 the
+ * screen's left edge, 0 its middle, to the picture's left; 1 its right edge,
+ * to the picture's right. y from the top, in the 240 of its height; `margin`:
+ * room round the plates inside the picture. Pixels as the battle menu's; they
+ * stay as they are. `fresh`: they are not the last call's. NULL: gone. Not
+ * shown while a window or a menu is over the game.
+ */
+typedef struct
+{
+    const uint32_t *pixels;
+    int w, h, anchor, x, y, margin;
+} CtrOverlayPicture;
+void CtrVideo_Overlay(const CtrOverlayPicture *picture, bool fresh);
+/*
  * The single screen's main menu (3ds_bottom_mainmenu.inc), every frame it is
  * up: `back` in place of the game's picture, covering the screen, `dark` of
  * 255 towards black; `logo` where the window would be, with none. The plates
@@ -638,6 +660,8 @@ enum
     /* The Battle Factory's rental and swap screens: their sprites kept to
      * the picture, where the swap menu's bar slides in from past its edge. */
     CTR_CENTRED_FACTORY,
+    /* A letter, in the single screen's menu window. */
+    CTR_CENTRED_MAIL,
     CTR_CENTRED_SCREENS
 };
 void CtrVideo_SetCentred(unsigned screen);
