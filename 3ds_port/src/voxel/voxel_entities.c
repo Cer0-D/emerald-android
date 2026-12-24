@@ -1956,26 +1956,16 @@ static float DepthBend(const DepthFace *f, float c0, float r0, float c1, float r
 
 /*
  * One face of the board: the edge from picture point 0 to point 1, carried
- * forward into the card by (fwdX, fwdZ) and back by (backX, backZ), cut at
- * the diagonal. `edgeFirst` keeps a top's winding (along the edge, then
- * back) or a side's (back, then along).
+ * forward into the card by (fwdX, fwdZ) and back by (backX, backZ).
+ * `edgeFirst` keeps a top's winding (along the edge, then back) or a side's
+ * (back, then along).
  */
-static void DepthQuad(VoxelBuilder *builder, const DepthFace *f, float c0, float r0, float c1, float r1,
-                      float tu0, float tv0, float tu1, float tv1, float shade,
-                      float fwdX, float fwdZ, float backX, float backZ, bool edgeFirst)
+static void DepthQuadFlat(VoxelBuilder *builder, const DepthFace *f, float c0, float r0, float c1, float r1,
+                          float tu0, float tv0, float tu1, float tv1, float shade,
+                          float fwdX, float fwdZ, float backX, float backZ, bool edgeFirst)
 {
-    float t = DepthBend(f, c0, r0, c1, r1);
     float x0, y0, z0, x1, y1, z1;
 
-    if (t > 0.0f && t < 1.0f)
-    {
-        float cm = c0 + (c1 - c0) * t, rm = r0 + (r1 - r0) * t;
-        float um = tu0 + (tu1 - tu0) * t, vm = tv0 + (tv1 - tv0) * t;
-
-        DepthQuad(builder, f, c0, r0, cm, rm, tu0, tv0, um, vm, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
-        DepthQuad(builder, f, cm, rm, c1, r1, um, vm, tu1, tv1, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
-        return;
-    }
     DepthPoint(f, c0, r0, &x0, &y0, &z0);
     DepthPoint(f, c1, r1, &x1, &y1, &z1);
     if (edgeFirst)
@@ -1990,6 +1980,29 @@ static void DepthQuad(VoxelBuilder *builder, const DepthFace *f, float c0, float
             &(VoxelVertex){x0 + backX, y0, z0 + backZ, tu0, tv0, shade},
             &(VoxelVertex){x1 + backX, y1, z1 + backZ, tu1, tv1, shade},
             &(VoxelVertex){x1 + fwdX, y1, z1 + fwdZ, tu1, tv1, shade});
+}
+
+/*
+ * The same, cut at the diagonal. A straight edge meets it once, so it is cut
+ * once: the halves are not looked at again, as the point of the cut, rounded,
+ * can fall a hair to either side of the diagonal and seem to cross it for ever.
+ */
+static void DepthQuad(VoxelBuilder *builder, const DepthFace *f, float c0, float r0, float c1, float r1,
+                      float tu0, float tv0, float tu1, float tv1, float shade,
+                      float fwdX, float fwdZ, float backX, float backZ, bool edgeFirst)
+{
+    float t = DepthBend(f, c0, r0, c1, r1);
+
+    if (t > 0.0f && t < 1.0f)
+    {
+        float cm = c0 + (c1 - c0) * t, rm = r0 + (r1 - r0) * t;
+        float um = tu0 + (tu1 - tu0) * t, vm = tv0 + (tv1 - tv0) * t;
+
+        DepthQuadFlat(builder, f, c0, r0, cm, rm, tu0, tv0, um, vm, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
+        DepthQuadFlat(builder, f, cm, rm, c1, r1, um, vm, tu1, tv1, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
+        return;
+    }
+    DepthQuadFlat(builder, f, c0, r0, c1, r1, tu0, tv0, tu1, tv1, shade, fwdX, fwdZ, backX, backZ, edgeFirst);
 }
 
 static void EmitDepth(VoxelBuilder *builder, const VoxelSpriteSlot *slot, const DepthFace *face, int rows,
