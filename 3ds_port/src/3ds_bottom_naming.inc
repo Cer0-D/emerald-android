@@ -25,23 +25,46 @@ enum
 
 #define NAME_KEY_COLS CTR_NAMING_COLS
 _Static_assert(CTR_NAMING_ROWS * NAME_KEY_COLS <= HIT_NAME_TAB, "naming key hits must fit below tab hits");
-#define NAME_PORTRAIT_X 8
-#define NAME_PORTRAIT_Y 16
-#define NAME_PORTRAIT_S 76
-#define NAME_TITLE_X 90
-#define NAME_TITLE_W 222
-#define NAME_TITLE_H 26
-#define NAME_ENTRY_Y 48
-#define NAME_ENTRY_H 44
-#define NAME_TABS_Y 98
-#define NAME_TABS_H 18
-#define NAME_KEYS_Y 121
-#define NAME_KEY_H 23
-#define NAME_KEY_GAP 3
-#define NAME_KEYS_X 8
-#define NAME_KEYS_W 230
-#define NAME_BUTTONS_X 246
-#define NAME_BUTTONS_W 66
+/*
+ * Over the whole canvas, however tall: the rows past the 3DS's 240 go to the
+ * plates (VIEW_EX), most of them to the keys. In a single screen's window
+ * (sMw) the same plates in two columns: the question, the text, the tabs and
+ * the keys; beside them the picture, and the buttons in step with the keys'
+ * rows. What each button of the console does is in the window's foot.
+ */
+#define NAME_BY(win, bottom) (sMw ? (win) : (bottom))
+#define NAME_PORTRAIT_X NAME_BY(AREA_X + AREA_W - 70, 8)
+#define NAME_PORTRAIT_Y NAME_BY(HEAD_Y, 16)
+#define NAME_PORTRAIT_W NAME_BY(70, 76)
+#define NAME_PORTRAIT_H NAME_BY(82, 76 + VIEW_EX(10))
+#define NAME_TITLE_X NAME_BY(AREA_X, 90)
+#define NAME_TITLE_W NAME_BY(212, 222)
+#define NAME_TITLE_H NAME_BY(HEAD_H, 26 + VIEW_EX(2))
+#define NAME_ENTRY_Y (NAME_PORTRAIT_Y + NAME_TITLE_H + NAME_BY(4, 6))
+#define NAME_ENTRY_H NAME_BY(32, NAME_PORTRAIT_Y + NAME_PORTRAIT_H - NAME_ENTRY_Y)
+#define NAME_TABS_X NAME_BY(AREA_X, 8)
+#define NAME_TABS_W NAME_BY(212, 304)
+#define NAME_TABS_Y NAME_BY(75, NAME_PORTRAIT_Y + NAME_PORTRAIT_H + 6)
+#define NAME_TABS_H NAME_BY(18, 18 + VIEW_EX(4))
+#define NAME_KEYS_Y (NAME_TABS_Y + NAME_TABS_H + NAME_BY(5, 5 + VIEW_EX(1)))
+/* The keys are squares, as far apart across as down: this size, or what fits
+ * the room when a page has more than eight across. */
+#define NAME_KEY_S NAME_BY(23, 23 + VIEW_EX(5))
+#define NAME_KEY_GAP NAME_BY(4, 3 + VIEW_EX(1))
+#define NAME_KEYS_H (CTR_NAMING_ROWS * (NAME_KEY_S + NAME_KEY_GAP) - NAME_KEY_GAP)
+/* The strip a screen with no dock ends in (NameBackdrop); the naming screen's
+ * is lower, under its last plates' shadow. */
+#define DOCKLESS_FOOT_H 16
+#define NAME_FOOT_H (16 - VIEW_EX(8))
+#define NAME_KEYS_X NAME_BY(AREA_X, 8)
+#define NAME_KEYS_W NAME_BY(212, 252)
+#define NAME_BUTTONS_X NAME_BY(NAME_PORTRAIT_X, 266)
+#define NAME_BUTTONS_W NAME_BY(NAME_PORTRAIT_W, 46)
+#define NAME_BUTTON_H ((NAME_KEYS_H - NAME_KEY_GAP) / 2)
+#define NAME_MSG_X NAME_BY(AREA_X, 8)
+#define NAME_MSG_W NAME_BY(AREA_W, 304)
+/* The line under a character, from the entry's foot. */
+#define NAME_LINE_UP NAME_BY(9, 14)
 
 /* The pages as the tabs show them: the game's page numbers (0 symbols, 1 upper, 2 lower). */
 #define NAME_TABS 3
@@ -87,8 +110,8 @@ static const u8 *NameTabLabel(u8 page)
 static void DrawNamePortrait(const ViewState *s)
 {
     const struct CtrNamingView *v = &s->nm;
-    int oy = Plate(NAME_PORTRAIT_X, NAME_PORTRAIT_Y, NAME_PORTRAIT_S, NAME_PORTRAIT_S, sCreamPlate, PLATE_STATE_NORMAL);
-    int px = NAME_PORTRAIT_X + (NAME_PORTRAIT_S - 64) / 2, py = oy + (NAME_PORTRAIT_S - 64) / 2 - 2;
+    int oy = Plate(NAME_PORTRAIT_X, NAME_PORTRAIT_Y, NAME_PORTRAIT_W, NAME_PORTRAIT_H, sCreamPlate, PLATE_STATE_NORMAL);
+    int px = NAME_PORTRAIT_X + (NAME_PORTRAIT_W - 64) / 2, py = oy + (NAME_PORTRAIT_H - 64) / 2 - 2;
 
     switch (v->use)
     {
@@ -164,13 +187,13 @@ static void DrawNameEntry(const ViewState *s, bool8 hit)
     x0 = NAME_TITLE_X + (NAME_TITLE_W - cw * max) / 2;
     for (int i = 0; i < max; ++i)
     {
-        int cx = x0 + i * cw, cy = oy + 6;
+        int cx = x0 + i * cw, cy = oy + NAME_BY(3, 6);
 
         if (v->text[i] != EOS)
-            TextIn(NameOne(v->text[i]), cx, cy, cw, 22, &sNormal, 'c', STYLE_INK, 0);
-        FillRect(cx + 2, oy + NAME_ENTRY_H - 14, cw - 4, i == v->caret ? 3 : 2, i == v->caret ? caret : line);
+            TextIn(NameOne(v->text[i]), cx, cy, cw, NAME_ENTRY_H - NAME_LINE_UP - NAME_BY(4, 8), &sNormal, 'c', STYLE_INK, 0);
+        FillRect(cx + 2, oy + NAME_ENTRY_H - NAME_LINE_UP, cw - 4, i == v->caret ? 3 : 2, i == v->caret ? caret : line);
         if (i == v->caret)
-            FillRect(cx + cw / 2 - 2, oy + 4, 5, 2, caret);
+            FillRect(cx + cw / 2 - 2, oy + NAME_BY(3, 4), 5, 2, caret);
         if (hit)
             AddHit(cx, NAME_ENTRY_Y, cw, NAME_ENTRY_H, HIT_NAME_CELL + i);
     }
@@ -185,8 +208,12 @@ static void DrawNameEntry(const ViewState *s, bool8 hit)
 static void DrawNameTabs(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrNamingView *v = &s->nm;
-    int gap = 4, w = (304 - (NAME_TABS - 1) * gap) / NAME_TABS, x0 = 8 + (304 - (NAME_TABS * w + (NAME_TABS - 1) * gap)) / 2;
+    int gap = 4, rowX = NAME_TABS_X, rowW = NAME_TABS_W, w, x0;
     bool8 onPageButton = live && v->cursorX == v->cols && v->cursorY == 0;
+
+    TabKeys(NAME_TABS_Y, NAME_TABS_H, &rowX, &rowW);
+    w = (rowW - (NAME_TABS - 1) * gap) / NAME_TABS;
+    x0 = rowX + (rowW - (NAME_TABS * w + (NAME_TABS - 1) * gap)) / 2;
 
     for (int i = 0; i < NAME_TABS; ++i)
     {
@@ -202,17 +229,26 @@ static void DrawNameTabs(const ViewState *s, bool8 live, bool8 hit)
     }
 }
 
-/* The keys of the page, in groups of columns as the game lays them out, centred in the room the buttons leave. */
+/*
+ * The keys of the page, square and evenly spaced, centred in the room the
+ * buttons leave: the game's gaps between groups of letters are left out, but
+ * for a Japanese row's space. Its widest page (kana, past twelve columns) has
+ * no room for squares: narrow keys of the full height.
+ */
 static void DrawNameKeys(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrNamingView *v = &s->nm;
     int cols = v->cols;
+    bool8 kana = cols > 12;
     struct CtrNamingKeys keys;
+    int h, y0;
 
-    CtrNaming_LayoutKeys(v->spacer, v->gapAfter, cols, NAME_KEYS_X, NAME_KEYS_W, &keys);
+    CtrNaming_LayoutKeys(v->spacer, 0, cols, NAME_KEYS_X, NAME_KEYS_W, kana ? 2 : NAME_KEY_GAP, NAME_KEY_S, &keys);
+    h = kana ? NAME_KEY_S : keys.width;
+    y0 = NAME_KEYS_Y + (NAME_KEYS_H - (CTR_NAMING_ROWS * (h + NAME_KEY_GAP) - NAME_KEY_GAP)) / 2;
     for (int r = 0; r < CTR_NAMING_ROWS; ++r)
     {
-        int y = NAME_KEYS_Y + r * (NAME_KEY_H + NAME_KEY_GAP);
+        int y = y0 + r * (h + NAME_KEY_GAP);
 
         for (int c = 0; c < cols; ++c)
         {
@@ -223,13 +259,13 @@ static void DrawNameKeys(const ViewState *s, bool8 live, bool8 hit)
             /* A column with no key, or a place the game's text gives no character. */
             if (x < 0 || ch == EOS)
                 continue;
-            oy = Plate(x, y, keys.width, NAME_KEY_H, pressed ? sEmerald : blank ? sGroupOff : sCreamPlate,
+            oy = Plate(x, y, keys.width, h, pressed ? sEmerald : blank ? sGroupOff : sCreamPlate,
                        pressed ? PLATE_STATE_PRESSED : focus ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
             if (blank)
-                FillRect(x + (keys.width - 10) / 2, oy + NAME_KEY_H - 8, 10, 2, PackRgb(150, 156, 166));
+                FillRect(x + (keys.width - 10) / 2, oy + h - 8, 10, 2, PackRgb(150, 156, 166));
             else if (CtrNaming_IsKanaMark(ch))
             {
-                int cx = x + keys.width / 2, cy = oy + NAME_KEY_H / 2;
+                int cx = x + keys.width / 2, cy = oy + h / 2;
                 u16 ink = pressed ? PackRgb(255, 255, 255) : PackRgb(31, 49, 47);
 
                 if (ch == CTR_NAMING_DAKUTEN)
@@ -249,10 +285,10 @@ static void DrawNameKeys(const ViewState *s, bool8 live, bool8 hit)
                 }
             }
             else
-                TextIn(NameOne(ch), x, oy, keys.width, NAME_KEY_H, &sNormal, 'c',
+                TextIn(NameOne(ch), x, oy, keys.width, h, &sNormal, 'c',
                        pressed ? STYLE_WHITE : ch == CHAR_MALE ? STYLE_MALE : ch == CHAR_FEMALE ? STYLE_FEMALE : STYLE_INK, 0);
             if (hit)
-                AddHit(x, y, keys.width, NAME_KEY_H, id);
+                AddHit(x, y, keys.width, h, id);
         }
     }
 }
@@ -260,26 +296,26 @@ static void DrawNameKeys(const ViewState *s, bool8 live, bool8 hit)
 static void DrawNameButtons(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrNamingView *v = &s->nm;
-    int h = 2 * NAME_KEY_H + NAME_KEY_GAP, oy;
+    int h = NAME_BUTTON_H, y = NAME_KEYS_Y + h + NAME_KEY_GAP, oy;
     bool8 onButtons = live && v->cursorX == v->cols;
 
     oy = Plate(NAME_BUTTONS_X, NAME_KEYS_Y, NAME_BUTTONS_W, h, sRedPlate,
                live && s->pressed == HIT_NAME_BACK ? PLATE_STATE_PRESSED : onButtons && v->cursorY == 1 ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
     TextIn(Ascii(CTR_TEXT("DEL", "BORRAR", "EFFACER", "CANC.", "APAGAR", "LÖSCHEN", "けす")), NAME_BUTTONS_X, oy,
            NAME_BUTTONS_W, h, &sSmall, 'c', STYLE_WHITE, 2);
-    oy = Plate(NAME_BUTTONS_X, NAME_KEYS_Y + 2 * (NAME_KEY_H + NAME_KEY_GAP), NAME_BUTTONS_W, h, sEmerald,
+    oy = Plate(NAME_BUTTONS_X, y, NAME_BUTTONS_W, h, sEmerald,
                live && s->pressed == HIT_NAME_OK ? PLATE_STATE_PRESSED : onButtons && v->cursorY == 2 ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
     TextIn(Ascii("OK"), NAME_BUTTONS_X, oy, NAME_BUTTONS_W, h, &sNormal, 'c', STYLE_WHITE, 2);
     if (hit)
     {
         AddHit(NAME_BUTTONS_X, NAME_KEYS_Y, NAME_BUTTONS_W, h, HIT_NAME_BACK);
-        AddHit(NAME_BUTTONS_X, NAME_KEYS_Y + 2 * (NAME_KEY_H + NAME_KEY_GAP), NAME_BUTTONS_W, h, HIT_NAME_OK);
+        AddHit(NAME_BUTTONS_X, y, NAME_BUTTONS_W, h, HIT_NAME_OK);
     }
 }
 
 /* No dock on these screens: its band gives way to the backdrop carried on under
- * the picture, and the screen ends in a strip of its own, lower. */
-static void NameBackdrop(void)
+ * the picture, and the screen ends in a strip of its own, `foot` rows of it. */
+static void DocklessBackdrop(int foot)
 {
     int y0 = sClipY0 > MENU_BAND_Y ? sClipY0 : MENU_BAND_Y;
 
@@ -293,8 +329,13 @@ static void NameBackdrop(void)
         for (int x = sClipX0; x < sClipX1; ++x)
             memcpy(sDst + x * H + (H - sClipY1), sMenuBand + x * MENU_BAND_ROWS + (H - sClipY1),
                    (sClipY1 - y0) * sizeof(u16));
-    FillRect(0, H - 16, W, 16, PackRgb(18, 52, 40));
-    FillRect(0, H - 16, W, 1, PackRgb(160, 224, 184));
+    FillRect(0, H - foot, W, foot, PackRgb(18, 52, 40));
+    FillRect(0, H - foot, W, 1, PackRgb(160, 224, 184));
+}
+
+static void NameBackdrop(void)
+{
+    DocklessBackdrop(DOCKLESS_FOOT_H);
 }
 
 /*
@@ -324,10 +365,12 @@ static void DrawGameNaming(const ViewState *s)
     /* Not made yet (its question is not printed): as any screen with nothing to touch. */
     if (v->state == CTR_NAMING_VIEW_NONE)
     {
-        IdleBackdrop();
+        if (!sMw)               /* the window is not up yet (WindowFrame) */
+            IdleBackdrop();
         return;
     }
-    NameBackdrop();
+    if (!sMw)
+        DocklessBackdrop(NAME_FOOT_H);
     DrawNamePortrait(s);
     DrawNameTitle(s);
     DrawNameEntry(s, hit);
@@ -335,10 +378,10 @@ static void DrawGameNaming(const ViewState *s)
     if (v->state == CTR_NAMING_VIEW_MESSAGE)
     {
         /* "Sent to the PC": the keyboard gives way to what the game says; a tap goes on. */
-        int oy = Plate(8, NAME_KEYS_Y - 4, 304, 100, sCreamPlate, PLATE_STATE_NORMAL);
+        int oy = Plate(NAME_MSG_X, NAME_KEYS_Y, NAME_MSG_W, NAME_KEYS_H, sCreamPlate, PLATE_STATE_NORMAL);
 
-        TextLines(v->msg, 20, oy + 10, 280, 16, 4, &sNormal, STYLE_INK, TRUE);
-        AddHit(8, NAME_KEYS_Y - 4, 304, 100, HIT_NAME_MSG);
+        TextLines(v->msg, NAME_MSG_X + 12, oy + 10, NAME_MSG_W - 24, 16, 4, &sNormal, STYLE_INK, TRUE);
+        AddHit(NAME_MSG_X, NAME_KEYS_Y, NAME_MSG_W, NAME_KEYS_H, HIT_NAME_MSG);
         return;
     }
     DrawNameKeys(s, live, hit);

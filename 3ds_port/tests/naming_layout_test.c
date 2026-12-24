@@ -11,7 +11,10 @@
 #include "3ds_naming_kana.h"
 
 #define AREA_X 8
-#define AREA_W 230
+#define AREA_W 252
+#define GAP 4
+#define KEY 28       /* a key's side: the rows' height */
+#define KANA_GAP 2   /* the widest kana page's */
 
 static int failures;
 
@@ -24,14 +27,14 @@ static void check(int ok, const char *what, const char *name)
     }
 }
 
-static void layout(const char *name, uint32_t spacer, uint32_t gaps, int cols, int keys, int minWidth)
+static void layout(const char *name, uint32_t spacer, uint32_t gaps, int cols, int gap, int keys, int minWidth)
 {
     struct CtrNamingKeys k;
     int first = -1, last = -1, prev = -1, widths = 0;
 
-    CtrNaming_LayoutKeys(spacer, gaps, cols, AREA_X, AREA_W, &k);
+    CtrNaming_LayoutKeys(spacer, gaps, cols, AREA_X, AREA_W, gap, KEY, &k);
     check(k.count == keys, "the number of keys", name);
-    check(k.width >= minWidth && k.width <= CTR_NAMING_KEY_MAX_W, "the key's width", name);
+    check(k.width >= minWidth && k.width <= KEY, "the key's width", name);
     for (int c = 0; c < cols; ++c)
     {
         if (k.x[c] < 0)
@@ -40,7 +43,7 @@ static void layout(const char *name, uint32_t spacer, uint32_t gaps, int cols, i
             continue;
         }
         check(k.x[c] >= AREA_X && k.x[c] + k.width <= AREA_X + AREA_W, "a key inside its room", name);
-        check(prev < 0 || k.x[c] >= prev + k.width + CTR_NAMING_KEY_GAP, "keys apart", name);
+        check(prev < 0 || k.x[c] >= prev + k.width + gap, "keys apart", name);
         if (first < 0)
             first = k.x[c];
         last = k.x[c] + k.width;
@@ -109,24 +112,27 @@ int main(void)
         check(CtrNaming_GapsFromPositions(flat, 3) == 0, "positions that never advance", "flat");
     }
 
-    /* The widths the English layout gives, as the approved mockup shows. */
-    CtrNaming_LayoutKeys(0, g, 8, AREA_X, AREA_W, &k);
-    check(k.width == 26 && k.x[0] == 8 && k.x[3] == 8 + 3 * 28 + 4 && k.x[7] == 8 + 230 - 26, "the mockup's letters", "letters");
+    /* The letters as drawn: squares of a row's height, one gap between any two. */
+    CtrNaming_LayoutKeys(0, 0, 8, AREA_X, AREA_W, GAP, KEY, &k);
+    check(k.width == KEY, "the letters are square", "letters");
+    for (int c = 0; c < 8; ++c)
+        check(k.x[c] == AREA_X + c * (KEY + GAP), "the letters are evenly spaced", "letters");
 
-    layout("letters", 0, g, 8, 8, 16);
-    layout("symbols", 0, 0, 6, 6, 16);
+    layout("letters", 0, 0, 8, GAP, 8, KEY);
+    layout("letters in groups", 0, g, 8, GAP, 8, 16);
+    layout("symbols", 0, 0, 6, GAP, 6, KEY);
     /* The nine-slot page with its last column empty (a spacer): the eight keys of the letters, as with eight columns. */
-    layout("slots9", 1u << 8, CtrNaming_GapsFromPositions(slots9, 9), 9, 8, 16);
-    CtrNaming_LayoutKeys(1u << 8, CtrNaming_GapsFromPositions(slots9, 9), 9, AREA_X, AREA_W, &k);
-    check(k.width == 26 && k.x[8] == -1 && k.x[7] == 8 + 230 - 26, "an empty ninth column leaves the letters as they were", "slots9");
-    layout("nine", 0, CtrNaming_GapsFromPositions(nine, 9), 9, 9, 16);
+    layout("slots9", 1u << 8, 0, 9, GAP, 8, KEY);
+    CtrNaming_LayoutKeys(1u << 8, 0, 9, AREA_X, AREA_W, GAP, KEY, &k);
+    check(k.width == KEY && k.x[8] == -1 && k.x[7] == AREA_X + AREA_W - KEY, "an empty ninth column leaves the letters as they were", "slots9");
+    layout("nine", 0, 0, 9, GAP, 9, 24);
     /* Japanese: eleven columns, the sixth a space in every row between two groups of five. */
-    layout("kana", 1u << 5, (1u << 4) | (1u << 5), 11, 10, 16);
+    layout("kana", 1u << 5, 0, 11, GAP, 10, 16);
     /* The rightmost native key and the added mark column must remain reachable. */
-    layout("wide kana", (1u << 5) | (1u << 16), 0, CTR_NAMING_LAYOUT_COLS, 18, 10);
+    layout("wide kana", (1u << 5) | (1u << 16), 0, CTR_NAMING_LAYOUT_COLS, KANA_GAP, 18, 10);
     checkKanaMarks();
     /* Nothing laid out is no keys, not a division by zero. */
-    CtrNaming_LayoutKeys(0xFFF, 0, 12, AREA_X, AREA_W, &k);
+    CtrNaming_LayoutKeys(0xFFF, 0, 12, AREA_X, AREA_W, GAP, KEY, &k);
     check(k.count == 0 && k.width == 0, "a page of spacers", "empty");
 
     if (failures)

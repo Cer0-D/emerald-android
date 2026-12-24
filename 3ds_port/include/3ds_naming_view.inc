@@ -16,7 +16,9 @@ static void CtrNaming_CaptureTitle(const u8 *title)
 {
     u8 i;
 
-    // As printed: still with its placeholders, which the view expands.
+    // As printed: a placeholder still in it shows as nothing, on the GBA and
+    // here. "{STR_VAR_1}'s nickname?" follows the Pokemon's name already, and
+    // the variable holds whatever text was last put there (the ball thrown).
     for (i = 0; i < CTR_VIEW_TEXT - 1 && title[i] != EOS; i++)
         sCtrTitle[i] = title[i];
     sCtrTitle[i] = EOS;
@@ -315,7 +317,7 @@ bool8 CtrNaming_GetView(struct CtrNamingView *view)
     GetCursorPos(&col, &row);
     view->cursorX = (s8)CtrNaming_CursorColumnOn(shown, col);
     view->cursorY = (s8)row;
-    StringExpandPlaceholders(view->title, sCtrTitle);
+    StringCopy(view->title, sCtrTitle);
     if (view->state == CTR_NAMING_VIEW_MESSAGE)
         StringCopyN(view->msg, gStringVar4, CTR_VIEW_TEXT - 1);
     return TRUE;

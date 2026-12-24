@@ -343,7 +343,9 @@ static void FactoryTopFrame(const ViewState *s)
     bool8 card;
     struct FacTopSig sig;
 
-    if (s->mode != MODE_PAD || !v->screen)
+    /* On a single screen the plates below are not in sight: the game's own
+     * screen stays on show, its menu and its questions with it. */
+    if (s->mode != MODE_PAD || !v->screen || CtrVideo_SingleScreen())
     {
         FactoryTopLeave();
         return;

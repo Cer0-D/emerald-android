@@ -170,8 +170,8 @@ THOR_SHAPES = {
 # them (each as wide as its word needs), a move or a target.
 TOP_SHAPES = {
     "top_fight_f": (64, 204, 28, 8, 44, 0.5, 0),
-    "top_fight_w": (67, 145, 28, 8, 40, 0.5, 0),
-    "top_ball": (70, 56, 28, 6, 26, 0.5, 0),
+    "top_fight_w": (67, 141, 28, 8, 40, 0.5, 0),
+    "top_ball": (70, 60, 28, 6, 26, 0.5, 0),
     "top_bag": (73, 68, 28, 6, 24, 0.36, 0),
     "top_run": (82, 60, 28, 6, 24, 0.36, 0),
     "top_mon": (89, 70, 28, 6, 24, 0.36, 0),

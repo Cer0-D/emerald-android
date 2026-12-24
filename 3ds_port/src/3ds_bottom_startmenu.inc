@@ -18,8 +18,8 @@
  * beside these plates (3ds_bottom_window.inc), which stay, the open one lit.
  * The window remembers where it came from (sPanelFromMenu): B out of a
  * section, or out of a screen of the game's own, closes it and gives the
- * buttons back to the menu, on the same entry, and so does X wherever it is.
- * START closes both. X is START on the field (CtrBottom_FilterKeys).
+ * buttons back to the menu, on the same entry. START closes both, and X is
+ * START everywhere here (on the field, CtrBottom_FilterKeys).
  */
 
 #define SM_MARGIN 8             /* room round the plates for their shadow and ring */
@@ -252,10 +252,9 @@ static void MenuWindowBack(bool8 menu)
     MenuWindowBackTo(menu);
 }
 
-/* START in that window: gone, back to the game; X (`menu`): back to the start
- * menu. A screen of the game's own is left first, as the dock's MAP leaves it.
- * FALSE: the button is the dock's. */
-static bool8 CloseMenuWindow(u8 mode, bool8 menu)
+/* START or X in that window: gone, back to the game. A screen of the game's
+ * own is left first, as the dock's MAP leaves it. FALSE: the button is the dock's. */
+static bool8 CloseMenuWindow(u8 mode)
 {
     if (mode == MODE_FIELD)
     {
@@ -264,7 +263,7 @@ static bool8 CloseMenuWindow(u8 mode, bool8 menu)
          || (sScreen == SCR_SAVE && sSaveStep == SAVE_SAVING))
             return TRUE;
         PlaySE(SE_SELECT);
-        if (!MenuWindowBackTo(menu))
+        if (!MenuWindowBackTo(FALSE))
             return FALSE;       /* the menu was turned off in it: the dock */
         return TRUE;
     }
@@ -273,7 +272,7 @@ static bool8 CloseMenuWindow(u8 mode, bool8 menu)
     Activate(HIT_COLUMN + SCR_MAP, mode);
     if (sLeaveTo == SCR_MAP)
     {
-        sPanelQuit = menu ? PANEL_QUIT_MENU : PANEL_QUIT_GAME;
+        sPanelQuit = PANEL_QUIT_GAME;
         sPanelStay = FALSE;
     }
     return TRUE;
@@ -364,8 +363,9 @@ static void SetWindowLayout(bool8 in)
  * menu's has the window for the bottom screen instead, as without this menu.
  *
  * A battle's party menu, bag and summary have the window too, alone in the
- * middle: no plates, nothing to go back to but the battle. So has the page
- * of a mon just caught, once the game has it up.
+ * middle: no plates, nothing to go back to but the battle. So have the page
+ * of a mon just caught, once the game has it up, and the naming screen, from
+ * wherever it is opened; it shows once its question is printed.
  */
 static void WindowFrame(u8 mode)
 {
@@ -380,7 +380,9 @@ static void WindowFrame(u8 mode)
     }
     if (!sSession.active)
         sWindowAlone = FALSE;
-    if (BattleWindows())
+    if (NamingWindow(mode))
+        in = sWindowAlone = TRUE;
+    else if (BattleWindows())
     {
         in = mode == MODE_PARTY_MENU || mode == MODE_BAG_MENU || mode == MODE_SUMMARY || mode == MODE_DEX_CAUGHT;
         if (in)
@@ -397,6 +399,8 @@ static void WindowFrame(u8 mode)
     if (mode != MODE_FIELD || !sPanelVeil)
         sWinSection = SCR_COUNT;        /* there */
     window = sMw && !covered && (!sPanelVeil || sWinSection < SCR_COUNT)
+          && (mode != MODE_NAMING || (sState.mode == MODE_NAMING && sState.win
+                                      && sState.nm.state != CTR_NAMING_VIEW_NONE))
           && (mode != MODE_DEX_CAUGHT || (sState.mode == MODE_DEX_CAUGHT && sState.win && sState.native == NATIVE_DEX));
     CtrVideo_MenuWindow(window ? WindowPicture() : NULL);
     if (sStartMenuShown)

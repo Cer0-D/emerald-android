@@ -360,12 +360,17 @@ static void Render(const ViewState *s)
     {
         CopyCache(CACHE_MENU);
         phase[1] = CtrPlatform_Ticks();
-        sOY = VIEW_OY;
+        /* The naming screen lays itself out over the whole canvas. */
         if (s->chat)
+        {
+            sOY = VIEW_OY;
             DrawGameChat(s);
+            sOY = 0;
+        }
         else
             DrawGameNaming(s);
-        sOY = 0;
+        if (sMw)
+            DrawWindowFoot(s);
         phase[2] = CtrPlatform_Ticks();
     }
     else if (s->mode == MODE_DEX_CAUGHT)

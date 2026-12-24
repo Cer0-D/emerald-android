@@ -273,6 +273,14 @@ static bool8 BattleWindows(void)
     return gMain.inBattle && CtrBottom_NewMenus() && CtrExtras_Get("classic_menus") != 1;
 }
 
+/* The naming screen in that window, whatever asks for a name: a battle, the
+ * field, the PC, the professor before there is a game. The classic menus do
+ * not change it (CtrBottom_NamingAhead). */
+static bool8 NamingWindow(u8 mode)
+{
+    return mode == MODE_NAMING && CtrNaming_IsOpen() && CtrBottom_NewMenus();
+}
+
 static bool8 PartyMenuRuns(void)
 {
     if (FuncIsActiveTask(Task_HandleChooseMonInput))

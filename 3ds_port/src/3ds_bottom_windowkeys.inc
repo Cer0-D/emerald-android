@@ -323,6 +323,8 @@ static u16 WindowGameHeld(u16 held)
 
     if (!sMw || !sShown.win)
         return held;
+    if (sShown.mode == MODE_NAMING)
+        return held & ~(L_BUTTON | R_BUTTON);   /* NamingWindowKeys */
     switch (sShown.native)
     {
     case NATIVE_DEX:
@@ -414,6 +416,32 @@ static void DexSearchKeys(u16 down, u16 held)
             ;
         MoveFocus(&sWinFocus, to);
     }
+}
+
+/* The naming screen's L and R: the tab before and after, as a tap on it. The
+ * game turns its pages one way, with SELECT, and takes nothing meanwhile: a
+ * press then waits for it. The other buttons are the game's own. */
+static void NamingWindowKeys(u16 down)
+{
+    static u8 want = NAME_TABS;
+    u8 tab = NameTabOfPage(sShown.nm.page);
+
+    /* The game prints where the Pokémon went in two pages, unseen, and would
+     * take a first A for the second: the window has them both already. */
+    if (sShown.mode == MODE_NAMING && sShown.nm.state == CTR_NAMING_VIEW_MESSAGE && (down & A_BUTTON))
+        DeactivateAllTextPrinters();
+    if (sShown.mode != MODE_NAMING || !sShown.win || !NamingKeysShown(&sShown.nm))
+    {
+        want = NAME_TABS;
+        return;
+    }
+    if (down & (L_BUTTON | R_BUTTON))
+        want = ((want < NAME_TABS ? want : tab) + ((down & R_BUTTON) ? 1 : NAME_TABS - 1)) % NAME_TABS;
+    if (want == NAME_TABS || sShown.nm.state != CTR_NAMING_VIEW_KEYS)
+        return;
+    if (want != tab)
+        NamingTap(HIT_NAME_TAB + want);
+    want = NAME_TABS;
 }
 
 static void WindowGameKeys(u16 down, u16 held)

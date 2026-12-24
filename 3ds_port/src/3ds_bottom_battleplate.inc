@@ -67,8 +67,8 @@
  * gen_battle_art.py's TOP_SHAPES. */
 #define TOP_PLATE_H 28
 #define TOP_FIGHT_W_FULL 204
-#define TOP_FIGHT_W_WIDE 145
-#define TOP_BALL_W 56
+#define TOP_FIGHT_W_WIDE 141
+#define TOP_BALL_W 60           /* over RUN, as wide */
 #define TOP_BAG_W 68
 #define TOP_RUN_W 60
 #define TOP_MON_W 70

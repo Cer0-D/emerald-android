@@ -127,13 +127,17 @@ static u8 TakeBattleTap(u8 kind)
     return tap;
 }
 
-/* The row under FIGHT, across, by the game's cursor: BAG, POKéMON and RUN on
- * the bottom screen, BAG, RUN and POKéMON on a single one. */
-static const u8 sBottomRow[3] = {1, 2, 3}, sTopRow[3] = {1, 3, 2};
+/* The row under FIGHT, across, by the game's cursor: BAG, POKéMON and RUN, on
+ * the bottom screen and on a single one alike. */
+static const u8 sActionRow[3] = {1, 2, 3};
+/* The last of them under FIGHT each battler's cursor was on: DOWN goes back to
+ * it. BAG or POKéMON, and RUN too with no ball button over it; 0 for none yet
+ * this battle, which is POKéMON, the middle. */
+static u8 sUnderFight[MAX_BATTLERS_COUNT];
 
 void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
 {
-    const u8 *row = CtrVideo_SingleScreen() ? sTopRow : sBottomRow;
+    const u8 *row = sActionRow;
     int at = 0;
 
     u8 tap = TakeBattleTap(ASK_ACTION), next = *cursor;
@@ -148,6 +152,8 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
 
     while (at < 2 && row[at] != next)
         ++at;
+    if (next != 0 && !(ball && next == row[2]))
+        sUnderFight[gActiveBattler] = next;
     gMain.newKeys &= ~DPAD_ANY;
     if (!ball)
         sQuickBallFocus = FALSE;
@@ -181,7 +187,11 @@ void CtrBattleMenu_ActionInput(u8 *cursor, bool8 safari)
     if (dpad & DPAD_UP)
         next = 0;
     else if ((dpad & DPAD_DOWN) && next == 0)
-        next = row[1];
+    {
+        next = sUnderFight[gActiveBattler];
+        if (next == 0 || (ball && next == row[2]))
+            next = row[1];
+    }
     else if ((dpad & DPAD_LEFT) && next != 0 && at > 0)
         next = row[at - 1];
     else if ((dpad & DPAD_RIGHT) && next != 0 && at < 2)

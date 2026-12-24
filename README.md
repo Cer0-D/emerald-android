@@ -102,10 +102,11 @@ turn off OPTION → GENERAL → SYSTEM → **CHECK UPDATES AT START** and use
 - **Single-screen devices** (phones, single-screen handhelds) are supported
   **experimentally**: on-screen controls, a start menu of their own (START or
   X) and every one of its sections in a window beside it. In battle, FIGHT,
-  BAG, RUN, POKéMON, the quick ball, the moves and the targets are the bottom
+  BAG, POKéMON, RUN, the quick ball, the moves and the targets are the bottom
   screen's buttons beside the text box; the bag, the party and a summary
   opened from it, and a caught Pokémon's page, have the same window over the
-  battle; the PC is as on the original game. These menus are the bottom
+  battle, and so has the naming screen wherever it opens; the PC is as on the
+  original game. These menus are the bottom
   screen's own, laid out for the buttons: they take no touch, like a 3DS's
   top screen, their foot says what each button does, and the on-screen
   controls over them turn more transparent. With GENERAL → MENUS → NEW SINGLE-SCREEN MENUS off, START

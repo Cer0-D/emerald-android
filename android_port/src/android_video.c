@@ -5241,6 +5241,16 @@ static void StageRender(void)
     sStageMenu = StageCentredFill();
     CornerPrepare();
 
+    if (!sStageMenu && sStage && sStageContest && sSingle)
+    {
+        /* No second screen for its boxes and its moves: the GBA's picture,
+         * whole (ctr_contest_layout.h), magnified to the screen's height. */
+        sStageScale = (float)TOP_H / GBA_H;
+        sStageY0 = 0;
+        sStageY1 = GBA_H;
+        RenderPicture(GBA_W, GBA_H, 0, 0);
+        return;
+    }
     if (!sStageMenu && sStage && sStageContest)
     {
         /* The contest hall: the GBA picture as it is, laid out by

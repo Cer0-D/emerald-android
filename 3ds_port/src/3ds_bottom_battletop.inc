@@ -8,13 +8,13 @@
  * With one screen the battle's menus were the game's own, the GBA's windows.
  * With NEW SINGLE-SCREEN MENUS on they are the bottom screen's buttons, small
  * (gen_battle_art.py's TOP_SHAPES), in two rows at the right of the
- * text box, which ends short of them meanwhile: FIGHT, the quick ball beside it when there is one, and BAG, RUN
- * and POKéMON under them; the four moves, or the targets, two by two. The
+ * text box, which ends short of them meanwhile: FIGHT, the quick ball beside it when there is one, and BAG, POKéMON
+ * and RUN under them; the four moves, or the targets, two by two. The
  * question stays in the text box, left of them, as it does with two screens.
  *
  * The controllers ask for them and read their buttons as they do for the
- * bottom screen's (CtrBattleMenu_*Input); the order across is this layout's
- * (sTopRow). There is no touch, and no CANCEL plate: B goes back.
+ * bottom screen's (CtrBattleMenu_*Input), in the same places (sActionRow).
+ * There is no touch, and no CANCEL plate: B goes back.
  *
  * A YES/NO question of the battle's (CtrBattle_YesNoTouch) has its two answers
  * there too, one over the other in the same rows: the bottom screen's buttons
@@ -160,16 +160,16 @@ static void BattleTopActions(const ViewState *s)
         shadow = PLATE_SHADOW(sHueBall);
         x = BT_BALL_X;
         oy = BattleTopPlate(BTA_TOP_BALL, x, BT_ROW(0), TOP_BALL_W, sHueBall, s->cursor == 4, s->blink);
-        DrawItemIconShadow(s->quickBall, x + 4, oy + 3);
-        DrawItemIcon(s->quickBall, x + 3, oy + 1);
-        DrawSmoothStr(&sNormal, times, x + TOP_BALL_W - 6 - SmoothInkWidth(&sNormal, times, 4), oy + 6, 4, sCream, dark, &shadow);
+        DrawItemIconShadow(s->quickBall, x + 6, oy + 3);
+        DrawItemIcon(s->quickBall, x + 5, oy + 1);
+        DrawSmoothStr(&sNormal, times, x + TOP_BALL_W - 8 - SmoothInkWidth(&sNormal, times, 4), oy + 6, 4, sCream, dark, &shadow);
     }
     x = BT_MARGIN;
     for (int k = 0; k < 3; ++k)
     {
         static const struct { u8 plate, w; } looks[4] = {
             {0, 0}, {BTA_TOP_BAG, TOP_BAG_W}, {BTA_TOP_MON, TOP_MON_W}, {BTA_TOP_RUN, TOP_RUN_W}};
-        int idx = sTopRow[k];
+        int idx = sActionRow[k];
         u8 icon = idx == 3 ? BTA_TOP_ICON_RUN : idx == 1 ? (s->safari ? BTA_TOP_ICON_BLOCK : BTA_TOP_ICON_BAG)
                 : s->safari ? BTA_TOP_ICON_NEAR : BTA_TOP_ICON_MON;
 

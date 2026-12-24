@@ -760,7 +760,7 @@ static bool8 sPanelLatch, sPanelKeys;
 static bool8 sPanelFromMenu, sPanelStay, sPanelVeil;
 /* START or X closed it over a screen of the game's: gone once that has left,
  * to the game or to the start menu. */
-enum { PANEL_QUIT_NONE, PANEL_QUIT_GAME, PANEL_QUIT_MENU };
+enum { PANEL_QUIT_NONE, PANEL_QUIT_GAME };
 static u8 sPanelQuit;
 /* The start menu is to open again once the field is free; frames waited. */
 static bool8 sMenuReopen;
@@ -783,7 +783,7 @@ static struct
     u8 name[PLAYER_NAME_LENGTH + 1];
 } sMainMenu;
 /* The menu window alone in the middle, with no start menu beside it: a
- * battle's hidden menus, to the end of the session. */
+ * battle's hidden menus and the naming screen, to the end of the session. */
 static bool8 sWindowAlone;
 /* R in it: the Remote PC, once the field is free. */
 static bool8 sMenuRemotePc;
@@ -965,9 +965,23 @@ void CtrBottom_KeepWorld(void);
 
 void CtrBottom_NamingAhead(bool8 battle)
 {
-    if (battle)
-        CtrBattleMenu_HoldScene();
-    else
+    if (!battle)
+    {
+        CtrBottom_KeepWorld();
+        return;
+    }
+    CtrBattleMenu_HoldScene();
+    /* Round the window too, with the classic menus as well. */
+    if (CtrBottom_NewMenus())
+        CtrVideo_HoldSceneAlone();
+}
+
+/* A box of the PC is about to be named. With two screens the PC is on the
+ * bottom one, where the keyboard takes its place; round the menu window it
+ * stays in sight. */
+void CtrBottom_BoxNamingAhead(void)
+{
+    if (CtrBottom_NewMenus())
         CtrBottom_KeepWorld();
 }
 
@@ -1376,7 +1390,10 @@ void CtrBottom_Frame(void)
         ProcessKeys(mode);
     StartMenuFrame(mode);
     if (!gMain.inBattle)
+    {
+        memset(sUnderFight, 0, sizeof(sUnderFight));
         sCaughtPage = FALSE;
+    }
     BattleTopFrame();
     PanelLatch(mode);
     MainMenuFrame(mode);

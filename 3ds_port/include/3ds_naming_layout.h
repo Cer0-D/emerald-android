@@ -12,9 +12,7 @@
 #include <stdint.h>
 
 #define CTR_NAMING_LAYOUT_COLS 20
-#define CTR_NAMING_KEY_GAP 2        /* between keys of a group */
-#define CTR_NAMING_GROUP_GAP 6      /* between groups */
-#define CTR_NAMING_KEY_MAX_W 30
+#define CTR_NAMING_GROUP_GAP 4      /* between groups, on top of the keys' own gap */
 
 /*
  * Bit n of the result: a gap after column n. The game spaces its columns at
@@ -55,10 +53,10 @@ struct CtrNamingKeys
 /*
  * Lays the columns out in [areaX, areaX + areaW), centred: spacer columns
  * (a space in every row of a Japanese page) hold no key and open a gap; so
- * does a gap flagged after a column. The keys are as wide as the room allows,
- * up to CTR_NAMING_KEY_MAX_W.
+ * does a gap flagged after a column. The keys, `gap` apart, are as wide as the
+ * room allows, up to `maxW`.
  */
-static inline void CtrNaming_LayoutKeys(uint32_t spacer, uint32_t gapAfter, int cols, int areaX, int areaW,
+static inline void CtrNaming_LayoutKeys(uint32_t spacer, uint32_t gapAfter, int cols, int areaX, int areaW, int gap, int maxW,
                                          struct CtrNamingKeys *out)
 {
     int n = 0, groups = 0, prev = -1, x;
@@ -84,11 +82,10 @@ static inline void CtrNaming_LayoutKeys(uint32_t spacer, uint32_t gapAfter, int 
     out->width = 0;
     if (n == 0)
         return;
-    out->width = (areaW - (n - 1) * CTR_NAMING_KEY_GAP - groups * (CTR_NAMING_GROUP_GAP - CTR_NAMING_KEY_GAP)) / n;
-    if (out->width > CTR_NAMING_KEY_MAX_W)
-        out->width = CTR_NAMING_KEY_MAX_W;
-    x = areaX + (areaW - (n * out->width + (n - 1) * CTR_NAMING_KEY_GAP
-                          + groups * (CTR_NAMING_GROUP_GAP - CTR_NAMING_KEY_GAP))) / 2;
+    out->width = (areaW - (n - 1) * gap - groups * CTR_NAMING_GROUP_GAP) / n;
+    if (out->width > maxW)
+        out->width = maxW;
+    x = areaX + (areaW - (n * out->width + (n - 1) * gap + groups * CTR_NAMING_GROUP_GAP)) / 2;
     prev = -1;
     pending = 0;
     for (int c = 0; c < cols; ++c)
@@ -99,8 +96,8 @@ static inline void CtrNaming_LayoutKeys(uint32_t spacer, uint32_t gapAfter, int 
             continue;
         }
         if (prev >= 0)
-            x += out->width + CTR_NAMING_KEY_GAP
-               + ((pending || ((gapAfter >> prev) & 1)) ? CTR_NAMING_GROUP_GAP - CTR_NAMING_KEY_GAP : 0);
+            x += out->width + gap
+               + ((pending || ((gapAfter >> prev) & 1)) ? CTR_NAMING_GROUP_GAP : 0);
         pending = 0;
         out->x[c] = x;
         prev = c;

@@ -114,12 +114,13 @@ static u8 CtrContest_GridStep(u8 from, u16 keys, u8 numMoves)
 }
 
 /* Called by the choice's task each frame: what a tap asked for, as keys, and
- * the +Control Pad on the grid. */
+ * the +Control Pad on the grid (a single screen has the GBA's list of four). */
 static void CtrContest_Take(u16 *keys, bool8 *confirm, u8 numMoves)
 {
     u8 act = sCtrContestAct;
 
-    if (*keys == DPAD_LEFT || *keys == DPAD_RIGHT || *keys == DPAD_UP || *keys == DPAD_DOWN)
+    if (!CtrVideo_SingleScreen()
+     && (*keys == DPAD_LEFT || *keys == DPAD_RIGHT || *keys == DPAD_UP || *keys == DPAD_DOWN))
     {
         u8 to = CtrContest_GridStep(eContest.playerMoveChoice, *keys, numMoves);
 
@@ -180,6 +181,7 @@ static void CtrContest_Performer(u8 contestant)
  * the GBA) by each row's own period - the crowd every 19 tiles, the rail
  * every 6, the floor one tile - and its spotlight moved with the judge
  * (ctr_contest_layout.h). Called each time the audience's map is loaded.
+ * A single screen has the boxes there, and keeps the map.
  */
 static void CtrContest_WidenAudience(void)
 {
@@ -188,7 +190,7 @@ static void CtrContest_WidenAudience(void)
     u16 spot[2][11];
     s32 r, c;
 
-    if (map == NULL)
+    if (map == NULL || CtrVideo_SingleScreen())
         return;
     for (r = 0; r < 16; r++)
         for (c = 21; c < 30; c++)
@@ -210,6 +212,7 @@ static void CtrContest_WidenAudience(void)
  * The boxes' sprites - the heart sliders, the NEXT TURN marks, the blink of
  * a box for its turn - are drawn on the bottom screen: they are left out of
  * the OAM the top screen is composed from, and nothing else of them changes.
+ * On a single screen the boxes are up there, and their sprites with them.
  */
 static void CtrContest_BuildOamBuffer(void)
 {
@@ -217,6 +220,11 @@ static void CtrContest_BuildOamBuffer(void)
     bool8 hidden[CONTESTANT_COUNT * 4];
     u32 i, n = 0;
 
+    if (CtrVideo_SingleScreen())
+    {
+        BuildOamBuffer();
+        return;
+    }
     for (i = 0; i < CONTESTANT_COUNT; i++)
     {
         ids[n++] = eContestGfxState[i].sliderHeartSpriteId;

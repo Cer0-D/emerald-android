@@ -551,9 +551,27 @@ static void DexHints(const ViewState *s, Hints *h)
     AddHint(h, "B", HINT_BACK);
 }
 
+static void NamingHints(const ViewState *s, Hints *h)
+{
+    if (s->nm.state == CTR_NAMING_VIEW_MESSAGE)
+    {
+        AddHint(h, "A", HINT_ON);
+        return;
+    }
+    AddHint(h, "A", HINT_CHOOSE);
+    AddHint(h, "B", CTR_TEXT("DELETE", "BORRAR", "EFFACER", "CANCELLA", "APAGAR", "LÖSCHEN", "けす"));
+    AddHint(h, "L/R", HINT_TAB);
+    AddHint(h, "START", "OK");
+}
+
 /* The game's own screens in the window. */
 static void GameHints(const ViewState *s, Hints *h)
 {
+    if (s->mode == MODE_NAMING)
+    {
+        NamingHints(s, h);
+        return;
+    }
     switch (s->native)
     {
     case NATIVE_PARTY: PartyHints(s, h); return;
