@@ -179,8 +179,13 @@ static bool32 CryPlayingUnlocked(const struct MusicPlayerInfo *info)
 bool32 __wrap_IsPokemonCryPlaying(struct MusicPlayerInfo *info)
 {
     bool32 playing;
-    int i = CryIndex(info);
+    int i;
 
+    /* A move's animation can wait for a cry before the first one there has
+     * been (seen in a contest): the GBA reads address 0 as no cry. */
+    if (info == NULL)
+        return FALSE;
+    i = CryIndex(info);
     if (i >= 0 && sCryPending[i] && sCryStartRun[i] != __atomic_load_n(&sEngineRuns, __ATOMIC_ACQUIRE))
         sCryPending[i] = FALSE;
     if ((i >= 0 && sCryPending[i]) || CryPlayingUnlocked(info))
