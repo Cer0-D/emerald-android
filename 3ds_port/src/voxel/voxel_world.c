@@ -12,6 +12,7 @@
 #include "global.h"
 #include "main.h"
 #include "overworld.h"
+#include "graphics.h"
 #include "event_data.h"
 #include "time_events.h"
 #include "constants/layouts.h"
@@ -21,6 +22,7 @@
 #include "event_object_movement.h"
 #include "field_player_avatar.h"
 #include "field_camera.h"
+#include "constants/battle_pyramid.h"
 #include "constants/map_types.h"
 #include "constants/event_objects.h"
 #include "constants/maps.h"
@@ -48,6 +50,7 @@
 extern const struct Tileset gTileset_General;
 extern const struct Tileset gTileset_Fortree;
 extern const struct Tileset gTileset_GenericBuilding;
+extern const struct Tileset gTileset_BattlePyramid;
 
 #include <string.h>
 
@@ -363,6 +366,58 @@ static u16 NeighbourLayoutId(const struct MapHeader *header, int mapGroup, int m
          && Port_GetMapLayoutById(sLayoutSwaps[i].layoutId) != NULL)
             return sLayoutSwaps[i].layoutId;
     return header->mapLayoutId;
+}
+
+/*
+ * A floor of the Battle Pyramid: the game lays sixteen squares, picked by the
+ * floor's seed, into the live grid (GenerateBattlePyramidFloorLayout), while
+ * its header names a layout of one square. At that size the world ended after
+ * the first one: on the other fifteen the field and the battles were drawn
+ * flat with no square in view, and over black with a corner of it in sight.
+ */
+static bool IsPyramidFloor(const struct MapLayout *layout)
+{
+    return layout != NULL && layout == Port_GetMapLayoutById(LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR);
+}
+
+bool VoxelWorld_OnPyramidFloor(void)
+{
+    return IsPyramidFloor(gMapHeader.mapLayout);
+}
+
+/*
+ * The tileset the Pyramid's floor is drawn from: its own but for the row the
+ * game colours by how far up the floor is (Task_SetPyramidFloorPalette). One
+ * a floor, never changed once made: what is kept by tileset (the atlases,
+ * the chunks) is then kept by floor too.
+ */
+#define PYRAMID_FLOORS 7
+#define PYRAMID_FLOOR_ROW 6
+
+static const struct Tileset *PyramidFloorTileset(void)
+{
+    static struct Tileset sTilesets[PYRAMID_FLOORS];
+    static u16 sPalettes[PYRAMID_FLOORS][16][16];
+    unsigned floor = gSaveBlock2Ptr != NULL ? gSaveBlock2Ptr->frontier.curChallengeBattleNum : 0;
+
+    if (floor >= PYRAMID_FLOORS)
+        floor = PYRAMID_FLOORS - 1;
+    if (sTilesets[floor].palettes == NULL)
+    {
+        const uint16_t *own = Voxel_ResolvePalettes(&gTileset_BattlePyramid);
+        const u16 *rows;
+
+        if (own == NULL)
+            return &gTileset_BattlePyramid;
+        memcpy(sPalettes[floor], own, sizeof(sPalettes[floor]));
+        rows = Port_ResolveAssetPointerSized(gBattlePyramidFloor_Pal, PYRAMID_FLOORS * PLTT_SIZE_4BPP);
+        if (rows == NULL)
+            return &gTileset_BattlePyramid;
+        memcpy(sPalettes[floor][PYRAMID_FLOOR_ROW], rows + floor * 16, PLTT_SIZE_4BPP);
+        sTilesets[floor] = gTileset_BattlePyramid;
+        sTilesets[floor].palettes = (const void *)sPalettes[floor];
+    }
+    return &sTilesets[floor];
 }
 
 /* `layoutId`: the layout the map is drawn with - the current map's is the
@@ -682,6 +737,15 @@ void VoxelWorld_BuildInstances(void)
      * (overworld.c, SetCurrentMapLayout). Keyed by the header's, the
      * relief, regions and buildings were the default layout's. */
     sPlaced[0].layoutId = gSaveBlock1Ptr->mapLayoutId;
+    if (IsPyramidFloor(gMapHeader.mapLayout))
+    {
+        sPlaced[0].width *= PYRAMID_FLOOR_SQUARES_WIDE;
+        sPlaced[0].height *= PYRAMID_FLOOR_SQUARES_HIGH;
+        /* No layout's: the tables of the one its header names are that one
+         * square's, which need not even be on the floor. */
+        sPlaced[0].layoutId = sPlaced[0].headerLayoutId = 0;
+        sPlaced[0].secondaryTileset = PyramidFloorTileset();
+    }
     sPlaced[0].lift = sPlaced[0].indoor ? 0 : lift;
     sInstances[0] = sPlaced[0];
     sInstances[0].live = true;
@@ -1074,6 +1138,11 @@ void VoxelWorld_GetMapDimensions(int *width, int *height)
     {
         if (width != NULL) *width = gMapHeader.mapLayout->width;
         if (height != NULL) *height = gMapHeader.mapLayout->height;
+        if (IsPyramidFloor(gMapHeader.mapLayout))
+        {
+            if (width != NULL) *width *= PYRAMID_FLOOR_SQUARES_WIDE;
+            if (height != NULL) *height *= PYRAMID_FLOOR_SQUARES_HIGH;
+        }
     }
     else
     {

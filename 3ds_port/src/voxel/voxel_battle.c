@@ -145,6 +145,11 @@ static struct
     bool indoor, done;
 } sStage;
 
+/* How far in from a Pyramid floor's edges the search starts, tiles. */
+#define PYRAMID_INSET_NORTH 15.0f
+#define PYRAMID_INSET_SOUTH 5.0f
+#define PYRAMID_INSET_SIDE 11.0f
+
 void VoxelBattle_BeginStage(void)
 {
     const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
@@ -188,6 +193,15 @@ void VoxelBattle_BeginStage(void)
         if (want[side] == GROUND_VOID)
             want[side] = GROUND_PLAIN;
 
+    /* A floor of the Battle Pyramid ends in black, and from a spot by its edge
+     * the search does not reach far enough in to keep that out of the shot.
+     * The floor is open and alike all over, and dark round the player: the
+     * search starts as far in as the shot sees. */
+    if (VoxelWorld_OnPyramidFloor() && current != NULL)
+    {
+        px = fminf(fmaxf(px, PYRAMID_INSET_SIDE), (float)current->width - 1.0f - PYRAMID_INSET_SIDE);
+        pz = fminf(fmaxf(pz, PYRAMID_INSET_NORTH), (float)current->height - 1.0f - PYRAMID_INSET_SOUTH);
+    }
     StageHunt_Begin(&sStage.hunt, px + 0.5f, pz + 0.5f, want);
 }
 

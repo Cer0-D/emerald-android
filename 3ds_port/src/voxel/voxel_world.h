@@ -148,6 +148,9 @@ VoxelVisualShape VoxelWorld_ClassifyTile(int worldX, int worldY);
 void VoxelWorld_GetMapDimensions(int *width, int *height);
 /* Whether the map joins others at its edges, walked across with no warp. */
 bool VoxelWorld_MapIsConnected(void);
+/* The current map is a floor of the Battle Pyramid, sixteen squares the game
+ * lays out itself (voxel_world.c). */
+bool VoxelWorld_OnPyramidFloor(void);
 /* The edges of the current map (instance 0) where the camera stops, chosen
  * map by map (GetMapClosedEdges, field_camera.c; CTR_FIELD_EDGE_*). */
 unsigned VoxelWorld_ClosedEdges(void);

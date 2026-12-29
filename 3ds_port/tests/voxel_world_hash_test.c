@@ -10,14 +10,22 @@ void GetScriptCameraPanning(int16_t *horizontal, int16_t *vertical);
 struct MapHeader gMapHeader;
 struct BackupMapLayout gBackupMapLayout;
 struct SaveBlock1 *gSaveBlock1Ptr;
+struct SaveBlock2 *gSaveBlock2Ptr;
 struct Main gMain;
 struct ObjectEvent gObjectEvents[OBJECT_EVENTS_COUNT];
 struct PlayerAvatar gPlayerAvatar;
+struct CameraObject gFieldCamera;
+struct Sprite gSprites[MAX_SPRITES + 1];
+struct LinkPlayerObjectEvent gLinkPlayerObjectEvents[4];
 const struct Tileset gTileset_General = {0};
 static u16 sFortreeAttributes[280] = {
     [628 - NUM_METATILES_IN_PRIMARY] = MB_PUDDLE,
     [657 - NUM_METATILES_IN_PRIMARY] = MB_PUDDLE,
 };
+static const u16 sPyramidPalettes[16][16] = {[5] = {0, 55}, [6] = {0, 66}, [7] = {0, 77}};
+const struct Tileset gTileset_BattlePyramid = {.palettes = sPyramidPalettes};
+const u16 gBattlePyramidFloor_Pal[7][16] = {{0, 100}, {0, 101}, {0, 102}, {0, 103}, {0, 104}, {0, 105}, {0, 106}};
+bool8 CtrDecor_CursorOnMap(void) { return FALSE; }
 const struct Tileset gTileset_Fortree = {.metatileAttributes = sFortreeAttributes};
 bool8 MetatileBehavior_IsReflective(u8 b) { return b == MB_PUDDLE || b == MB_POND_WATER; }
 bool8 MetatileBehavior_IsIce(u8 b) { return b == MB_ICE; }
@@ -39,6 +47,7 @@ const struct Tileset gTileset_GenericBuilding = {0};
 bool VoxelAtlas_IsVoid(const VoxelMapInstance *inst, int metatile) { (void)inst; (void)metatile; return false; }
 
 const void *Port_ResolveAssetPointer(const void *p) { return p; }
+const void *Port_ResolveAssetPointerSized(const void *p, u32 size) { (void)size; return p; }
 static const void *sSizedAsset;
 static u32 sSizedBytes;
 u32 Port_GetAssetSizeExact(const void *p) { return p == sSizedAsset ? sSizedBytes : 0; }
@@ -88,7 +97,10 @@ int VoxelRelief_SeamStep(const VoxelMapInstance *a, const VoxelMapInstance *b)
 }
 void VoxelRelief_ForEachCut(const VoxelMapInstance *inst, VoxelReliefCutVisit visit, void *ctx)
 { (void)inst; (void)visit; (void)ctx; }
-const struct MapLayout *Port_GetMapLayoutById(u16 mapLayoutId) { (void)mapLayoutId; return NULL; }
+static const struct MapLayout sPyramidLayout = {.width = 8, .height = 8,
+    .primaryTileset = &gTileset_GenericBuilding, .secondaryTileset = &gTileset_BattlePyramid};
+const struct MapLayout *Port_GetMapLayoutById(u16 mapLayoutId)
+{ return mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR ? &sPyramidLayout : NULL; }
 const u16 *MapGridGetCameraBorderAt(int x, int y, u8 *index)
 { (void)x; (void)y; *index = 0; return NULL; }
 const u16 *MapGridGetCameraBorderOf(u16 id, int x, int y, u8 *index)
@@ -309,6 +321,41 @@ static void InstanceTests(void)
     sInstanceCount = 0;
 }
 
+/* A floor of the Battle Pyramid: all sixteen squares of it, in its floor's
+ * colours, and no layout's tables; the maps after it as their layouts say. */
+static void PyramidFloorTests(void)
+{
+    static struct SaveBlock2 save2;
+    const VoxelMapInstance *inst;
+    const uint16_t *palettes;
+    const void *first;
+    int width, height;
+
+    gSaveBlock2Ptr = &save2;
+    gMapHeader = (struct MapHeader){.mapLayout = &sPyramidLayout, .mapType = MAP_TYPE_INDOOR,
+                                    .mapLayoutId = LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR};
+    gSaveBlock1Ptr->mapLayoutId = LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR;
+    VoxelWorld_BuildInstances();
+    inst = VoxelWorld_Instance(0);
+    first = inst->secondaryTileset;
+    assert(VoxelWorld_InstanceCount() == 1 && inst->width == 32 && inst->height == 32);
+    assert(inst->layoutId == 0 && inst->headerLayoutId == 0);
+    assert(VoxelWorld_GetInstanceAt(31, 31) == inst && VoxelWorld_GetInstanceAt(32, 31) == NULL);
+    VoxelWorld_GetMapDimensions(&width, &height);
+    assert(width == 32 && height == 32);
+    palettes = Voxel_ResolvePalettes(first);
+    assert(palettes[5 * 16 + 1] == 55 && palettes[6 * 16 + 1] == 100 && palettes[7 * 16 + 1] == 77);
+
+    save2.frontier.curChallengeBattleNum = 3;
+    VoxelWorld_BuildInstances();
+    assert(inst->secondaryTileset != first);
+    assert(Voxel_ResolvePalettes(inst->secondaryTileset)[6 * 16 + 1] == 103);
+    assert(Voxel_ResolvePalettes(first)[6 * 16 + 1] == 100);
+
+    EnterRowMap(2);
+    assert(VoxelWorld_Instance(0)->width == sRowLayout.width && VoxelWorld_Instance(0)->layoutId != 0);
+}
+
 int main(void)
 {
     u16 live[32 * 32], a[16 * 16], b[16 * 16];
@@ -366,6 +413,7 @@ int main(void)
     TileLoadTests();
     LayoutSwapTest();
     InstanceTests();
+    PyramidFloorTests();
     puts("PASS instances: maps within reach of the current one, kept across a crossing; "
          "a seam's step lifts the maps past it, kept across a crossing and a warp");
     puts("PASS world hash: scalar equivalence, live digest, overlaps, negative origins, missing maps, live edits, clipping; Fortree puddle art");
