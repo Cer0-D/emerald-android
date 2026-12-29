@@ -14,6 +14,20 @@ bool8 CtrDecor_IsOpen(void)
     return CtrUp_Is(&sCtrDecor, gMain.vblankCounter1) && gMain.callback2 == CB2_Overworld;
 }
 
+// The field's camera is the cursor's, putting a decoration down or away: it goes
+// about the room while the player's object stands where it was, and the sprites
+// at its middle are placed for the flat map (VoxelWorld_IsMapAvailable). The
+// cursor waits with the dummy callback while a question is up; the player's
+// own camera never has it.
+bool8 CtrDecor_CursorOnMap(void)
+{
+    const struct Sprite *camera = &gSprites[gFieldCamera.spriteId];
+
+    return gFieldCamera.spriteId != 0 && gFieldCamera.spriteId < MAX_SPRITES && camera->inUse
+        && (camera->callback == InitializePuttingAwayCursorSprite || camera->callback == InitializePuttingAwayCursorSprite2
+         || camera->callback == InitializeCameraSprite1 || camera->callback == SpriteCallbackDummy);
+}
+
 // Its picture, as AddDecorationIconObject finds it, without a sprite: the
 // icon, the metatiles of the base, or the doll as it stands on the field.
 static void CtrDecor_ViewPic(struct CtrWindowListView *view, u8 decor)

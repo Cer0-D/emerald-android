@@ -281,6 +281,8 @@ failed:
     return true;
 }
 
+extern bool8 CtrDecor_CursorOnMap(void);    /* src/decoration.c (3ds_decor_view.inc) */
+
 bool VoxelWorld_IsMapAvailable(void)
 {
     if (gMapHeader.mapLayout == NULL)
@@ -288,6 +290,10 @@ bool VoxelWorld_IsMapAvailable(void)
     if (gSaveBlock1Ptr == NULL)
         return false;
     if (gBackupMapLayout.map == NULL)
+        return false;
+    /* Decorating, the camera is the cursor's and not the player's, and the
+     * decoration is drawn for the flat map: that one is shown. */
+    if (CtrDecor_CursorOnMap())
         return false;
     return gMain.callback2 == CB2_Overworld || gMain.callback2 == CB2_OverworldBasic;
 }

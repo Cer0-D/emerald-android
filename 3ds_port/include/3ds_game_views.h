@@ -354,6 +354,7 @@ bool8 CtrPokeblocks_GetView(struct CtrWindowListView *view);
 bool8 CtrMailbox_IsOpen(void);
 bool8 CtrMailbox_GetView(struct CtrWindowListView *view);
 bool8 CtrDecor_IsOpen(void);
+bool8 CtrDecor_CursorOnMap(void);
 bool8 CtrDecor_GetView(struct CtrWindowListView *view);
 
 /* ------------------------------------------------------------ the wireless lists: the groups to join, the

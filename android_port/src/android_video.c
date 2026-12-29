@@ -79,6 +79,9 @@ static bool sContestCut;
  * the standard text box (x 16..232) centred on the screen. */
 #define FIELD_UI_SHIFT (TOP_W / 2 - 124)
 static bool sFieldUi;
+/* The decorating cursor is out on the field (CtrDecor_CursorOnMap). */
+static bool sDecorating;
+extern uint8_t CtrDecor_CursorOnMap(void); /* src/decoration.c (3ds_decor_view.inc) */
 static unsigned sCentred;
 static uint16_t sLineRegs[GBA_H][CTR_LINE_REGS];
 static unsigned sLineRegCount;
@@ -949,7 +952,9 @@ static void ObjLine(int line, int width, int height)
              * right by FIELD_UI_SHIFT (3ds_video.c PlaceScreenObject). */
             if (sFieldUi && Tagged(sScreenOam, (unsigned)n) && !Tagged(sMachineOam, (unsigned)n)
                 && !Tagged(sFlyOam, (unsigned)n))
-                x += FIELD_UI_SHIFT;
+                /* Decorating, they are the cursor's, on the map's tiles
+                 * (FIELD_VIEW_OFFSET_X, whole metatiles). */
+                x += sDecorating ? ((width - GBA_W) / 2) & ~15 : FIELD_UI_SHIFT;
             if (sOamAnchored[n >> 5] & (1u << (n & 31)))
                 y = OamUnwrapY((unsigned)n, y);
             else if (y >= height)
@@ -1873,6 +1878,7 @@ static void RenderTop(void)
     {
         sLineRegCount = 0;
         sFieldUi = CtrGame_IsOverworld() && !sFieldBanner;
+        sDecorating = sFieldUi && CtrDecor_CursorOnMap();
         RenderPicture(TOP_W, TOP_H, 0, 0);
         sFieldUi = false;
     }
@@ -5845,6 +5851,7 @@ void CtrVideo_Present(void)
              * into sField2D; the world itself on the GPU (ComposeVoxel). */
             sLineRegCount = 0;
             sFieldUi = !sFieldBanner;
+            sDecorating = sFieldUi && CtrDecor_CursorOnMap();
             sOverlay = true;
             RenderPicture(TOP_W, TOP_H, 0, 0);
             sOverlay = false;
