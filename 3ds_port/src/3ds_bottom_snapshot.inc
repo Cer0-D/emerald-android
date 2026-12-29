@@ -1249,7 +1249,7 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     }
 
     SnapshotNative(s);
-    if (sMw && sWindowAlone && !s->inBattle && s->native)
+    if (sMw && sWindowAlone && s->native && (!s->inBattle || (s->mode == MODE_BAG_MENU && CtrPyramidBag_IsOpen())))
         SnapshotWindowTitle(s);
     switch (s->mode)
     {

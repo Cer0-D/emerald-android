@@ -136,3 +136,42 @@ bool8 CtrGroup_GetView(struct CtrGroupView *view)
         view->state = CTR_GROUP_VIEW_WAIT;
     return TRUE;
 }
+
+// Development only (3ds_bottom_devmenu.inc): the TRADING BOARD as from its
+// place on the wall, with offers of players who are not there. NO to their
+// trade: there is nobody to answer a YES.
+bool8 CtrUnionRoom_DevBoard(void)
+{
+    static const struct { u8 name[RFU_USER_NAME_LENGTH]; u16 species; u8 type, level; } offers[] =
+    {
+        {_("MAY"), SPECIES_TORCHIC, TYPE_WATER, 12},
+        {_("WALLY"), SPECIES_RALTS, TYPE_NORMAL, 24},
+        {_("STEVEN"), SPECIES_METAGROSS, TYPE_DRAGON, 78},
+        {_("KAY"), SPECIES_EGG, TYPE_NORMAL, 5},
+        {_("EDGAR"), SPECIES_FEEBAS, TYPE_FLYING, 100},
+    };
+    struct WirelessLink_URoom *uroom = sWirelessLinkMain.uRoom;
+    u8 i;
+
+    if (!FuncIsActiveTask(Task_RunUnionRoom) || uroom == NULL || uroom->state != UR_STATE_MAIN || uroom->playerList == NULL)
+        return FALSE;
+    for (i = 0; i < ARRAY_COUNT(offers); i++)
+    {
+        struct RfuPlayer *player = &uroom->playerList->players[i];
+
+        memset(player, 0, sizeof(*player));
+        memcpy(player->rfu.name, offers[i].name, sizeof(player->rfu.name));
+        player->rfu.data.compatibility.language = GAME_LANGUAGE;
+        player->rfu.data.compatibility.playerTrainerId[0] = 0x39 + i;
+        player->rfu.data.compatibility.playerTrainerId[1] = 0x30;
+        player->rfu.data.activity = IN_UNION_ROOM;
+        player->rfu.data.tradeSpecies = offers[i].species;
+        player->rfu.data.tradeType = offers[i].type;
+        player->rfu.data.tradeLevel = offers[i].level;
+        player->groupScheduledAnim = UNION_ROOM_SPAWN_IN;
+    }
+    StartScriptInteraction();
+    StringCopy(gStringVar1, gSaveBlock2Ptr->playerName);
+    uroom->state = UR_STATE_CHECK_TRADING_BOARD;
+    return TRUE;
+}

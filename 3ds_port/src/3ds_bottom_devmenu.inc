@@ -4,13 +4,32 @@
  * builds only). A small script of the game's own commands, so the screen
  * comes up and goes away as it does from the person or PC that opens it. The
  * party and the Frontier's data come back after the Rental Pokémon.
+ *
+ * Four go to a place instead, for what cannot be seen from anywhere else:
+ * "base" (a Secret Base of the player's own, with decorations to put up),
+ * "pyramidfloor" (a floor of the Battle Pyramid, items in its bag), there
+ * "wild" (a wild Pokémon at once, for the bag in a battle), and "union" (the
+ * Union Room, no attendant before it), there "board" (its TRADING BOARD with
+ * offers of nobody). They change the game under way, so from the first of
+ * them on nothing is written to the save file until the app starts again
+ * (CtrScenario_HoldSaves): the game says it saved, into memory only.
  */
 #include <stdatomic.h>
 #include "battle_factory.h"
 #include "berry_blender.h"
 #include "contest.h"
 #include "battle_pyramid_bag.h"
+#include "battle_pyramid.h"
 #include "decoration_inventory.h"
+#include "event_scripts.h"
+#include "field_control_avatar.h"
+#include "load_save.h"
+#include "party_menu.h"
+#include "script_pokemon_util.h"
+#include "secret_base.h"
+#include "wild_encounter.h"
+#include "constants/battle_pyramid.h"
+#include "constants/secret_bases.h"
 #include "union_room.h"
 #include "constants/decorations.h"
 #include "constants/union_room.h"
@@ -33,23 +52,28 @@ void CloseFrontierExchangeCornerItemIconWindow(void);
 void CtrPlayerPc_DevOpen(bool8 decoration);
 void TryJoinLinkGroup(void);
 void TryBecomeLinkLeader(void);
+void SetPlayerSecretBase(void);
+bool8 CtrUnionRoom_DevBoard(void);
 
 enum
 {
     DEV_NONE, DEV_YESNO, DEV_CHOICE, DEV_GRID, DEV_LIST, DEV_PC, DEV_STORAGE, DEV_RELEARNER, DEV_POKEBLOCKS,
     DEV_EASYCHAT, DEV_BLENDER, DEV_CONTEST, DEV_FACTORY, DEV_SWAP, DEV_SHOP,
-    DEV_MAILBOX, DEV_DECOR, DEV_PYRAMID, DEV_PYRAMID_BAG, DEV_GROUP, DEV_LEADER, DEV_COUNT
+    DEV_MAILBOX, DEV_DECOR, DEV_PYRAMID, DEV_PYRAMID_BAG, DEV_GROUP, DEV_LEADER,
+    DEV_BASE, DEV_PYRAMID_FLOOR, DEV_WILD, DEV_UNION, DEV_BOARD, DEV_COUNT
 };
 
 static const char *const sDevNames[DEV_COUNT] =
 {
     "", "yesno", "choice", "grid", "list", "pc", "storage", "relearner", "pokeblocks",
     "easychat", "blender", "contest", "factory", "swap", "shop",
-    "mailbox", "decor", "pyramid", "pyramidbag", "group", "leader"
+    "mailbox", "decor", "pyramid", "pyramidbag", "group", "leader",
+    "base", "pyramidfloor", "wild", "union", "board"
 };
 
 static _Atomic int sDevAsked;
 static u8 sDevScript[96];
+static const u8 *sDevRun;   /* what DevBuild leaves to run: sDevScript, a script of the game's, or nothing */
 static u8 sDevAt;
 static u8 sDevText[40];
 static struct Pokemon sDevParty[PARTY_SIZE];
@@ -191,22 +215,44 @@ static void DevOpenMailbox(void)
 }
 
 /* One of each kind of picture, over what there is. */
-static void DevOpenDecor(void)
+static void DevStockDecor(void)
 {
     static const u8 some[] = {DECOR_SMALL_DESK, DECOR_HEAVY_DESK, DECOR_POKEMON_CHAIR, DECOR_BIG_PLANT, DECOR_RED_BRICK, DECOR_BLUE_BALLOON,
                               DECOR_RED_TENT, DECOR_SOLID_BOARD, DECOR_SLIDE, DECOR_TV, DECOR_SILVER_SHIELD, DECOR_FENCE_WIDTH,
                               DECOR_GLASS_ORNAMENT, DECOR_SAND_ORNAMENT, DECOR_SURF_MAT, DECOR_BALL_POSTER, DECOR_LONG_POSTER,
                               DECOR_PIKACHU_DOLL, DECOR_SNORLAX_DOLL, DECOR_PIKA_CUSHION};
 
-    DevHomeCopy(FALSE);
     for (u8 i = 0; i < ARRAY_COUNT(some); i++)
         DecorationAdd(some[i]);
+}
+
+static void DevOpenDecor(void)
+{
+    DevHomeCopy(FALSE);
+    DevStockDecor();
     CtrPlayerPc_DevOpen(TRUE);
+}
+
+/* The player's Secret Base, or one of theirs in a red cave if they have none:
+ * in through its door, as from the map, and out of it to where they stood. */
+static void DevGoToBase(void)
+{
+    bool8 has = gSaveBlock1Ptr->secretBases[0].secretBaseId != 0;
+
+    CtrScenario_HoldSaves();
+    gSpecialVar_0x8004 = has ? gSaveBlock1Ptr->secretBases[0].secretBaseId : SECRET_BASE_RED_CAVE1_1;
+    TrySetCurSecretBase();
+    if (!has)
+        SetPlayerSecretBase();
+    VarSet(VAR_CURRENT_SECRET_BASE, 0);
+    DevStockDecor();
+    sDevRun = SecretBase_EventScript_Enter;
 }
 
 static void DevStockPyramid(void)
 {
-    static const u16 some[] = {ITEM_HYPER_POTION, ITEM_FULL_HEAL, ITEM_ETHER, ITEM_REVIVE, ITEM_X_ATTACK, ITEM_LUM_BERRY};
+    static const u16 some[] = {ITEM_HYPER_POTION, ITEM_FULL_HEAL, ITEM_ETHER, ITEM_REVIVE, ITEM_X_ATTACK, ITEM_LUM_BERRY,
+                               ITEM_MAX_POTION, ITEM_ELIXIR, ITEM_GUARD_SPEC, ITEM_LEFTOVERS};
 
     sDevFrontier = gSaveBlock2Ptr->frontier;
     memset(&gSaveBlock2Ptr->frontier.pyramidBag, 0, sizeof(gSaveBlock2Ptr->frontier.pyramidBag));
@@ -219,6 +265,55 @@ static void DevStockPyramid(void)
 static void DevOpenPyramidBag(void)
 {
     GoToBattlePyramidBagMenu(PYRAMIDBAG_LOC_FIELD, CB2_ReturnToFieldContinueScript);
+}
+
+static void DevWarp(u16 map, s16 x, s16 y)
+{
+    Dev8(0x39); // warp
+    Dev8(map >> 8);
+    Dev8(map);
+    Dev8(WARP_ID_NONE);
+    Dev16(x);
+    Dev16(y);
+    DevWait();
+    Dev8(0x02); // end
+}
+
+static void DevPyramidCall(u16 which)
+{
+    gSpecialVar_0x8004 = which;
+    CallBattlePyramidFunction();
+}
+
+/* What the lobby does before the first floor (BattleFrontier_BattlePyramidLobby),
+ * with the party's first three; the first of them hurt, for USE. */
+static bool8 DevGoToPyramid(void)
+{
+    u16 hp;
+
+    if (gPlayerPartyCount < FRONTIER_PARTY_SIZE)
+        return FALSE;
+    CtrScenario_HoldSaves();
+    VarSet(VAR_FRONTIER_FACILITY, FRONTIER_FACILITY_PYRAMID);
+    VarSet(VAR_FRONTIER_BATTLE_MODE, FRONTIER_MODE_SINGLES);
+    gSaveBlock2Ptr->frontier.lvlMode = FRONTIER_LVL_50;
+    HealPlayerParty();
+    hp = GetMonData(&gPlayerParty[0], MON_DATA_HP, NULL) / 2 + 1;
+    SetMonData(&gPlayerParty[0], MON_DATA_HP, &hp);
+    SavePlayerParty();
+    for (u8 i = 0; i < FRONTIER_PARTY_SIZE; i++)
+    {
+        gSaveBlock2Ptr->frontier.selectedPartyMons[i] = i + 1;
+        gSelectedOrderFromParty[i] = i + 1;
+    }
+    DevPyramidCall(BATTLE_PYRAMID_FUNC_INIT);
+    DevStockPyramid();
+    DevPyramidCall(BATTLE_PYRAMID_FUNC_SEED_FLOOR);
+    DevPyramidCall(BATTLE_PYRAMID_FUNC_SET_TRAINERS);
+    ReducePlayerPartyToSelectedMons();
+    gSpecialVar_Result = 0;
+    DevWarp(MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR, 1, 1);
+    return TRUE;
 }
 
 static void DevFactoryCall(u16 which)
@@ -282,6 +377,7 @@ static bool8 DevBuild(int which)
     u8 i;
 
     sDevAt = 0;
+    sDevRun = sDevScript;
     Dev8(0x69); // lockall
     switch (which)
     {
@@ -405,6 +501,23 @@ static bool8 DevBuild(int which)
         DevSpecial(which == DEV_GROUP ? TryJoinLinkGroup : TryBecomeLinkLeader);
         DevWait();
         break;
+    case DEV_BASE:
+        DevGoToBase();
+        return TRUE;
+    case DEV_PYRAMID_FLOOR:
+        return DevGoToPyramid();
+    case DEV_WILD:
+        /* Not from a script: the battle ends in the field's own way. */
+        sDevRun = NULL;
+        return CurrentBattlePyramidLocation() == PYRAMID_LOCATION_FLOOR && SweetScentWildEncounter();
+    case DEV_UNION:
+        CtrScenario_HoldSaves();
+        SetCableClubWarp();
+        DevWarp(MAP_UNION_ROOM, 7, 11);
+        return TRUE;
+    case DEV_BOARD:
+        sDevRun = NULL;
+        return InUnionRoom() && CtrUnionRoom_DevBoard();
     }
     Dev8(0x68); // closemessage
     Dev8(0x6b); // releaseall
@@ -419,8 +532,8 @@ static void DevMenuFrame(void)
     if (which == DEV_NONE || !FieldIdle())
         return;
     atomic_store(&sDevAsked, DEV_NONE);
-    if (DevBuild(which))
-        ScriptContext_SetupScript(sDevScript);
-    else
-        CtrLog_Write(CTR_LOG_VIDEO, "dev menu: no Pokemon for \"%s\"", sDevNames[which]);
+    if (!DevBuild(which))
+        CtrLog_Write(CTR_LOG_VIDEO, "dev menu: not here, or no Pokemon for it: \"%s\"", sDevNames[which]);
+    else if (sDevRun)
+        ScriptContext_SetupScript(sDevRun);
 }

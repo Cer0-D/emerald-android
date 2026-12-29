@@ -1396,7 +1396,18 @@ static void DrawBagMessage(const ViewState *s)
 {
     int oy = Plate(AREA_X, BAG_FOOT_Y, AREA_W, BAG_FOOT_H, sCreamPlate, PLATE_STATE_NORMAL);
 
-    TextLines(s->bv.msg, AREA_X + 10, oy + 2, AREA_W - 20, 13, 3, &sNormal, STYLE_INK, TRUE);
+    int lineH = 13, ty = oy + 2;
+
+    /* The menu window's box is lower: its lines in the middle, three of them closer. */
+    if (sMw)
+    {
+        int lines = TextLines(s->bv.msg, 0, 0, AREA_W - 20, lineH, 3, &sNormal, STYLE_INK, FALSE);
+
+        if (lines > 2)
+            lineH = 12;
+        ty = oy + max(0, (BAG_FOOT_H - 4 - (max(lines, 1) - 1) * lineH - 15) / 2);
+    }
+    TextLines(s->bv.msg, AREA_X + 10, ty, AREA_W - 20, lineH, 3, &sNormal, STYLE_INK, TRUE);
     AddHit(AREA_X, BAG_FOOT_Y, AREA_W, BAG_FOOT_H, HIT_NAT_MSG);
 }
 

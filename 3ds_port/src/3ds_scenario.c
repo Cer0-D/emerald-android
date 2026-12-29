@@ -467,9 +467,19 @@ const char *CtrScenario_SavePath(void)
     return sMode == PLAY ? sPath : NULL;
 }
 
+static bool sHoldSaves;
+
 bool CtrScenario_SaveWrites(void)
 {
-    return sMode != PLAY;
+    return sMode != PLAY && !sHoldSaves;
+}
+
+/* Until the app starts again (3ds_bottom_devmenu.inc). */
+void CtrScenario_HoldSaves(void)
+{
+    if (!sHoldSaves)
+        CtrLog_Write(CTR_LOG_ERROR, "dev menu: nothing is saved to the card until the app starts again");
+    sHoldSaves = true;
 }
 
 static float sForcedSlider = -1.0f;

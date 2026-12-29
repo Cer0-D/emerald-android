@@ -144,6 +144,7 @@ bool CtrScenario_Clock(int64_t *seconds);
 const char *CtrScenario_SavePath(void);
 /* False while a scenario plays: the game's saves stay in memory. */
 bool CtrScenario_SaveWrites(void);
+void CtrScenario_HoldSaves(void);
 /* The 3D slider, or the value the scenario fixes it at. */
 float CtrScenario_Slider(float physical);
 /* Fixes the slider outside a scenario too (the scene cycling test); below 0,

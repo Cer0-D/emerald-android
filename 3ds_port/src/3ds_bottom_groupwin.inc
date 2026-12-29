@@ -44,7 +44,7 @@ static void DrawGroupOffer(const struct CtrGroupRow *row, int x, int y, int h, u
         return;
     if (row->species == SPECIES_EGG)
     {
-        TextIn(gSpeciesNames[SPECIES_EGG], x + BX_OFFER, y, 80, h, &sSmall, 'l', style, 0);
+        TextIn(gText_EggNickname, x + BX_OFFER, y, 80, h, &sSmall, 'l', style, 0);
         return;
     }
     DrawTypeIcon(row->type, x + BX_WANT, y + (h - 15) / 2);
