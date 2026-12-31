@@ -156,12 +156,12 @@ static u16 EnabledScreens(void)
  * every frame they run (CtrBattleMenu_*Input); last frame's call is what the
  * bottom screen shows.
  */
-enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET, ASK_YESNO };
+enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET, ASK_YESNO, ASK_EVOLUTION };
 
 typedef struct
 {
     u8 kind, battler;
-    u8 cursor;                 /* ASK_YESNO: 0 YES, 1 NO */
+    u8 cursor;                 /* ASK_YESNO, ASK_EVOLUTION: 0 YES, 1 NO */
 } BattleAsk;
 
 static BattleAsk sAsk, sAsked;

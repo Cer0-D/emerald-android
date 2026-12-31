@@ -18,6 +18,9 @@
  *
  * A script's long list is the bottom screen's rows (DrawFieldList) at the
  * right, its price at the row's end, a bar beside them for where it is.
+ *
+ * The evolution scene's YES/NO questions have the battle's two plates
+ * (DrawBattleYesNo) over the right end of its text box, which stays whole.
  */
 #define CH_MARGIN 8             /* room round the plates for ring and shadow */
 #define CH_H 24
@@ -30,6 +33,10 @@
 #define CH_BOX_Y 180
 #define CH_STAGE_RIGHT 168
 #define CH_STAGE_Y 164
+/* The battle's text box, the evolution scene's too: its right edge from the
+ * screen's, and where the plates over it end. */
+#define CH_EVO_RIGHT 8
+#define CH_EVO_FOOT 191
 #define CL_W 160
 #define CL_BAR 10
 #define CL_ROW 26
@@ -240,8 +247,9 @@ static bool8 ContestBoxesFrame(CtrOverlayPicture *p, bool8 *fresh, bool8 was);
 static void ChoicesFrame(void)
 {
     static ChoiceView now, shown;
-    static enum { OVER_NONE, OVER_CHOICE, OVER_LIST, OVER_CONTEST } up;
+    static enum { OVER_NONE, OVER_CHOICE, OVER_LIST, OVER_CONTEST, OVER_EVOLUTION } up;
     static CtrOverlayPicture pic;
+    static u8 answer;
     bool8 over = ChoicesOver(), fresh = FALSE;
 
     memset(&now, 0, sizeof(now));
@@ -260,7 +268,25 @@ static void ChoicesFrame(void)
         now.stage = gMain.callback2 != CB2_Overworld;
         now.intro = !sInGame && now.fm.left == 3;
     }
-    if (ContestBoxesFrame(&pic, &fresh, up == OVER_CONTEST))
+    if (sAsked.kind == ASK_EVOLUTION && CtrBottom_NewMenus())
+    {
+        fresh = up != OVER_EVOLUTION || answer != sAsked.cursor;
+        if (fresh)
+        {
+            ResolveFonts();
+            answer = sAsked.cursor;
+            pic.pixels = sOverlayPic;
+            pic.w = BT_YESNO_PIC_W;
+            pic.h = BT_PIC_H;
+            pic.margin = BT_MARGIN;
+            pic.anchor = 1;
+            pic.x = CH_EVO_RIGHT - BT_SIDE;
+            pic.y = CH_EVO_FOOT - (BT_PIC_H - BT_FOOT);
+            OverlayPicture(DrawBattleYesNo, &answer, sOverlayPic, pic.w, pic.h);
+        }
+        up = OVER_EVOLUTION;
+    }
+    else if (ContestBoxesFrame(&pic, &fresh, up == OVER_CONTEST))
         up = OVER_CONTEST;
     else if (now.fm.count || now.fl.count)
     {

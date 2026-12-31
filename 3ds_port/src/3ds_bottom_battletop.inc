@@ -18,7 +18,8 @@
  *
  * A YES/NO question of the battle's (CtrBattle_YesNoTouch) has its two answers
  * there too, one over the other in the same rows: the bottom screen's buttons
- * for it (DrawFieldMenu), beside a longer text box.
+ * for it (DrawFieldMenu), beside a longer text box. The evolution scene's are
+ * over the whole text box (3ds_bottom_choices.inc).
  */
 #define BT_MARGIN 6             /* room left of and over the plates for ring and shadow */
 #define BT_SIDE 4               /* and right of them, the screen's edge */
@@ -275,7 +276,7 @@ static void BattleTopFrame(void)
     static u8 wait, kind, answer;
     bool8 fresh, icons = sIconBudget;
 
-    if (!gMain.inBattle || !CtrBottom_NewMenus() || (!sBta.file && sAsked.kind != ASK_YESNO))
+    if (!gMain.inBattle || !CtrBottom_NewMenus() || sAsked.kind == ASK_EVOLUTION || (!sBta.file && sAsked.kind != ASK_YESNO))
         wait = BT_HOLD;
     else if (sAsked.kind == ASK_YESNO)
     {

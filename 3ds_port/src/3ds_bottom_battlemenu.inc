@@ -97,12 +97,14 @@ void CtrBattleMenu_ShowMove(void)
 
 /* A YES/NO question of the battle's waits for its answer, every frame
  * (CtrBattle_YesNoTouch): a single screen's two buttons. With two screens
- * they are the bottom one's menu (CtrFieldMenu_GetView). */
+ * they are the bottom one's menu (CtrFieldMenu_GetView). The evolution
+ * scene's are over its text box instead (ChoicesFrame). */
+bool8 CtrEvolution_SceneRuns(void);
 void CtrBattleMenu_ShowYesNo(u8 cursor)
 {
     if (!CtrBottom_NewMenus())
         return;
-    sAsk.kind = ASK_YESNO;
+    sAsk.kind = CtrEvolution_SceneRuns() ? ASK_EVOLUTION : ASK_YESNO;
     sAsk.battler = gActiveBattler;
     sAsk.cursor = cursor;
 }

@@ -13,15 +13,20 @@
  * offers of nobody). They change the game under way, so from the first of
  * them on nothing is written to the save file until the app starts again
  * (CtrScenario_HoldSaves): the game says it saved, into memory only.
+ *
+ * "evolution" too: a Mudkip of nobody's evolves, with a fifth move to learn,
+ * for the scene's questions; "battleevolution", after a battle it wins.
  */
 #include <stdatomic.h>
 #include "battle_factory.h"
+#include "battle_setup.h"
 #include "berry_blender.h"
 #include "contest.h"
 #include "battle_pyramid_bag.h"
 #include "battle_pyramid.h"
 #include "decoration_inventory.h"
 #include "event_scripts.h"
+#include "evolution_scene.h"
 #include "field_control_avatar.h"
 #include "load_save.h"
 #include "party_menu.h"
@@ -60,7 +65,7 @@ enum
     DEV_NONE, DEV_YESNO, DEV_CHOICE, DEV_GRID, DEV_LIST, DEV_PC, DEV_STORAGE, DEV_RELEARNER, DEV_POKEBLOCKS,
     DEV_EASYCHAT, DEV_BLENDER, DEV_CONTEST, DEV_FACTORY, DEV_SWAP, DEV_SHOP,
     DEV_MAILBOX, DEV_DECOR, DEV_PYRAMID, DEV_PYRAMID_BAG, DEV_GROUP, DEV_LEADER,
-    DEV_BASE, DEV_PYRAMID_FLOOR, DEV_WILD, DEV_UNION, DEV_BOARD, DEV_COUNT
+    DEV_BASE, DEV_PYRAMID_FLOOR, DEV_WILD, DEV_UNION, DEV_BOARD, DEV_EVOLUTION, DEV_BATTLE_EVOLUTION, DEV_COUNT
 };
 
 static const char *const sDevNames[DEV_COUNT] =
@@ -68,7 +73,7 @@ static const char *const sDevNames[DEV_COUNT] =
     "", "yesno", "choice", "grid", "list", "pc", "storage", "relearner", "pokeblocks",
     "easychat", "blender", "contest", "factory", "swap", "shop",
     "mailbox", "decor", "pyramid", "pyramidbag", "group", "leader",
-    "base", "pyramidfloor", "wild", "union", "board"
+    "base", "pyramidfloor", "wild", "union", "board", "evolution", "battleevolution"
 };
 
 static _Atomic int sDevAsked;
@@ -316,6 +321,33 @@ static bool8 DevGoToPyramid(void)
     return TRUE;
 }
 
+static void DevMudkip(u8 level)
+{
+    CreateMon(&gPlayerParty[0], SPECIES_MUDKIP, level, USE_RANDOM_IVS, FALSE, 0, OT_ID_PLAYER_ID, 0);
+}
+
+/* A point short of the level it evolves at. */
+static void DevBattleEvolve(void)
+{
+    u32 exp;
+
+    CtrScenario_HoldSaves();
+    DevMudkip(16);
+    exp = GetMonData(&gPlayerParty[0], MON_DATA_EXP, NULL) - 1;
+    DevMudkip(15);
+    SetMonData(&gPlayerParty[0], MON_DATA_EXP, &exp);
+    CreateScriptedWildMon(SPECIES_WURMPLE, 3, ITEM_NONE);
+    BattleSetup_StartScriptedWildBattle();
+}
+
+static void DevEvolve(void)
+{
+    CtrScenario_HoldSaves();
+    DevMudkip(16);
+    gCB2_AfterEvolution = CB2_ReturnToFieldContinueScript;
+    BeginEvolutionScene(&gPlayerParty[0], SPECIES_MARSHTOMP, TRUE, 0);
+}
+
 static void DevFactoryCall(u16 which)
 {
     gSpecialVar_0x8004 = which;
@@ -500,6 +532,16 @@ static bool8 DevBuild(int which)
         DevSetVar(VAR_0x8004, LINK_GROUP_SINGLE_BATTLE);
         DevSpecial(which == DEV_GROUP ? TryJoinLinkGroup : TryBecomeLinkLeader);
         DevWait();
+        break;
+    case DEV_EVOLUTION:
+    case DEV_BATTLE_EVOLUTION:
+        memcpy(sDevParty, gPlayerParty, sizeof(sDevParty));
+        sDevPartyCount = gPlayerPartyCount;
+        sDevFrontier = gSaveBlock2Ptr->frontier;
+        sDevFrontierMode = VarGet(VAR_FRONTIER_BATTLE_MODE);
+        DevNative(which == DEV_EVOLUTION ? DevEvolve : DevBattleEvolve);
+        DevWait();
+        DevNative(DevRestore);
         break;
     case DEV_BASE:
         DevGoToBase();
