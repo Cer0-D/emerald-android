@@ -278,12 +278,18 @@ static bool8 CloseMenuWindow(u8 mode)
     return TRUE;
 }
 
+/* The menu asked for again and not up yet: its task runs a frame later, and
+ * the plates stay meanwhile, or they would blink. A few frames at most. */
+#define MENU_OPENING_FRAMES 8
+static u8 sMenuOpening;
+
 /* The menu again, as soon as the field is free for it. */
 static void ReopenStartMenu(void)
 {
     if (FieldIdle() && CtrBottom_NewMenus())
     {
         sMenuReopen = sPanelVeil = FALSE;
+        sMenuOpening = MENU_OPENING_FRAMES;
         CtrStartMenu_Open();
     }
     else if (++sMenuReopenWait > 60 || ScriptContext_IsEnabled())
@@ -410,14 +416,21 @@ static void WindowFrame(u8 mode)
           && (mode != MODE_DEX_CAUGHT || (sState.mode == MODE_DEX_CAUGHT && sState.win && sState.native == NATIVE_DEX));
     CtrVideo_MenuWindow(window ? WindowPicture() : NULL);
     if (sStartMenuShown)
+    {
+        sMenuOpening = 0;
         return;
+    }
+    if (sMenuOpening)
+        --sMenuOpening;
     plates = sMenuView.count && !covered && !sWindowAlone
-          && (window || sMenuReopen || sMenuChosen < SCR_COUNT
+          && (window || sMenuReopen || sMenuOpening || sMenuChosen < SCR_COUNT
               || (sPanelVeil && sPanelFromMenu && sPanelQuit != PANEL_QUIT_GAME));
     if (plates)
     {
         struct CtrStartMenuView v = sMenuView;
-        u8 screen = sWinSection < SCR_COUNT ? sWinSection : sState.screen;
+        /* On the field the section as it is now: sState is still the last
+         * frame's, and the one before would light up as this one opens. */
+        u8 screen = sWinSection < SCR_COUNT ? sWinSection : mode == MODE_FIELD ? sScreen : sState.screen;
 
         /* A section opened from another one (OPTION's Nuzlocke tracker). */
         for (int i = 0; window && i < v.count; ++i)
