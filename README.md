@@ -17,31 +17,24 @@ game on the top screen, and a touch interface on the bottom screen in place of
 the START menu. The optional **voxel overworld** lets you explore Hoenn from a
 new angle, rendered at the device's full resolution.
 
-## What's new in 0.6.0.0
+## What's new in 0.6.1.0
 
-Emerald 3DS 0.6.0, ported to Android, plus updates from inside the app.
+Emerald 3DS 0.6.1, ported to Android, plus menus that fit more devices.
 
-- **Emerald 3DS 0.6.0.** The event legendaries come to Hoenn. The touch
-  screen takes over the game's own menus, keyboards and minigames: a touch
-  keyboard for naming, new interfaces for the Berry Blender, contests and the
-  Battle Factory, and a Safari Zone panel. The 3D world gets nights lit by
-  the moon, shining water, the sun's shadows, tall grass that stands up and
-  many more reviewed maps. **ENHANCED FLYING** turns Fly into a flight over
-  Hoenn (3D → EFFECTS). OPTIONS are regrouped into fewer tabs, and a **?**
-  beside each of the port's options explains it. See Emerald 3DS's
+- **Emerald 3DS 0.6.1.** Upstream's bug-fix release. See Emerald 3DS's
   [changelog](CHANGELOG.md) for everything.
-- **Updates in the app.** When a new version is out, the app offers it at
-  start and installs it after you confirm (GENERAL → SYSTEM: CHECK FOR
-  UPDATES, CHECK UPDATES AT START).
-- **The ROM is remembered.** After an update that changes the game data, the
-  app rebuilds it from the ROM you picked before, without asking again.
-- **Battle menus laid out for the Thor's bottom screen**, and the POKéDEX,
-  TRAINER CARD and SAVE tabs use its whole height.
-- **New on-screen controls**, drawn as pixel art.
+- **The bottom screen adapts to any screen size.** It takes the shape of the
+  device's second display, such as the Retroid Pocket Duo's 4:3, and every
+  menu now fits its buttons, lists and text to it.
+- **New menus for single-screen devices**, made for one screen and for playing
+  with buttons, to improve the experience on phones and single-screen
+  handhelds.
+- **Fixes.** Two crashes (one with 3D SPRITES, one in contests), touches
+  landing too high in the bag and POKéDEX lists on the Thor, and the view not
+  following the cursor while decorating a Secret Base in 3D.
 
-Updating from 0.5.0.4 keeps your save, but this once the app can't update
-itself: download 0.6.0.0 and install it over the old version. The app then
-asks for the ROM once more. From 0.6.0.0 on, the app updates itself.
+From 0.6.0.0, the app offers this update itself. From an older version,
+download it and install it over the old one. Your save is kept.
 
 ## Goal of the project
 
@@ -97,7 +90,8 @@ turn off OPTION → GENERAL → SYSTEM → **CHECK UPDATES AT START** and use
 - **Target device: the [Ayn Thor](https://www.ayntec.com/).** The port is
   developed, laid out and tested on it.
 - **Dual-screen devices** play with the bottom screen's interface on the
-  second display. Other dual-screen devices than the Thor may work but are
+  second display, which adapts to its size and shape. Other dual-screen
+  devices than the Thor, such as the Retroid Pocket Duo, should work but are
   untested.
 - **Single-screen devices** (phones, single-screen handhelds) are supported
   **experimentally**: on-screen controls, a start menu of their own (START or
@@ -136,7 +130,7 @@ ROM hacks are not supported.
 | | What to expect |
 | :--- | :--- |
 | **Native Android** | The game code runs natively on the device's ARM CPU, drawn with OpenGL ES 3 and played through AAudio. No emulator. |
-| **Two screens, one adventure** | The game on the top screen, the touch interface on the bottom screen. On the Thor the bottom interface is laid out for its taller screen: bigger party entries, a longer bag list and larger settings rows. |
+| **Two screens, one adventure** | The game on the top screen, the touch interface on the bottom screen. The bottom interface adapts to the display's size and shape: a taller screen like the Thor's gets bigger buttons, a longer bag list and larger settings rows. |
 | **Built on the device** | First launch turns your own ROM into the game's data inside the app. |
 | **Optional voxel overworld** | Modelled buildings, trees, signposts and terrain relief from Emerald 3DS, rendered at the screen's full resolution, with adjustable camera angle and zoom. |
 | **Full-screen presentation** | The intro, title, menus, naming screen, clock and other full-screen scenes fill the whole top screen. |
