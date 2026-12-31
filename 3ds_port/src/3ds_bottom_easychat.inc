@@ -34,21 +34,28 @@ enum
 #define EC_X (sMw ? 6 : 8)
 #define EC_W (sMw ? 288 : 304)
 #define EC_PHRASE_Y (sMw ? HEAD_Y : 16)
-#define EC_FOOT_Y (sMw ? 182 : 202)
-#define EC_FOOT_H 20
+#define EC_FOOT_Y (sMw ? 182 : 202 + VIEW_EX(34))
+#define EC_FOOT_H (20 + VIEW_EX(4))
+#define EC_TITLE_H (40 + VIEW_EX(4))
+#define EC_ASK_H (26 + VIEW_EX(4))
+#define EC_BAR_H (16 + VIEW_EX(4))
 #define EC_SHOWN CTR_EC_PAGE
 #define EC_WORD_COLS 3
 
 /* A line of the phrase: a quiz's five are closer in the window. */
-#define EC_LINE(rows) (sMw && (rows) > 3 ? 11 : 14)
+#define EC_LINE(rows) (sMw && (rows) > 3 ? 11 : 14 + VIEW_EX(1))
+/* With no keys under it the phrase has the room down to its title, on a taller canvas. */
+#define EC_LARGE(v) (LAY_EXTRA && ((v)->state == CTR_EC_MAIN || (v)->state == CTR_EC_QUIZ || (v)->state == CTR_EC_MESSAGE))
 
 static int EcPhraseHeight(const struct CtrEasyChatView *v)
 {
     int rows = v->rows ? v->rows : 1;
 
+    if (EC_LARGE(v))
+        return EC_FOOT_Y - 4 - EC_PHRASE_Y - (v->state == CTR_EC_MAIN ? EC_TITLE_H + 6 : v->state == CTR_EC_QUIZ ? EC_ASK_H + 6 : 0);
     if (sMw && rows > 3)
         return 8 + rows * EC_LINE(rows);
-    return 10 + rows * 14 < 34 ? 34 : 10 + rows * 14;
+    return 10 + rows * EC_LINE(rows) < 34 ? 34 : 10 + rows * EC_LINE(rows);
 }
 
 /* The tokens of one row of the alphabet (A B C... others), as the game prints them. */
@@ -109,12 +116,15 @@ static void DrawEcPhrase(const ViewState *s, bool8 tappable, int ph)
 {
     const struct CtrEasyChatView *v = &s->ec;
     int columns = v->columns ? v->columns : 1, rows = v->rows ? v->rows : 1;
-    int cw = (EC_W - 16) / columns, ch = EC_LINE(rows), oy = Plate(EC_X, EC_PHRASE_Y, EC_W, ph, sCreamPlate, PLATE_STATE_NORMAL);
+    int cw = (EC_W - 16) / columns, ch = !EC_LARGE(v) ? EC_LINE(rows) : (ph - 14) / rows > 44 ? 44 : (ph - 14) / rows, oy = Plate(EC_X, EC_PHRASE_Y, EC_W, ph, sCreamPlate, PLATE_STATE_NORMAL);
+
+    int top = EC_LARGE(v) ? (ph - 4 - rows * ch) / 2 : ch < 14 ? 3 : 5;
+    const Font *font = EC_LARGE(v) ? &sNormal : &sSmall;
 
     for (int r = 0; r < rows; ++r)
         for (int c = 0; c < columns; ++c)
         {
-            int i = r * columns + c, x = EC_X + 8 + c * cw, y = oy + (ch < 14 ? 3 : 5) + r * ch;
+            int i = r * columns + c, x = EC_X + 8 + c * cw, y = oy + top + r * ch;
             bool8 here = v->mainRow == r && v->mainColumn == c;
 
             if (i >= v->maxWords)
@@ -125,9 +135,9 @@ static void DrawEcPhrase(const ViewState *s, bool8 tappable, int ph)
                 FillRect(x + 2, y + 2, cw - 6, ch - 5, PackRgb(255, 233, 200));
             }
             if (v->phrase[i] == EC_EMPTY_WORD)
-                TextIn(Ascii("--"), x, y, cw - 2, ch - 1, &sSmall, 'c', STYLE_GRAY, 1);
+                TextIn(Ascii("--"), x, y, cw - 2, ch - 1, font, 'c', STYLE_GRAY, 1);
             else
-                TextIn(v->phraseText[i], x, y, cw - 2, ch - 1, &sSmall, 'c', STYLE_INK, 1);
+                TextIn(v->phraseText[i], x, y, cw - 2, ch - 1, font, 'c', STYLE_INK, 1);
             if (tappable)
                 AddHit(x, y, cw - 2, ch - 1, EC_HIT_SLOT + i);
         }
@@ -151,7 +161,7 @@ static void DrawEcFooter(const ViewState *s)
 static void DrawEcGroups(const ViewState *s, int y0)
 {
     const struct CtrEasyChatView *v = &s->ec;
-    int avail = EC_FOOT_Y - (sMw ? 2 : 4) - y0, step = avail / 6 > 21 ? 21 : avail / 6, h = step - 3;
+    int avail = EC_FOOT_Y - (sMw ? 2 : 4) - y0, most = 21 + VIEW_EX(7), step = avail / 6 > most ? most : avail / 6, h = step - 3;
 
     int count = min(v->numGroups, CTR_EC_GROUPS), at = v->keyColumn >= 0 ? (v->keyRow + v->keyScroll) * 2 + v->keyColumn : -1;
 
@@ -168,7 +178,7 @@ static void DrawEcGroups(const ViewState *s, int y0)
 static void DrawEcAlphabet(const ViewState *s, int y0)
 {
     const struct CtrEasyChatView *v = &s->ec;
-    int avail = EC_FOOT_Y - 4 - y0, step = avail / 4 > 30 ? 30 : avail / 4, h = step - 3;
+    int avail = EC_FOOT_Y - 4 - y0, most = 30 + VIEW_EX(13), room = LAY_EXTRA ? avail + 3 : avail, step = room / 4 > most ? most : room / 4, h = step - 3;
 
     for (int pass = 0; pass < 2; ++pass)
         for (int r = 0; r < 4; ++r)
@@ -192,7 +202,7 @@ static void DrawEcAlphabet(const ViewState *s, int y0)
 static void EcArrow(int x, int y, int w, bool8 down)
 {
     for (int r = 0; r < 4; ++r)
-        FillRect(x + w / 2 - 1 - r, y + (down ? 8 - r : 5 + r), 2 + 2 * r, 1, PackRgb(72, 72, 80));
+        FillRect(x + w / 2 - 1 - r, y + (down ? 8 + VIEW_EX(2) - r : 5 + VIEW_EX(2) + r), 2 + 2 * r, 1, PackRgb(72, 72, 80));
 }
 
 static void DrawEcWords(const ViewState *s, int y0)
@@ -200,28 +210,28 @@ static void DrawEcWords(const ViewState *s, int y0)
     const struct CtrEasyChatView *v = &s->ec;
     int cursor = v->wordRow * 2 + v->wordColumn, first = v->first, shown, at, oy, w = sMw ? 162 : 172;
     u8 text[CTR_EC_TEXT];
-    int avail = EC_FOOT_Y - 4 - (y0 + 20), step = avail / 4 > 24 ? 24 : avail / 4;
+    int avail = EC_FOOT_Y - 4 - (y0 + EC_BAR_H + 4), most = 24 + VIEW_EX(12), step = avail / 4 > most ? most : avail / 4;
 
     /* The window's page is the one the cursor is on (EasyChatWindowKeys). */
     if (sMw)
         first = cursor / EC_SHOWN * EC_SHOWN;
     shown = min(EC_SHOWN, v->numWords - first);
     at = cursor >= first && cursor < first + shown ? cursor - first : -1;
-    oy = Plate(EC_X, y0, w, 16, sEmerald, PLATE_STATE_NORMAL);
+    oy = Plate(EC_X, y0, w, EC_BAR_H, sEmerald, PLATE_STATE_NORMAL);
     if (v->groupOpen)
-        TextIn(v->groupOpen, EC_X, oy, w, 16, &sSmall, 'c', STYLE_WHITE, 3);
+        TextIn(v->groupOpen, EC_X, oy, w, EC_BAR_H, &sSmall, 'c', STYLE_WHITE, 3);
     for (int down = 0; down < 2; ++down)
     {
         int x = EC_X + w + 4 + down * (sMw ? 62 : 64), aw = down ? EC_X + EC_W - x : 60;
         u8 hit = down ? EC_HIT_PAGE_DOWN : EC_HIT_PAGE_UP;
 
-        oy = Plate(x, y0, aw, 16, sCreamPlate, EcState(s, hit, FALSE));
+        oy = Plate(x, y0, aw, EC_BAR_H, sCreamPlate, EcState(s, hit, FALSE));
         EcArrow(x, oy, aw, down);
-        AddHit(x, y0, aw, 16, hit);
+        AddHit(x, y0, aw, EC_BAR_H, hit);
     }
     for (int k = 0; k < shown; ++k)
     {
-        int i = (at + 1 + k) % shown, x = EC_X + (i % EC_WORD_COLS) * (sMw ? 97 : 102), y = y0 + 20 + (i / EC_WORD_COLS) * step;
+        int i = (at + 1 + k) % shown, x = EC_X + (i % EC_WORD_COLS) * (sMw ? 97 : 102), y = y0 + EC_BAR_H + 4 + (i / EC_WORD_COLS) * step;
 
         CtrEasyChat_WordText(first + i, text);
         EcButton(s, x, y, sMw ? 93 : 98, step - 3, EC_HIT_WORD + i, sCreamPlate, text, i == at);
@@ -239,26 +249,26 @@ static void DrawEasyChat(const ViewState *s)
     DrawEcPhrase(s, v->state == CTR_EC_MAIN, ph);
     if (v->state == CTR_EC_QUIZ)
     {
-        int oy = Plate(EC_X, y0, EC_W, 26, sEmerald, PLATE_STATE_NORMAL);
+        int oy = Plate(EC_X, y0, EC_W, EC_ASK_H, sEmerald, PLATE_STATE_NORMAL);
 
         if (v->title)
-            TextIn(v->title, EC_X, oy, EC_W, 18, &sNormal, 'c', STYLE_WHITE, 6);
+            TextIn(v->title, EC_X, oy + VIEW_EX(5), EC_W, 18, &sNormal, 'c', STYLE_WHITE, 6);
         EcButton(s, EC_X, EC_FOOT_Y, sMw ? 142 : 146, EC_FOOT_H, EC_HIT_BACK, cream, gText_Cancel5, FALSE);
         EcButton(s, sMw ? 152 : 158, EC_FOOT_Y, sMw ? 142 : 154, EC_FOOT_H, EC_HIT_MESSAGE, green, gText_Answer, FALSE);
     }
     else if (v->state == CTR_EC_MAIN)
     {
-        int oy = Plate(EC_X, y0, EC_W, 40, sEmerald, PLATE_STATE_NORMAL);
+        int oy = Plate(EC_X, y0, EC_W, EC_TITLE_H, sEmerald, PLATE_STATE_NORMAL);
 
         if (v->title)
-            TextIn(v->title, EC_X, oy + 2, EC_W, 18, &sNormal, 'c', STYLE_WHITE, 6);
+            TextIn(v->title, EC_X, oy + 2 + VIEW_EX(2), EC_W, 18, &sNormal, 'c', STYLE_WHITE, 6);
         TextIn(sMw ? Ascii(CTR_TEXT("Choose a word to change it", "Elige una palabra para cambiarla",
                                     "Choisissez un mot à changer", "Scegli una parola da cambiare",
                                     "Escolha uma palavra para mudá-la", "Wort zum Ändern wählen", "かえる ことばを えらんでください"))
                    : Ascii(CTR_TEXT("Touch a word to change it", "Toca una palabra para cambiarla", "Touchez un mot pour le changer",
                               "Tocca una parola per cambiarla", "Toque numa palavra para mudá-la",
                               "Wort antippen zum Ändern", "ことばをタッチ")),
-               EC_X, oy + 20, EC_W, 14, &sSmall, 'c', STYLE_SOFT, 6);
+               EC_X, oy + 20 + VIEW_EX(3), EC_W, 14, &sSmall, 'c', STYLE_SOFT, 6);
         DrawEcFooter(s);
     }
     else if (v->state == CTR_EC_KEYBOARD)

@@ -556,9 +556,9 @@ enum
     HIT_SUM_MOVE = HIT_ROW + 8,     /* + move row, 4 the new move */
 };
 
-#define SUM_TAB_H 18
-#define SUM_Y (AREA_Y + SUM_TAB_H + 3)
-#define SUM_H (AREA_H - SUM_TAB_H - 3)
+#define SUM_TAB_H (18 + VIEW_EX(4))
+#define SUM_Y (GV_Y + SUM_TAB_H + 3)
+#define SUM_H (GV_H - SUM_TAB_H - 3)
 #define SUM_LEFT_W (sMw ? 92 : 100)
 #define SUM_VALUE_X (sMw ? 70 : 90)
 #define SUM_RIGHT_X (AREA_X + SUM_LEFT_W + 4)
@@ -603,7 +603,7 @@ static void DrawSummaryTabs(const ViewState *s)
         int w = AREA_W;
 
         if (!cancel)
-            TabKeys(AREA_Y, SUM_TAB_H, &x, &w);
+            TabKeys(GV_Y, SUM_TAB_H, &x, &w);
         else
             x += 17, w -= 34;
         tw = (w - gap * (n - 1)) / n;
@@ -622,12 +622,12 @@ static void DrawSummaryTabs(const ViewState *s)
         bool8 pressed = s->pressed == HIT_SUM_TAB + i;
         int oy;
 
-        oy = Plate(x, AREA_Y, tw, SUM_TAB_H, live || pressed ? sEmerald : open ? sLight : sGroupOff,
+        oy = Plate(x, GV_Y, tw, SUM_TAB_H, live || pressed ? sEmerald : open ? sLight : sGroupOff,
                    pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
         TextIn(SummaryTabName(i), x, oy, tw, SUM_TAB_H, &sSmall, 'c', live || pressed ? STYLE_WHITE : open ? STYLE_INK
                : STYLE_GRAY, 3);
         if (open && !live)
-            AddHit(x, AREA_Y, tw, SUM_TAB_H, HIT_SUM_TAB + i);
+            AddHit(x, GV_Y, tw, SUM_TAB_H, HIT_SUM_TAB + i);
         x += tw + gap;
     }
     if (cancel)
@@ -637,16 +637,16 @@ static void DrawSummaryTabs(const ViewState *s)
 
         if (w < 40)
             return;
-        oy = Plate(x, AREA_Y, w, SUM_TAB_H, pressed ? sEmerald : sCancelGrey,
+        oy = Plate(x, GV_Y, w, SUM_TAB_H, pressed ? sEmerald : sCancelGrey,
                    pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
         TextIn(gText_Cancel2, x, oy, w, SUM_TAB_H, &sSmall, 'c', STYLE_WHITE, 3);
-        AddHit(x, AREA_Y, w, SUM_TAB_H, HIT_CANCEL);
+        AddHit(x, GV_Y, w, SUM_TAB_H, HIT_CANCEL);
     }
 }
 
 /* The picture's part of the summary's left plate, above the name: where the
  * mon moves, the part redrawn while only it does (DirtyRect). */
-#define SUM_PIC_BOTTOM (SUM_Y + 74)
+#define SUM_PIC_BOTTOM (SUM_Y + 74 + VIEW_EX(22))
 
 /*
  * The mon as its sprite shows it now (CtrSummaryView's pic): the frame and
@@ -708,24 +708,24 @@ static void DrawSummaryMon(const ViewState *s)
     if (v->loading)
         return;
     if (v->picTiles)
-        DrawSummaryPicLive(v, x + 46, oy + 36, x + 2, SUM_Y + 2, x + SUM_LEFT_W - 2, min(oy + 70, SUM_PIC_BOTTOM));
+        DrawSummaryPicLive(v, x + 46, oy + 36 + VIEW_EX(22), x + 2, SUM_Y + 2, x + SUM_LEFT_W - 2, min(oy + 70 + VIEW_EX(22), SUM_PIC_BOTTOM));
     else if ((slot = FrontPic(SummaryPicSpecies(v), v->shiny)) >= 0)
-        DrawSprite(sFronts[slot].tiles, 8, 8, x + 14, oy + 4, sFronts[slot].pal.c);
-    StyledStr(FitFont(&sNormal, v->nick, 78), v->nick, x + 8, oy + 72, STYLE_INK);
+        DrawSprite(sFronts[slot].tiles, 8, 8, x + 14, oy + 4 + VIEW_EX(22), sFronts[slot].pal.c);
+    StyledStr(FitFont(&sNormal, v->nick, 78), v->nick, x + 8, oy + 72 + VIEW_EX(23), STYLE_INK);
     if (!v->isEgg)
     {
-        StyledStr(&sSmall, LevelText(v->level), x + 8, oy + 88, STYLE_INK);
-        GenderSign(x + (sMw ? 58 : 70), oy + 88, v->gender);
+        StyledStr(&sSmall, LevelText(v->level), x + 8, oy + 88 + VIEW_EX(28), STYLE_INK);
+        GenderSign(x + (sMw ? 58 : 70), oy + 88 + VIEW_EX(28), v->gender);
         if (v->ball)
-            DrawItemIcon(v->ball, x + 6, oy + 104);
+            DrawItemIcon(v->ball, x + 6, oy + 104 + VIEW_EX(36));
         if (v->dexNum != 0xFFFF)
         {
             text[0] = CHAR_N;
             text[1] = CHAR_o;
             ConvertIntToDecimalStringN(text + 2, v->dexNum, STR_CONV_MODE_LEADING_ZEROS, 3);
-            StyledStr(&sSmall, text, x + 32, oy + 110, STYLE_GRAY);
+            StyledStr(&sSmall, text, x + 32, oy + 110 + VIEW_EX(36), STYLE_GRAY);
         }
-        DrawStatusIcon(v->ailment, x + SUM_LEFT_W - 42, oy + 125);
+        DrawStatusIcon(v->ailment, x + SUM_LEFT_W - 42, oy + 125 + VIEW_EX(36));
     }
     if (v->canChangeMon)
     {
@@ -743,7 +743,7 @@ static void SummaryRow(int x, int w, int ry, int h, const u8 *label, const u8 *v
 
 static void DrawSummaryInfo(const struct CtrSummaryView *v, int x, int y, int w, int h)
 {
-    const int rowH = 18;
+    const int rowH = 18 + VIEW_EX(5);
     const int rowsY = y + 4;
     /* Fit the trainer memo's third line below the four info rows. */
     int oy, memoY = rowsY + 4 * rowH + 4;
@@ -760,9 +760,9 @@ static void DrawSummaryInfo(const struct CtrSummaryView *v, int x, int y, int w,
                 FillRect(x + 8, ry, w - 16, 1, PackRgb(228, 218, 202));
         }
         SummaryRow(x, w, rowsY, rowH, Ascii(CTR_TEXT("TYPE", "TIPO", "TYPE", "TIPO", "TIPO", "TYP", "タイプ")), NULL);
-        DrawTypeIcon(v->types[0], x + SUM_VALUE_X, rowsY + 1);
+        DrawTypeIcon(v->types[0], x + SUM_VALUE_X, rowsY + 1 + VIEW_EX(2));
         if (v->types[1] != v->types[0])
-            DrawTypeIcon(v->types[1], x + SUM_VALUE_X + 34, rowsY + 1);
+            DrawTypeIcon(v->types[1], x + SUM_VALUE_X + 34, rowsY + 1 + VIEW_EX(2));
         SummaryRow(x, w, rowsY + rowH, rowH, Ascii(CTR_TEXT("OT", "EO", "DO", "AO", "TO", "OT", "おや")), v->ot);
         SummaryRow(x, w, rowsY + 2 * rowH, rowH, Ascii(CTR_TEXT("ID No.", "Nº ID", "No. ID", "N. ID", "Nº ID", "ID-Nr.", "IDNo.")),
                    Number(v->otId, 5, STR_CONV_MODE_LEADING_ZEROS));
@@ -822,7 +822,7 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
     static const u8 order[6] = {STAT_HP, STAT_ATK, STAT_DEF, STAT_SPATK, STAT_SPDEF, STAT_SPEED};
     int oy, ry;
     /* The menu window: closer, so that NEXT LV. stands clear of the ability. */
-    const int top = sMw ? 3 : 4, pitch = sMw ? 15 : 16, expY = sMw ? 93 : 102, abH = sMw ? 18 : 20;
+    const int top = sMw ? 3 : 4, pitch = sMw ? 15 : 16 + VIEW_EX(1), expY = sMw ? 93 : 102 + VIEW_EX(5), abH = sMw ? 18 : 20 + VIEW_EX(16);
 
     if (extra)
         StyledRight(&sSmall, Ascii(v->statsMode == 1 ? "IV" : "EV"), x + w - 10, y + 2, STYLE_GRAY);
@@ -845,7 +845,7 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
     if (!extra)
         HpBar(x + 128, y + 9, sMw ? w - 136 : 70, v->hp, v->maxHp);
     if (CtrExtras_Get("ivs_evs"))
-        AddHit(x, y, w, 6 * 16 + 8, HIT_SUM_STATS);
+        AddHit(x, y, w, 6 * pitch + 8, HIT_SUM_STATS);
     ry = y + expY + (extra ? 4 : 0);
     StyledStr(&sSmall, Ascii(CTR_TEXT("EXP. POINTS", "PUNTOS EXP.", "POINTS EXP.", "PUNTI ESP.", "PONTOS EXP.", "E.-PUNKTE", "けいけんち")), x + 8,
               TextY(ry, 16, &sSmall), STYLE_GRAY);
@@ -869,8 +869,14 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
     }
     else if (v->abilityName)
     {
+#if CTR_BOTTOM_EXTRA
+        /* Room for two lines: the name, and the whole description under it. */
+        TextIn(v->abilityName, x + 4, oy + 1, w - 8, 16, &sSmall, 'l', STYLE_GREEN, 6);
+        TextIn(v->abilityDesc, x + 4, oy + 15, w - 8, 16, FitFont(&sSmall, v->abilityDesc, w - 20), 'l', STYLE_INK, 6);
+#else
         TextIn(v->abilityName, x + 4, oy, 80, 20, &sSmall, 'l', STYLE_GREEN, 6);
         TextIn(v->abilityDesc, x + 84, oy, w - 92, 20, &sSmall, 'l', STYLE_INK, 2);
+#endif
     }
 }
 
@@ -943,8 +949,8 @@ static void DrawSummaryMoveGrid(const ViewState *s, int x, int y, int w, int h)
             continue;
         }
         TextIn(gMoveNames[move], bx, oy, cw, 22, &sNormal, 'c', STYLE_WHITE, 4);
-        DrawMoveLabel(v, move, bx + cw / 2, oy + 27);
-        TextIn(PpText(v, i), bx, oy + 44, cw, ch - 46, &sSmall, 'c', v->pp[i] ? STYLE_INK : STYLE_RED, 4);
+        DrawMoveLabel(v, move, bx + cw / 2, oy + 27 + VIEW_EX(5));
+        TextIn(PpText(v, i), bx, oy + 44 + VIEW_EX(5), cw, ch - 46 - VIEW_EX(7), &sSmall, 'c', v->pp[i] ? STYLE_INK : STYLE_RED, 4);
         AddHit(bx, by, cw, ch, HIT_SUM_MOVE + i);
     }
 }
@@ -984,7 +990,7 @@ static void DrawSummaryMoveRows(const ViewState *s, int x, int y, int w, int h)
     const struct CtrSummaryView *v = &s->sv;
     int rows = v->movesMode == CTR_SUM_MOVES_REPLACE || v->movesMode == CTR_SUM_MOVES_HM ? 5 : 4;
     /* five rows (the new move too) are closer, so the details still fit under them */
-    int pitch = rows == 5 ? 18 : 20, rh = pitch - 2, dy, oy, ph, descLines;
+    int pitch = rows == 5 ? 18 + VIEW_EX(7) : 20 + VIEW_EX(11), rh = pitch - 2, dy, oy, ph, descLines;
     u16 cursorMove = v->firstMove < 5 ? v->moves[v->firstMove] : MOVE_NONE;
     u8 cursor = v->movesMode == CTR_SUM_MOVES_SWITCH ? v->secondMove : v->firstMove;
     u8 desc[256];
@@ -1013,7 +1019,7 @@ static void DrawSummaryMoveRows(const ViewState *s, int x, int y, int w, int h)
     dy = y + 4 + rows * pitch + 1;
     ph = y + h - 4 - dy;
     oy = Plate(x + 4, dy, w - 8, ph, sLight, PLATE_STATE_NORMAL);
-    descLines = (dy + ph - 3 - (oy + 16)) / 12;
+    descLines = (dy + ph - 3 - (oy + 16 + VIEW_EX(2))) / 12;
     if (descLines < 1)
         descLines = 1;
     if (v->movesMode == CTR_SUM_MOVES_HM)
@@ -1027,24 +1033,24 @@ static void DrawSummaryMoveRows(const ViewState *s, int x, int y, int w, int h)
     {
         const struct ContestEffect *effect = &gContestEffects[gContestMoves[cursorMove].effect];
 
-        StyledStr(&sSmall, Ascii(CTR_TEXT("APPEAL", "EXHIB.", "SÉDUC.", "ESIB.", "APELO", "EINDRUCK", "アピール")), x + 10, oy + 3, STYLE_GRAY);
-        StyledStr(&sSmall, Number(effect->appeal / 10, 1, STR_CONV_MODE_LEFT_ALIGN), x + 62, oy + 3, STYLE_INK);
-        StyledStr(&sSmall, Ascii(CTR_TEXT("JAM", "INTERF.", "PERTURB.", "INTRALC.", "INTERF.", "STÖREN", "ぼうがい")), x + 90, oy + 3, STYLE_GRAY);
-        StyledStr(&sSmall, Number(effect->jam / 10, 1, STR_CONV_MODE_LEFT_ALIGN), x + 150, oy + 3, STYLE_INK);
+        StyledStr(&sSmall, Ascii(CTR_TEXT("APPEAL", "EXHIB.", "SÉDUC.", "ESIB.", "APELO", "EINDRUCK", "アピール")), x + 10, oy + 3 + VIEW_EX(1), STYLE_GRAY);
+        StyledStr(&sSmall, Number(effect->appeal / 10, 1, STR_CONV_MODE_LEFT_ALIGN), x + 62, oy + 3 + VIEW_EX(1), STYLE_INK);
+        StyledStr(&sSmall, Ascii(CTR_TEXT("JAM", "INTERF.", "PERTURB.", "INTRALC.", "INTERF.", "STÖREN", "ぼうがい")), x + 90, oy + 3 + VIEW_EX(1), STYLE_GRAY);
+        StyledStr(&sSmall, Number(effect->jam / 10, 1, STR_CONV_MODE_LEFT_ALIGN), x + 150, oy + 3 + VIEW_EX(1), STYLE_INK);
         TextLinesFit(Rewrapped(desc, sizeof(desc), gContestEffectDescriptionPointers[gContestMoves[cursorMove].effect]),
-                  x + 10, oy + 16, w - 20, 12, descLines, &sSmall, STYLE_INK, TRUE);
+                  x + 10, oy + 16 + VIEW_EX(2), w - 20, 12, descLines, &sSmall, STYLE_INK, TRUE);
     }
     else
     {
         u8 power = gBattleMoves[cursorMove].power, acc = gBattleMoves[cursorMove].accuracy;
 
-        StyledStr(&sSmall, Ascii(CTR_TEXT("POWER", "POTENCIA", "PUISS.", "POTENZA", "PODER", "STÄRKE", "いりょく")), x + 10, oy + 3, STYLE_GRAY);
-        StyledStr(&sSmall, power > 1 ? Number(power, 3, STR_CONV_MODE_LEFT_ALIGN) : gText_ThreeDashes, x + 62, oy + 3,
+        StyledStr(&sSmall, Ascii(CTR_TEXT("POWER", "POTENCIA", "PUISS.", "POTENZA", "PODER", "STÄRKE", "いりょく")), x + 10, oy + 3 + VIEW_EX(1), STYLE_GRAY);
+        StyledStr(&sSmall, power > 1 ? Number(power, 3, STR_CONV_MODE_LEFT_ALIGN) : gText_ThreeDashes, x + 62, oy + 3 + VIEW_EX(1),
                   STYLE_INK);
-        StyledStr(&sSmall, Ascii(CTR_TEXT("ACCURACY", "PRECISIÓN", "PRÉCISION", "PRECISIONE", "PRECISÃO", "GENAUIGK.", "めいちゅう")), x + 90, oy + 3,
+        StyledStr(&sSmall, Ascii(CTR_TEXT("ACCURACY", "PRECISIÓN", "PRÉCISION", "PRECISIONE", "PRECISÃO", "GENAUIGK.", "めいちゅう")), x + 90, oy + 3 + VIEW_EX(1),
                   STYLE_GRAY);
-        StyledStr(&sSmall, acc ? Number(acc, 3, STR_CONV_MODE_LEFT_ALIGN) : gText_ThreeDashes, x + 150, oy + 3, STYLE_INK);
-        TextLinesFit(Rewrapped(desc, sizeof(desc), gMoveDescriptionPointers[cursorMove - 1]), x + 10, oy + 16, w - 20, 12,
+        StyledStr(&sSmall, acc ? Number(acc, 3, STR_CONV_MODE_LEFT_ALIGN) : gText_ThreeDashes, x + 150, oy + 3 + VIEW_EX(1), STYLE_INK);
+        TextLinesFit(Rewrapped(desc, sizeof(desc), gMoveDescriptionPointers[cursorMove - 1]), x + 10, oy + 16 + VIEW_EX(2), w - 20, 12,
                   descLines, &sSmall, STYLE_INK, TRUE);
     }
 }
@@ -1549,7 +1555,10 @@ enum
 #define DEX_SEARCH_Y (AREA_Y + 137 + VIEW_EX(7))
 #define DEX_SEARCH_H (27 + VIEW_EX(13))
 #define DEX_ROWS_Y (DEX_LIST_Y + 3)
-#define DEX_TAB_H 18
+#define DEX_TAB_H (18 + VIEW_EX(4))
+/* The entry's pages, under the tabs. */
+#define DEX_PAGE_Y (GV_Y + DEX_TAB_H + 3)
+#define DEX_PAGE_H (GV_BOTTOM - DEX_PAGE_Y)
 
 /* The caught mark's own shape (caught_ball.4bpp) in a Poké Ball's colours:
  * the Pokédex's palette, where the game blits it, has magenta at its red. */
@@ -1699,7 +1708,7 @@ static void DrawDexTabs(const ViewState *s)
     {
         int w = AREA_W;
 
-        TabKeys(AREA_Y, DEX_TAB_H, &x, &w);
+        TabKeys(GV_Y, DEX_TAB_H, &x, &w);
         tw = (w - gap * (n - 1)) / n;
     }
 
@@ -1707,14 +1716,14 @@ static void DrawDexTabs(const ViewState *s)
     {
         bool8 live = i == liveTab, pressed = s->pressed == HIT_DEX_TAB + i, off = i == 3 && sizeOff;
 
-        oy = Plate(x, AREA_Y, tw, DEX_TAB_H, live || pressed ? sEmerald : off ? sGroupOff : sLight,
+        oy = Plate(x, GV_Y, tw, DEX_TAB_H, live || pressed ? sEmerald : off ? sGroupOff : sLight,
                    pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
         TextIn(Ascii(CTR_TEXT(names[i][0], names[i][1], names[i][2], names[i][3], names[i][4], names[i][5], names[i][6])), x, oy, tw, DEX_TAB_H, &sSmall, 'c',
                live || pressed ? STYLE_WHITE : off ? STYLE_GRAY : STYLE_INK, 3);
         if (i == cursor && !live)
             DexTabCursor(x, oy, tw);
         if (!live && !off)
-            AddHit(x, AREA_Y, tw, DEX_TAB_H, HIT_DEX_TAB + i);
+            AddHit(x, GV_Y, tw, DEX_TAB_H, HIT_DEX_TAB + i);
         x += tw + gap;
     }
     if (!sMw)
@@ -1722,12 +1731,12 @@ static void DrawDexTabs(const ViewState *s)
         bool8 pressed = s->pressed == HIT_CANCEL;
         int w = AREA_X + AREA_W - x;
 
-        oy = Plate(x, AREA_Y, w, DEX_TAB_H, pressed ? sEmerald : sCancelGrey,
+        oy = Plate(x, GV_Y, w, DEX_TAB_H, pressed ? sEmerald : sCancelGrey,
                    pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
         TextIn(gText_Cancel2, x, oy, w, DEX_TAB_H, &sSmall, 'c', STYLE_WHITE, 3);
         if (cursor == 4)
             DexTabCursor(x, oy, w);
-        AddHit(x, AREA_Y, w, DEX_TAB_H, HIT_CANCEL);
+        AddHit(x, GV_Y, w, DEX_TAB_H, HIT_CANCEL);
     }
 }
 
@@ -1763,30 +1772,36 @@ static int DrawDexDescription(const u8 *text, int x, int y, int w, bool8 draw)
 static void DrawDexInfo(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int y = AREA_Y + DEX_TAB_H + 3, x = AREA_X + 104, w = AREA_W - 104, oy;
+    int y = DEX_PAGE_Y, left = 104 + VIEW_EX(16), x = AREA_X + left, w = AREA_W - left, h = 96 + VIEW_EX(16), oy;
 
     DrawDexTabs(s);
-    DrawLens(AREA_X + 50, y + 48, 46);
-    DrawDexPic(v->species, AREA_X + 50, y + 48);
-    oy = Plate(x, y, w, 96, sCreamPlate, PLATE_STATE_NORMAL);
-    StyledStr(&sSmall, v->number, x + 8, oy + 5, STYLE_GRAY);
+    DrawLens(AREA_X + 50 + VIEW_EX(8), y + h / 2, 46 + VIEW_EX(8));
+    DrawDexPic(v->species, AREA_X + 50 + VIEW_EX(8), y + h / 2);
+    oy = Plate(x, y, w, h, sCreamPlate, PLATE_STATE_NORMAL);
+    StyledStr(&sSmall, v->number, x + 8, oy + 5 + VIEW_EX(2), STYLE_GRAY);
     if (v->species)
-        StyledStr(FitFont(&sNormal, gSpeciesNames[v->species], w - 54), gSpeciesNames[v->species], x + 44, oy + 2, STYLE_INK);
-    StyledStr(FitFont(&sSmall, v->category, w - 16), v->category, x + 8, oy + 22, STYLE_GREEN);
-    StyledStr(&sSmall, gText_HTHeight, x + 8, oy + 42, STYLE_GRAY);
-    StyledStr(&sNormal, v->height, x + 60, oy + 39, STYLE_INK);
-    StyledStr(&sSmall, gText_WTWeight, x + 8, oy + 60, STYLE_GRAY);
-    StyledStr(&sNormal, v->weight, x + 60, oy + 57, STYLE_INK);
+        StyledStr(FitFont(&sNormal, gSpeciesNames[v->species], w - 54), gSpeciesNames[v->species], x + 44, oy + 2 + VIEW_EX(2), STYLE_INK);
+    StyledStr(FitFont(&sSmall, v->category, w - 16), v->category, x + 8, oy + 22 + VIEW_EX(4), STYLE_GREEN);
+    StyledStr(&sSmall, gText_HTHeight, x + 8, oy + 42 + VIEW_EX(7), STYLE_GRAY);
+    StyledStr(&sNormal, v->height, x + 60, oy + 39 + VIEW_EX(7), STYLE_INK);
+    StyledStr(&sSmall, gText_WTWeight, x + 8, oy + 60 + VIEW_EX(9), STYLE_GRAY);
+    StyledStr(&sNormal, v->weight, x + 60, oy + 57 + VIEW_EX(9), STYLE_INK);
     if (v->owned)
     {
-        DrawFootprint(v->footprint, x + w - 34, oy + 46);
-        DrawTypeIcon(gSpeciesInfo[v->species].types[0], x + 8, oy + 76);
+        DrawFootprint(v->footprint, x + w - 34, oy + 46 + VIEW_EX(8));
+        DrawTypeIcon(gSpeciesInfo[v->species].types[0], x + 8, oy + 76 + VIEW_EX(14));
         if (gSpeciesInfo[v->species].types[1] != gSpeciesInfo[v->species].types[0])
-            DrawTypeIcon(gSpeciesInfo[v->species].types[1], x + 44, oy + 76);
+            DrawTypeIcon(gSpeciesInfo[v->species].types[1], x + 44, oy + 76 + VIEW_EX(14));
     }
-    oy = Plate(AREA_X, y + 100, AREA_W, AREA_Y + AREA_H - y - 100, sLight, PLATE_STATE_NORMAL);
+    oy = Plate(AREA_X, y + h + 4, AREA_W, DEX_PAGE_H - h - 4, sLight, PLATE_STATE_NORMAL);
     if (v->description)
-        DrawDexDescription(v->description, AREA_X + 10, oy + 2, AREA_W - 20, TRUE);
+    {
+        /* In the middle of its plate, however many lines. */
+        int lines = DrawDexDescription(v->description, AREA_X + 10, 0, AREA_W - 20, FALSE);
+
+        DrawDexDescription(v->description, AREA_X + 10,
+                           LAY_EXTRA ? oy + (DEX_PAGE_H - h - 8 - lines * 13) / 2 : oy + 2, AREA_W - 20, TRUE);
+    }
 }
 
 /*
@@ -1909,7 +1924,7 @@ static void DrawDexSearch(const ViewState *s)
         {"ORDER", "ORDEN", "ORDRE", "ORDINE", "ORDEM", "ORDNUNG", "ならびかた"}, {"MODE", "MODO", "MODE", "MODO", "MODO", "MODUS", "モード"},
     };
     const struct CtrDexView *v = &s->dx;
-    int n = 0, rowH, panelH = AREA_H - 34, oy, i, row = 0;
+    int n = 0, rowH, panelH = GV_H - 34 - VIEW_EX(4), oy, i, row = 0;
     u16 green = sStyle[STYLE_GREEN].fg;
 
     for (i = 0; i < CTR_DEX_PARAMS; ++i)
@@ -1917,7 +1932,7 @@ static void DrawDexSearch(const ViewState *s)
     if (n == 0)
         n = 1;
     rowH = (panelH - 6) / n;
-    oy = Plate(AREA_X, AREA_Y, AREA_W, panelH, sCreamPlate, PLATE_STATE_NORMAL);
+    oy = Plate(AREA_X, GV_Y, AREA_W, panelH, sCreamPlate, PLATE_STATE_NORMAL);
     for (i = 0; i < CTR_DEX_PARAMS; ++i)
     {
         int ry = oy + 3 + row * rowH, left = AREA_X + 130, wv = AREA_X + AREA_W - 12 - left;
@@ -1958,7 +1973,7 @@ static void DrawDexSearch(const ViewState *s)
             {"SEARCH", "BUSCAR", "CHERCHER", "CERCA", "BUSCAR", "SUCHEN", "さがす"}, {"SHIFT", "ORDENAR", "TRIER", "ORDINA", "ORDENAR", "SORTIEREN", "ならべる"},
             {"CANCEL", "SALIR", "RETOUR", "ESCI", "SAIR", "ZURÜCK", "やめる"},
         };
-        int count = sMw ? 2 : 3, by = AREA_Y + AREA_H - 30, bw = (AREA_W - 4 * (count - 1)) / count;
+        int count = sMw ? 2 : 3, bh = 30 + VIEW_EX(4), by = GV_BOTTOM - bh, bw = (AREA_W - 4 * (count - 1)) / count;
 
         for (i = 0; i < count; ++i)
         {
@@ -1967,12 +1982,12 @@ static void DrawDexSearch(const ViewState *s)
             int bx = AREA_X + i * (bw + 4);
             Rgb colour = i == 0 ? sRedPlate : i == 1 ? sSlate : sCancelGrey;
 
-            oy = Plate(bx, by, bw, 30, pressed ? sEmerald : colour, pressed ? PLATE_STATE_PRESSED
+            oy = Plate(bx, by, bw, bh, pressed ? sEmerald : colour, pressed ? PLATE_STATE_PRESSED
                        : s->win && s->winFocus == CTR_DEX_PARAMS + i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
-            TextIn(Ascii(CTR_TEXT(names[i][0], names[i][1], names[i][2], names[i][3], names[i][4], names[i][5], names[i][6])), bx, oy, bw, 30, &sNormal, 'c',
+            TextIn(Ascii(CTR_TEXT(names[i][0], names[i][1], names[i][2], names[i][3], names[i][4], names[i][5], names[i][6])), bx, oy, bw, bh, &sNormal, 'c',
                    STYLE_WHITE, 4);
             if (v->searchState == CTR_DEX_SEARCH_CHOOSE)
-                AddHit(bx, by, bw, 30, id);
+                AddHit(bx, by, bw, bh, id);
         }
     }
     /* Searching, then what it found: a tap goes on. */
@@ -2021,35 +2036,36 @@ static bool8 DexAreaCell(const struct CtrDexView *v, int cx, int cy)
 static void DrawDexArea(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int wy = AREA_Y + DEX_TAB_H + 3, wh = AREA_Y + AREA_H - wy, ox = MAP_ORIGIN_X, oy = wy + 2 - DEX_AREA_CROP;
+    /* The picture at the map section's own scale (RMAP_NUM / RMAP_DEN). */
+    int num = RMAP_NUM, den = RMAP_DEN, cell = 8 * num / den, wx = LAY_EXTRA ? 3 : MAP_WIN_X, pw0 = MAP_PIC_W * num / den;
+    int wy = DEX_PAGE_Y, wh = DEX_PAGE_H, ox = wx + 2, oy = wy + 2 - DEX_AREA_CROP * num / den;
     int saved[4];
     Rgb glow = {255, 208, 48}, edge = {232, 96, 32};
 
     DrawDexTabs(s);
-    DrawChamferFrame(MAP_WIN_X, wy, MAP_WIN_W, wh, 4, 2);
-    ClipPush(saved, MAP_ORIGIN_X, wy + 2, MAP_ORIGIN_X + MAP_PIC_W, wy + wh - 2);
-    FillRect(MAP_ORIGIN_X, wy + 2, MAP_PIC_W, wh - 4, sRes.mapPal[0]);
-    for (int ty = DEX_AREA_CROP / 8; ty < MAP_PIC_H / 8; ++ty)
-        for (int tx = 0; tx < MAP_PIC_W / 8; ++tx)
-            DrawMapTile8(sRes.mapMap ? sRes.mapMap[ty * 64 + tx] : 0, ox + tx * 8, oy + ty * 8);
+    DrawChamferFrame(wx, wy, pw0 + 4, wh, 4, 2);
+    ClipPush(saved, ox, wy + 2, ox + pw0, wy + wh - 2);
+    for (int y = 0; y < wh - 4; ++y)
+        for (int x = 0; x < pw0; ++x)
+            Put(ox + x, wy + 2 + y, MapPixel(x * den / num, DEX_AREA_CROP + y * den / num));
     for (int cy = 0; cy < CTR_DEX_AREA_ROWS; ++cy)
         for (int cx = 0; cx < 32; ++cx)
         {
-            int px = ox + cx * 8, py = oy + cy * 8;
+            int px = ox + cx * cell, py = oy + cy * cell;
 
             if (!DexAreaCell(v, cx, cy))
                 continue;
-            for (int y = 0; y < 8; ++y)
-                for (int x = 0; x < 8; ++x)
+            for (int y = 0; y < cell; ++y)
+                for (int x = 0; x < cell; ++x)
                     MixPut(px + x, py + y, glow, 128);
-            if (!DexAreaCell(v, cx - 1, cy)) FillRect(px, py, 1, 8, PackRgb(edge.r, edge.g, edge.b));
-            if (!DexAreaCell(v, cx + 1, cy)) FillRect(px + 7, py, 1, 8, PackRgb(edge.r, edge.g, edge.b));
-            if (!DexAreaCell(v, cx, cy - 1)) FillRect(px, py, 8, 1, PackRgb(edge.r, edge.g, edge.b));
-            if (!DexAreaCell(v, cx, cy + 1)) FillRect(px, py + 7, 8, 1, PackRgb(edge.r, edge.g, edge.b));
+            if (!DexAreaCell(v, cx - 1, cy)) FillRect(px, py, 1, cell, PackRgb(edge.r, edge.g, edge.b));
+            if (!DexAreaCell(v, cx + 1, cy)) FillRect(px + cell - 1, py, 1, cell, PackRgb(edge.r, edge.g, edge.b));
+            if (!DexAreaCell(v, cx, cy - 1)) FillRect(px, py, cell, 1, PackRgb(edge.r, edge.g, edge.b));
+            if (!DexAreaCell(v, cx, cy + 1)) FillRect(px, py + cell - 1, cell, 1, PackRgb(edge.r, edge.g, edge.b));
         }
     for (int i = 0; i < v->marks && i < CTR_DEX_AREA_MARKS; ++i)
     {
-        int cx = ox + v->markX[i] * 8 + 4, cy = oy + v->markY[i] * 8 + 4;
+        int cx = ox + v->markX[i] * cell + cell / 2, cy = oy + v->markY[i] * cell + cell / 2;
 
         for (int dy = -5; dy <= 5; ++dy)
             for (int dx = -5; dx <= 5; ++dx)
@@ -2063,7 +2079,7 @@ static void DrawDexArea(const ViewState *s)
     RestoreClip(saved);
     /* Its name, and that its area is not known. */
     {
-        int pw = v->areaUnknown ? 230 : 140, ph = 18, px = MAP_ORIGIN_X + 4, py = wy + wh - ph - 6, o;
+        int pw = v->areaUnknown ? 230 : 140, ph = 18, px = ox + 4, py = wy + wh - ph - 6, o;
         u8 text[40];
 
         o = Plate(px, py, pw, ph, sLight, PLATE_STATE_NORMAL);
@@ -2082,11 +2098,12 @@ static void DrawDexArea(const ViewState *s)
 static void DrawDexCry(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int y = AREA_Y + DEX_TAB_H + 3, x = AREA_X + 104, w = AREA_W - 104, h = 96, oy, mid;
+    int y = DEX_PAGE_Y, left = 104 + VIEW_EX(16), x = AREA_X + left, w = AREA_W - left, h = 96 + VIEW_EX(24), oy, mid;
+    int bh = DEX_PAGE_H - h - 4 + (sMw ? 1 : 0), bw = left - 4;
 
     DrawDexTabs(s);
-    DrawLens(AREA_X + 50, y + 48, 46);
-    DrawDexPic(v->species, AREA_X + 50, y + 48);
+    DrawLens(AREA_X + 50 + VIEW_EX(8), y + h / 2, 46 + VIEW_EX(8));
+    DrawDexPic(v->species, AREA_X + 50 + VIEW_EX(8), y + h / 2);
     if (sMw)
     {
         /* A plays it: the mon's number and name instead. */
@@ -2100,13 +2117,13 @@ static void DrawDexCry(const ViewState *s)
     else
     {
         bool8 pressed = s->pressed == HIT_DEX_PLAY;
-        int by = AREA_Y + AREA_H - 40;
+        int by = GV_BOTTOM - bh;
 
-        oy = Plate(AREA_X, by, 100, 40, pressed ? sEmerald : sSlate, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-        TextIn(Ascii(CTR_TEXT("PLAY CRY", "OÍR GRITO", "ÉCOUTER", "ASCOLTA", "OUVIR GRITO", "RUF ABSPIELEN", "なきごえ")), AREA_X, oy, 100, 40, &sNormal, 'c',
+        oy = Plate(AREA_X, by, bw, bh, pressed ? sEmerald : sSlate, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+        TextIn(Ascii(CTR_TEXT("PLAY CRY", "OÍR GRITO", "ÉCOUTER", "ASCOLTA", "OUVIR GRITO", "RUF ABSPIELEN", "なきごえ")), AREA_X, oy, bw, bh, &sNormal, 'c',
                STYLE_WHITE, 4);
-        AddHit(AREA_X, by, 100, 40, HIT_DEX_PLAY);
-        AddHit(AREA_X, y, 100, 96, HIT_DEX_PLAY);
+        AddHit(AREA_X, by, bw, bh, HIT_DEX_PLAY);
+        AddHit(AREA_X, y, bw, h, HIT_DEX_PLAY);
     }
     oy = Plate(x, y, w, h, (Rgb){32, 44, 52}, PLATE_STATE_NORMAL);
     mid = oy + h / 2 - 2;
@@ -2123,26 +2140,26 @@ static void DrawDexCry(const ViewState *s)
             a = h / 2 - 10;
         FillRect(bx, mid - a, 2, 2 * a + 1, PackRgb(96, 224, 176));
     }
-    oy = Plate(x, y + h + 4, w, AREA_Y + AREA_H - y - h - 4, sLight, PLATE_STATE_NORMAL);
+    oy = Plate(x, y + h + 4, w, GV_BOTTOM - y - h - 4, sLight, PLATE_STATE_NORMAL);
     {
-        int ph = AREA_Y + AREA_H - y - h - 4, sw = sMw ? 9 : 12, sx = x + w - 10 * (sw + 2) - 8;
+        int ph = GV_BOTTOM - y - h - 4, sw = sMw ? 9 : 12 - VIEW_EX(1), sx = x + w - 10 * (sw + 2) - 8;
 
         TextIn(Ascii(CTR_TEXT("VOLUME", "VOLUMEN", "VOLUME", "VOLUME", "VOLUME", "LAUTSTÄRKE", "おんりょう")), x + 6, oy, sx - x - 10, ph, &sSmall, 'l',
                STYLE_GRAY, 4);
         for (int i = 0; i < 10; ++i)
-            FillRect(sx + i * (sw + 2), oy + 8, sw, ph - 18,
+            FillRect(sx + i * (sw + 2), oy + 8 + VIEW_EX(4), sw, ph - 18 - VIEW_EX(8),
                      i < v->volume ? PackRgb(88, 192, 128) : PackRgb(208, 228, 214));
     }
 }
 
 /* A 64x64 front picture (8x8 tiles, 4bpp) as a silhouette at the game's
  * affine scale (256 is 1:1, more is smaller) about (cx, cy). */
-static void Silhouette(const u8 *tiles, int cx, int cy, int scale, u16 ink)
+static void Silhouette(const u8 *tiles, int cx, int cy, int scale, int half, u16 ink)
 {
     if (!tiles || scale <= 0)
         return;
-    for (int dy = -32; dy < 32; ++dy)
-        for (int dx = -32; dx < 32; ++dx)
+    for (int dy = -half; dy < half; ++dy)
+        for (int dx = -half; dx < half; ++dx)
         {
             int sx = 32 + dx * scale / 256, sy = 32 + dy * scale / 256;
             u8 byte;
@@ -2160,9 +2177,9 @@ static void Silhouette(const u8 *tiles, int cx, int cy, int scale, u16 ink)
 static void DrawDexSize(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int y = AREA_Y + DEX_TAB_H + 3, h = AREA_Y + AREA_H - y, oy, cy, tx = AREA_X + AREA_W / 2 - 60,
+    int y = DEX_PAGE_Y, h = DEX_PAGE_H, oy, cy, tx = AREA_X + AREA_W / 2 - 60,
         mx = AREA_X + AREA_W / 2 + 60;
-    int slot = v->species ? FrontPic(v->species, FALSE) : -1;
+    int big, slot = v->species ? FrontPic(v->species, FALSE) : -1;
     u16 ink = PackRgb(56, 64, 64);
 
     DrawDexTabs(s);
@@ -2171,12 +2188,14 @@ static void DrawDexSize(const ViewState *s)
         FillRect(gx, oy + 4, 1, h - 34, PackRgb(232, 222, 206));
     for (int gy = oy + 4; gy < oy + h - 30; gy += 12)
         FillRect(AREA_X + 6, gy, AREA_W - 12, 1, PackRgb(232, 222, 206));
-    cy = oy + 4 + 48;
-    FillRect(AREA_X + 6, cy + 32, AREA_W - 12, 2, PackRgb(176, 160, 136));
+    /* On a taller canvas both half as big again. */
+    big = 2 + VIEW_EX(1);
+    cy = LAY_EXTRA ? oy + 66 : oy + 4 + 48;
+    FillRect(AREA_X + 6, cy + 16 * big, AREA_W - 12, 2, PackRgb(176, 160, 136));
     if (sRes.trainerPic[v->gender ? 1 : 0])
-        Silhouette(sRes.trainerPic[v->gender ? 1 : 0], tx, cy + v->trainerOffset, v->trainerScale, ink);
+        Silhouette(sRes.trainerPic[v->gender ? 1 : 0], tx, cy + v->trainerOffset * big / 2, v->trainerScale * 2 / big, 16 * big, ink);
     if (slot >= 0)
-        Silhouette(sFronts[slot].tiles, mx, cy + v->monOffset, v->monScale, ink);
+        Silhouette(sFronts[slot].tiles, mx, cy + v->monOffset * big / 2, v->monScale * 2 / big, 16 * big, ink);
     StyledCentre(&sSmall, s->name, tx, oy + h - 22, STYLE_INK);
     if (v->species)
     {
@@ -2256,7 +2275,7 @@ static bool8 DexTouch(const ViewState *s, u8 phase, int x, int y, bool8 start)
             else if (x >= DEX_BAR_X && x < AREA_X + AREA_W)
                 sKind = DEX_TOUCH_BAR;
         }
-        else if (v->state == CTR_DEX_VIEW_INFO && y >= AREA_Y + DEX_TAB_H + 3 && y < AREA_Y + AREA_H
+        else if (v->state == CTR_DEX_VIEW_INFO && y >= DEX_PAGE_Y && y < GV_BOTTOM
                  && x >= AREA_X && x < AREA_X + AREA_W)
             sKind = DEX_TOUCH_ENTRY;
         if (!sKind)

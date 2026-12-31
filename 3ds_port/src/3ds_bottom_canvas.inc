@@ -41,6 +41,9 @@ enum { WIN_PASS_MAP, WIN_PASS_RECORD, WIN_PASS_POINTS, WIN_PASS_SYMBOL /* + faci
 enum { WIN_NUZ_STATUS, WIN_NUZ_SLOT = 3, WIN_NUZ_FALLEN = 9, WIN_NUZ_FAINTED, WIN_NUZ_COUNT, WIN_NONE = 200 };
 /* The canvas's rows over the 3DS's 240 that the views have: none in the window. */
 #define LAY_EXTRA (sMw ? 0 : CTR_BOTTOM_EXTRA)
+/* n of a taller canvas's 40 extra rows (none on the 3DS): how much a view
+ * laid out for 240 rows grows, or moves, to use all its room. */
+#define VIEW_EX(n) ((n) * LAY_EXTRA / 40)
 
 /* The menu's backdrop; the party menu's background, under a battle without
  * its art; the backdrop with the map's window; with the game's window; and

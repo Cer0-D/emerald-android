@@ -16,7 +16,12 @@ enum
 };
 
 #define FM_GAP 4
-#define FM_CANCEL_H 26
+#define FM_CANCEL_H (26 + VIEW_EX(6))
+/* Where they go: between the header and the dock in the field (sOY moved
+ * down), the whole canvas over its foot on the screens with neither. */
+#define FM_Y (!LAY_EXTRA ? AREA_Y : sOY ? GV_Y : 16)
+#define FM_H (!LAY_EXTRA ? AREA_H : sOY ? GV_H : 242)
+#define FM_BUTTON_MAX (40 + VIEW_EX(8))
 #define FM_CANCEL_TEXT CTR_TEXT("CANCEL", "CANCELAR", "ANNULER", "ANNULLA", "CANCELAR", "ABBRECHEN", "やめる")
 
 static void DrawFieldMenu(const ViewState *s)
@@ -29,16 +34,16 @@ static void DrawFieldMenu(const ViewState *s)
     bool8 onCancel = s->fmCancel && cancel && !locked;
 
     rows = (n + cols - 1) / cols;
-    room = AREA_H - (cancel ? FM_CANCEL_H + FM_GAP : 0);
+    room = FM_H - (cancel ? FM_CANCEL_H + FM_GAP : 0);
     bh = (room - (rows - 1) * FM_GAP) / rows;
-    if (bh > 40)
-        bh = 40;
+    if (bh > FM_BUTTON_MAX)
+        bh = FM_BUTTON_MAX;
     bw = (AREA_W - (cols - 1) * FM_GAP) / cols;
     /* The buttons are a block in the middle of the area: as tall as it holds
      * them when they fill it, centred in what is left when they do not (two
      * entries, YES/NO), and every row centred across, the last one included
      * when it has fewer buttons than the rest. */
-    top = AREA_Y + (room - rows * bh - (rows - 1) * FM_GAP) / 2;
+    top = FM_Y + (room - rows * bh - (rows - 1) * FM_GAP) / 2;
     for (int i = 0; i < n; ++i)
     {
         int c = i % cols, r = i / cols, wide = n - r * cols < cols ? n - r * cols : cols;
@@ -55,7 +60,7 @@ static void DrawFieldMenu(const ViewState *s)
     }
     if (cancel)
     {
-        int y = AREA_Y + AREA_H - FM_CANCEL_H, oy;
+        int y = FM_Y + FM_H - FM_CANCEL_H, oy;
         bool8 pressed = !locked && s->pressed == HIT_FM_CANCEL;
 
         oy = Plate(AREA_X, y, AREA_W, FM_CANCEL_H, pressed ? sEmerald : locked ? sOffGrey : sCancelGrey,
@@ -95,9 +100,9 @@ enum
     HIT_FL_DOWN,
 };
 
-#define FL_ROW_PITCH 26
+#define FL_ROW_PITCH (LAY_EXTRA ? (FM_H + 2) / 6 : 26)
 #define FL_ARROW_W 40
-#define FL_COLUMN_H ((AREA_H - 2 * FM_GAP) / 3)
+#define FL_COLUMN_H ((FM_H - 2 * FM_GAP) / 3)
 
 /* A cross: two diagonals of 2 px squares, the list's button for B. */
 static void FieldListCross(int cx, int cy, u16 c)
@@ -113,15 +118,15 @@ static void DrawFieldList(const ViewState *s)
 {
     const struct CtrFieldListView *v = &s->fl;
     int listW = AREA_W - FL_ARROW_W - FM_GAP, colX = AREA_X + listW + FM_GAP, oy;
-    int pitch = v->count > 0 ? (AREA_H + 2) / v->count : FL_ROW_PITCH, rowH;
+    int pitch = v->count > 0 ? (FM_H + 2) / v->count : FL_ROW_PITCH, rowH;
     bool8 canUp = v->scroll > 0, canDown = v->scroll + v->count < v->total;
 
     if (pitch > FL_ROW_PITCH)
         pitch = FL_ROW_PITCH;
-    rowH = pitch - 2;
+    rowH = pitch - 2 - VIEW_EX(1);
     for (int i = 0; i < v->count; ++i)
     {
-        int y = AREA_Y + i * pitch;
+        int y = FM_Y + i * pitch;
         bool8 header = (v->header >> i) & 1, pressed = s->pressed == HIT_FL_ROW + i;
 
         oy = Plate(AREA_X, y, listW, rowH, pressed ? sEmerald : header ? sGroupOff : sCreamPlate,
@@ -132,7 +137,7 @@ static void DrawFieldList(const ViewState *s)
     }
     for (int k = 0; k < 2; ++k)
     {
-        int y = AREA_Y + k * (FL_COLUMN_H + FM_GAP);
+        int y = FM_Y + k * (FL_COLUMN_H + FM_GAP);
         bool8 on = k ? canDown : canUp, pressed = s->pressed == (k ? HIT_FL_DOWN : HIT_FL_UP);
 
         oy = Plate(colX, y, FL_ARROW_W, FL_COLUMN_H, !on ? sOffGrey : pressed ? sEmerald : sSlate, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
@@ -141,7 +146,7 @@ static void DrawFieldList(const ViewState *s)
             AddHit(colX, y, FL_ARROW_W, FL_COLUMN_H, k ? HIT_FL_DOWN : HIT_FL_UP);
     }
     {
-        int y = AREA_Y + 2 * (FL_COLUMN_H + FM_GAP);
+        int y = FM_Y + 2 * (FL_COLUMN_H + FM_GAP);
         bool8 pressed = s->pressed == HIT_FM_CANCEL;
 
         oy = Plate(colX, y, FL_ARROW_W, FL_COLUMN_H, pressed ? sEmerald : sCancelGrey, pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);

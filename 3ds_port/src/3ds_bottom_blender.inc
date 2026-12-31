@@ -26,34 +26,35 @@
 /* In the single screen's menu window (sMw): the same machine, closer together
  * over the window's 300 columns and the rows above its foot. */
 #define BLEND_CX (sMw ? 150 : 160)
-#define BLEND_CY (sMw ? 98 : 124)
-#define BLEND_R_OUT 54
-#define BLEND_R_IN 40
-#define BLEND_R_DISC 37
+#define BLEND_CY (sMw ? 98 : 124 + VIEW_EX(16))
+#define BLEND_R_OUT (54 + VIEW_EX(7))
+#define BLEND_R_IN (40 + VIEW_EX(5))
+#define BLEND_R_DISC (37 + VIEW_EX(5))
 #define BLEND_RING (2 * BLEND_R_OUT + 2)
 #define BLEND_RING_X (BLEND_CX - BLEND_R_OUT - 1)
 #define BLEND_RING_Y (BLEND_CY - BLEND_R_OUT - 1)
-#define BLEND_CARD_W (sMw ? 80 : 90)           /* ends left of x 93, where the arrows start */
+#define BLEND_CARD_W (sMw ? 80 : 90 - VIEW_EX(6))           /* ends left of x 93, where the arrows start */
 #define BLEND_CARD_H 72
 #define BLEND_SCORE_Y 31         /* the score symbols' row in a card; their counts under them */
 #define BLEND_SCORE_H 32
-#define BLEND_TUBE_X (sMw ? 102 : 112)
-#define BLEND_TUBE_W 96
-#define BLEND_TUBE_Y (sMw ? 13 : 4)
-#define BLEND_RPM_X (sMw ? 102 : 112)
-#define BLEND_RPM_Y (sMw ? 164 : 184)
-#define BLEND_RPM_W 96
-#define BLEND_RPM_H (sMw ? 37 : 34)
-#define BLEND_BAND_Y (sMw ? 77 : 103)
+#define BLEND_TUBE_X (sMw ? 102 : 112 - VIEW_EX(10))
+#define BLEND_TUBE_W (96 + VIEW_EX(20))
+#define BLEND_TUBE_Y (sMw ? 13 : 4 + VIEW_EX(10))
+#define BLEND_RPM_X (sMw ? 102 : 112 - VIEW_EX(6))
+#define BLEND_RPM_Y (sMw ? 164 : 184 + VIEW_EX(40))
+#define BLEND_RPM_W (96 + VIEW_EX(12))
+#define BLEND_RPM_H (sMw ? 37 : 34 + VIEW_EX(12))
+#define BLEND_BAND_Y (sMw ? 77 : 103 + VIEW_EX(16))
 #define BLEND_BAND_H 42
 #define BLEND_POP 36            /* frames a symbol stays up */
 #define BLEND_FLASH 15          /* frames of an arrow's flash (sAnim_PlayerArrow_*_Flash) */
 #define BLEND_CLEAR 0x0020      /* a pixel of the machine's picture left out: no colour the game gives */
 
 /* The cards, by arrow: in the screen's corners, clear of the arrows. */
-static const u8 sBlendCards[2][CTR_BLENDER_PLAYERS][2] = {{{2, 2}, {228, 2}, {2, 166}, {228, 166}},
-                                                          {{5, 10}, {215, 10}, {5, 126}, {215, 126}}};
-#define sBlendCard sBlendCards[sMw ? 1 : 0]
+static const u8 sBlendCards[3][CTR_BLENDER_PLAYERS][2] = {{{2, 2}, {228, 2}, {2, 166}, {228, 166}},
+                                                          {{5, 10}, {215, 10}, {5, 126}, {215, 126}},
+                                                          {{2, 2}, {234, 2}, {2, 206}, {234, 206}}};
+#define sBlendCard sBlendCards[sMw ? 1 : LAY_EXTRA ? 2 : 0]
 /* Where each arrow's zone starts (sArrowHitRangeStart), its middle on the track. */
 static const u8 sBlendZone[CTR_BLENDER_PLAYERS] = {32, 224, 96, 160};
 /* The arrows' flips, as the game's (sAnim_PlayerArrow_*): the picture points up-left. */
@@ -536,7 +537,7 @@ static void DrawBlenderCard(const struct CtrBlenderView *v, int player)
     /* Three columns, each symbol with its count centred under it. */
     for (int k = 0; k < 3; ++k)
     {
-        int cx = sMw ? x + 16 + k * 24 : x + 19 + k * 26;
+        int cx = sMw ? x + 16 + k * 24 : x + 19 - VIEW_EX(1) + k * (26 - VIEW_EX(2));
 
         DrawSprite(sBa.symbols + sBlendSymbol[k] * 4 * 32, 2, 2, cx - 8, y + BLEND_SCORE_Y, sBa.misc.c);
         BlendCount(v->scores[player][k] > 999 ? 999 : v->scores[player][k], cx, y + BLEND_SCORE_Y + 17);
@@ -645,24 +646,24 @@ static void DrawBlender(const ViewState *s)
         int whole = rpm / 100, n = whole >= 100 ? 3 : whole >= 10 ? 2 : 1;
         u16 ink = BLEND_DEEP, shadow = BLEND_BODY;
 
-        DrawStr(&sSmall, Ascii("RPM"), bx + 5, by + 4, ink, shadow);
-        DrawStr(&sSmall, Ascii("MAX"), bx + 5, by + 18, ink, shadow);
+        DrawStr(&sSmall, Ascii("RPM"), bx + 5, by + 4 + VIEW_EX(1), ink, shadow);
+        DrawStr(&sSmall, Ascii("MAX"), bx + 5, by + 18 + VIEW_EX(5), ink, shadow);
         x = bx + BLEND_RPM_W - 6 - 3 * 8 - n * 16;
         for (int k = n - 1; k >= 0; --k, x += 16)
         {
             int p = k == 2 ? 100 : k == 1 ? 10 : 1;
 
-            BlendDigit(whole / p % 10, x, by + 4, 2);
+            BlendDigit(whole / p % 10, x, by + 4 + VIEW_EX(1), 2);
         }
-        BlendMachine(120, 136, 8, 8, x, by + 12, FALSE, 0);   /* the machine's own point */
-        BlendDigit(rpm / 10 % 10, x + 8, by + 12, 1);
-        BlendDigit(rpm % 10, x + 16, by + 12, 1);
+        BlendMachine(120, 136, 8, 8, x, by + 12 + VIEW_EX(1), FALSE, 0);   /* the machine's own point */
+        BlendDigit(rpm / 10 % 10, x + 8, by + 12 + VIEW_EX(1), 1);
+        BlendDigit(rpm % 10, x + 16, by + 12 + VIEW_EX(1), 1);
         x = bx + BLEND_RPM_W - 6 - 6 * 8;
-        BlendDigit(best / 10000 % 10, x, by + 22, 1);
-        BlendDigit(best / 1000 % 10, x + 8, by + 22, 1);
-        BlendDigit(best / 100 % 10, x + 16, by + 22, 1);
-        BlendMachine(120, 136, 8, 8, x + 24, by + 22, FALSE, 0);
-        BlendDigit(best / 10 % 10, x + 32, by + 22, 1);
-        BlendDigit(best % 10, x + 40, by + 22, 1);
+        BlendDigit(best / 10000 % 10, x, by + 22 + VIEW_EX(5), 1);
+        BlendDigit(best / 1000 % 10, x + 8, by + 22 + VIEW_EX(5), 1);
+        BlendDigit(best / 100 % 10, x + 16, by + 22 + VIEW_EX(5), 1);
+        BlendMachine(120, 136, 8, 8, x + 24, by + 22 + VIEW_EX(5), FALSE, 0);
+        BlendDigit(best / 10 % 10, x + 32, by + 22 + VIEW_EX(5), 1);
+        BlendDigit(best % 10, x + 40, by + 22 + VIEW_EX(5), 1);
     }
 }

@@ -23,16 +23,16 @@ enum
 #define FAC_X (sMw ? 6 : 8)
 #define FAC_W (sMw ? 288 : 304)
 #define FAC_HEAD_Y (sMw ? HEAD_Y : 14)
-#define FAC_HEAD_H (sMw ? HEAD_H : 26)
-#define FAC_MON_Y (sMw ? 38 : 44)
+#define FAC_HEAD_H (sMw ? HEAD_H : 26 + VIEW_EX(4))
+#define FAC_MON_Y (sMw ? 38 : 44 + VIEW_EX(6))
 #define FAC_MON_W (sMw ? 94 : 98)
-#define FAC_MON_H (sMw ? 68 : 72)
+#define FAC_MON_H (sMw ? 68 : 72 + VIEW_EX(14))
 #define FAC_MON_STEP_X (sMw ? 97 : 102)
-#define FAC_MON_STEP_Y (sMw ? 70 : 76)
-#define FAC_BUTTON_Y (sMw ? 180 : 200)
-#define FAC_BUTTON_H 22
+#define FAC_MON_STEP_Y (sMw ? 70 : 76 + VIEW_EX(16))
+#define FAC_BUTTON_Y (sMw ? 180 : 200 + VIEW_EX(34))
+#define FAC_BUTTON_H (22 + VIEW_EX(4))
 #define FAC_ASK_X (sMw ? 30 : 40)
-#define FAC_ASK_Y (sMw ? 58 : 70)
+#define FAC_ASK_Y (sMw ? 58 : 70 + VIEW_EX(18))
 
 /* The front picture of a Pokemon: an UNOWN's letter is its own picture. */
 static u16 FacPicSpecies(u16 species, u32 personality)
@@ -65,14 +65,14 @@ static void DrawFacMon(const ViewState *s, int i, int x, int y)
                    s->pressed == FAC_HIT_MON + i ? PLATE_STATE_PRESSED : focus ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
     u8 first = gSpeciesInfo[species].types[0], second = gSpeciesInfo[species].types[1];
 
-    FacMonIcon(species, v->personality[i], x + FAC_MON_W / 2, oy + (sMw ? 4 : 6));
-    TextIn(gSpeciesNames[species], x, oy + (sMw ? 35 : 38), FAC_MON_W, 12, &sSmall, 'c', STYLE_INK, 3);
+    FacMonIcon(species, v->personality[i], x + FAC_MON_W / 2, oy + (sMw ? 4 : 6 + VIEW_EX(3)));
+    TextIn(gSpeciesNames[species], x, oy + (sMw ? 35 : 38 + VIEW_EX(7)), FAC_MON_W, 12, &sSmall, 'c', STYLE_INK, 3);
     if (first == second)
-        DrawTypeIcon(first, x + FAC_MON_W / 2 - 16, oy + (sMw ? 48 : 51));
+        DrawTypeIcon(first, x + FAC_MON_W / 2 - 16, oy + (sMw ? 48 : 51 + VIEW_EX(10)));
     else
     {
-        DrawTypeIcon(first, x + FAC_MON_W / 2 - 34, oy + (sMw ? 48 : 51));
-        DrawTypeIcon(second, x + FAC_MON_W / 2 + 2, oy + (sMw ? 48 : 51));
+        DrawTypeIcon(first, x + FAC_MON_W / 2 - 34, oy + (sMw ? 48 : 51 + VIEW_EX(10)));
+        DrawTypeIcon(second, x + FAC_MON_W / 2 + 2, oy + (sMw ? 48 : 51 + VIEW_EX(10)));
     }
     if (v->order[i])
     {
@@ -97,7 +97,7 @@ static void FacButton(const ViewState *s, int x, int w, u8 hit, Rgb colour, cons
 
 static int FacMonY(const struct CtrFactoryView *v, int i)
 {
-    return v->screen == CTR_FAC_SELECT ? FAC_MON_Y + (i / 3) * FAC_MON_STEP_Y : FAC_MON_Y + (sMw ? 36 : 32);
+    return v->screen == CTR_FAC_SELECT ? FAC_MON_Y + (i / 3) * FAC_MON_STEP_Y : FAC_MON_Y + (sMw ? 36 : 32 + VIEW_EX(14));
 }
 
 /* The game's message that waits for A: any tap answers it. */

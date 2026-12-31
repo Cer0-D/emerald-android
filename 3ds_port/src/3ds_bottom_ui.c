@@ -419,7 +419,7 @@ typedef struct
 } EncRow;
 
 /* The wild list's rows a page. */
-#define ENC_SHOWN 6
+#define ENC_SHOWN (6 + VIEW_EX(2))
 /* ... and in the menu window: a whole method at once. */
 #define ENC_PAGE_ROWS (sMw ? ENC_ROWS : ENC_SHOWN)
 

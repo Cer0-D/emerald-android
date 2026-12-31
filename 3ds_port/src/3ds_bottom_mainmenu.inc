@@ -22,6 +22,7 @@
 #define MM_TOP SM_MARGIN        /* the buttons' room: as high as the window */
 #define MM_ROOM MW_H
 #define MM_BUTTON_H 40
+#define MM_CANCEL_H 26
 #define MM_HOLD 4               /* frames kept between two of the menu's callbacks */
 #define MM_BACK_W 240
 #define MM_BACK_H 160
@@ -154,14 +155,14 @@ static void MakeMainLogo(void)
  * picture is the block of them, CANCEL under the entries. */
 static int MainMenuButtonH(int count)
 {
-    int h = (MM_ROOM - FM_CANCEL_H - count * FM_GAP) / count;
+    int h = (MM_ROOM - MM_CANCEL_H - count * FM_GAP) / count;
 
     return h > MM_BUTTON_H ? MM_BUTTON_H : h;
 }
 
 static int MainMenuBlockH(int count)
 {
-    return count * (MainMenuButtonH(count) + FM_GAP) + FM_CANCEL_H;
+    return count * (MainMenuButtonH(count) + FM_GAP) + MM_CANCEL_H;
 }
 
 static bool8 DrawMainMenuPlates(const void *view)
@@ -173,7 +174,7 @@ static bool8 DrawMainMenuPlates(const void *view)
     {
         bool8 cancel = i == v->count, here = cancel ? v->onCancel : i == v->cursor && !v->onCancel;
         const u8 *text = cancel ? Ascii(FM_CANCEL_TEXT) : v->text[i];
-        int h = cancel ? FM_CANCEL_H : bh;
+        int h = cancel ? MM_CANCEL_H : bh;
         int oy = Plate(SM_MARGIN, SM_MARGIN + i * (bh + FM_GAP), SM_W, h,
                        here && !v->keys ? sEmerald : cancel ? sCancelGrey : sSlate,
                        here && v->keys ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);

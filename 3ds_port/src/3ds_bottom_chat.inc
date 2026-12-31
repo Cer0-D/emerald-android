@@ -20,16 +20,19 @@ enum
     HIT_CHAT_ITEM = HIT_ACTION, /* + the page menu's item */
 };
 
-#define CHAT_LOG_Y 16
-#define CHAT_LOG_H 52
-#define CHAT_ENTRY_Y 72
+/* On a taller canvas the keys are square and as far apart across as down. */
+#define CHAT_LOG_Y (16 - VIEW_EX(22))
+#define CHAT_LOG_H (52 - VIEW_EX(2))
+#define CHAT_ENTRY_Y (72 - VIEW_EX(25))
 #define CHAT_ENTRY_H 22
-#define CHAT_TABS_Y 98
-#define CHAT_KEYS_Y 120
-#define CHAT_KEY_H 18
-#define CHAT_KEY_GAP 3
+#define CHAT_TABS_Y (98 - VIEW_EX(26))
+#define CHAT_KEYS_Y (120 - VIEW_EX(27))
+#define CHAT_KEY_H (18 + VIEW_EX(10))
+#define CHAT_KEY_GAP (3 - VIEW_EX(1))
 #define CHAT_KEY_W 28
-#define CHAT_GROUP_GAP 6
+#define CHAT_KEY_GAP_X 2
+#define CHAT_GROUP_GAP (6 - VIEW_EX(4))
+#define CHAT_DIALOG_H (102 + VIEW_EX(48))
 
 static const u8 *ChatSendLabel(void)
 {
@@ -56,7 +59,7 @@ static void DrawChatLog(const ViewState *s)
         return;
     }
     for (int i = 0; i < v->numLines; ++i)
-        TextIn(v->lines[i], 8, oy + 3 + i * 12, 304, 12, &sSmall, 'l', ChatLineStyle(v->lineColor[i]), 8);
+        TextIn(v->lines[i], 8, oy + 3 - VIEW_EX(1) + i * (12 - VIEW_EX(1)), 304, 12, &sSmall, 'l', ChatLineStyle(v->lineColor[i]), 8);
 }
 
 static void DrawChatEntry(const ViewState *s, bool8 live, bool8 hit)
@@ -107,7 +110,7 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrChatView *v = &s->ch;
     bool8 registered = v->page == CTR_CHAT_PAGE_REGISTER;
-    int x0 = 8 + (304 - (10 * CHAT_KEY_W + 8 * 2 + CHAT_GROUP_GAP)) / 2;
+    int x0 = 8 + (304 - (10 * CHAT_KEY_W + 8 * CHAT_KEY_GAP_X + CHAT_GROUP_GAP)) / 2;
 
     for (int sr = 0; sr < CTR_CHAT_ROWS / 2; ++sr)
     {
@@ -132,7 +135,7 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
             }
             for (int col = 0; col < CTR_CHAT_COLS; ++col)
             {
-                int x = x0 + (half * CTR_CHAT_COLS + col) * (CHAT_KEY_W + 2) + (half ? CHAT_GROUP_GAP - 2 : 0), oy;
+                int x = x0 + (half * CTR_CHAT_COLS + col) * (CHAT_KEY_W + CHAT_KEY_GAP_X) + (half ? CHAT_GROUP_GAP - CHAT_KEY_GAP_X : 0), oy;
                 u8 id = HIT_CHAT_KEY + row * CTR_CHAT_COLS + col;
                 bool8 pressed = live && s->pressed == id, focus = live && v->row == row && v->col == col;
                 const u8 *key = v->keys[row][col];
@@ -153,19 +156,19 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
 static void DrawChatDialog(const ViewState *s)
 {
     const struct CtrChatView *v = &s->ch;
-    int oy = Plate(8, CHAT_KEYS_Y - 2, 304, 102, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(8, CHAT_KEYS_Y - 2, 304, CHAT_DIALOG_H, sCreamPlate, PLATE_STATE_NORMAL);
 
     if (v->state == CTR_CHAT_VIEW_MENU)
     {
         for (int i = 0; i < v->numItems; ++i)
         {
-            int y = oy + 4 + i * 19;
+            int y = oy + 4 + VIEW_EX(2) + i * (19 + VIEW_EX(7));
             bool8 pressed = s->pressed == HIT_CHAT_ITEM + i;
-            int by = Plate(60, y, 200, 16, pressed ? sEmerald : sLight,
+            int by = Plate(60, y, 200, 16 + VIEW_EX(6), pressed ? sEmerald : sLight,
                            pressed ? PLATE_STATE_PRESSED : v->itemCursor == i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
 
-            TextIn(v->items[i], 60, by, 200, 16, &sSmall, 'c', pressed ? STYLE_WHITE : STYLE_INK, 4);
-            AddHit(60, y, 200, 16, HIT_CHAT_ITEM + i);
+            TextIn(v->items[i], 60, by, 200, 16 + VIEW_EX(6), &sSmall, 'c', pressed ? STYLE_WHITE : STYLE_INK, 4);
+            AddHit(60, y, 200, 16 + VIEW_EX(6), HIT_CHAT_ITEM + i);
         }
         return;
     }
@@ -178,14 +181,14 @@ static void DrawChatDialog(const ViewState *s)
             u8 id = k ? HIT_CHAT_NO : HIT_CHAT_YES;
             bool8 pressed = s->pressed == id;
 
-            by = Plate(x, oy + 66, 80, 26, pressed ? sEmerald : k ? sCancelGrey : sSlate,
+            by = Plate(x, oy + 66 + VIEW_EX(36), 80, 26 + VIEW_EX(4), pressed ? sEmerald : k ? sCancelGrey : sSlate,
                        pressed ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-            TextIn(k ? gText_No : gText_Yes, x, by, 80, 26, &sNormal, 'c', STYLE_WHITE, 3);
-            AddHit(x, oy + 66, 80, 26, id);
+            TextIn(k ? gText_No : gText_Yes, x, by, 80, 26 + VIEW_EX(4), &sNormal, 'c', STYLE_WHITE, 3);
+            AddHit(x, oy + 66 + VIEW_EX(36), 80, 26 + VIEW_EX(4), id);
         }
     }
     else
-        AddHit(8, CHAT_KEYS_Y - 2, 304, 102, HIT_CHAT_MSG);
+        AddHit(8, CHAT_KEYS_Y - 2, 304, CHAT_DIALOG_H, HIT_CHAT_MSG);
 }
 
 /*

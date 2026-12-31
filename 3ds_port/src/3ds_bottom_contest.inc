@@ -8,16 +8,16 @@
  * a move chooses it, USE confirms (A), CANCEL goes back (B).
  */
 #define CONTEST_HEAD_Y 16
-#define CONTEST_HEAD_H 34
+#define CONTEST_HEAD_H (34 + VIEW_EX(4))
 /* Closer together in the menu window (3ds_bottom_contestwin.inc). */
-#define CONTEST_MOVE_Y (sMw ? 52 : 56)
+#define CONTEST_MOVE_Y (sMw ? 52 : 56 + VIEW_EX(4))
 #define CONTEST_MOVE_W (sMw ? 142 : 150)
-#define CONTEST_MOVE_H 44
-#define CONTEST_MOVE_STEP_Y (sMw ? 48 : 50)
-#define CONTEST_DESC_Y 158
-#define CONTEST_DESC_H 34
-#define CONTEST_BTN_Y 198
-#define CONTEST_BTN_H 24
+#define CONTEST_MOVE_H (44 + VIEW_EX(8))
+#define CONTEST_MOVE_STEP_Y (sMw ? 48 : 50 + VIEW_EX(8))
+#define CONTEST_DESC_Y (158 + VIEW_EX(20))
+#define CONTEST_DESC_H (34 + VIEW_EX(8))
+#define CONTEST_BTN_Y (198 + VIEW_EX(28))
+#define CONTEST_BTN_H (24 + VIEW_EX(8))
 /* On a plate (1 px outline, corners cut 5): the category's strip 4 px in from
  * its outline on the left, top and bottom; the name 4 px right of the strip,
  * a chip ending 8 px from the plate's right side, on the name's line; under
@@ -26,11 +26,11 @@
  * below it. */
 #define CONTEST_STRIP_X 5
 #define CONTEST_STRIP_W 5
-#define CONTEST_ICON_Y 17
-#define CONTEST_CHIP_Y 3
+#define CONTEST_ICON_Y (17 + VIEW_EX(5))
+#define CONTEST_CHIP_Y (3 + VIEW_EX(2))
 #define CONTEST_HEARTS_X 52
-#define CONTEST_APPEAL_Y 22
-#define CONTEST_JAM_Y 31
+#define CONTEST_APPEAL_Y (22 + VIEW_EX(5))
+#define CONTEST_JAM_Y (31 + VIEW_EX(6))
 
 /* A string without the plates' light shadow, on a chip. */
 static void FlatStr(const u8 *str, int x, int y, const Font *font, u16 colour)
@@ -165,7 +165,7 @@ static void DrawContestMove(const ViewState *s, const struct CtrContestView *v, 
         /* The name has what is left of the plate, short of the chip. */
         nameW = chipX - 2 - (tx - 2);
     }
-    TextIn(gMoveNames[v->moves[i]], tx - 2, oy + 1, nameW, 14, &sNormal, 'l', STYLE_INK, 2);
+    TextIn(gMoveNames[v->moves[i]], tx - 2, oy + 1 + VIEW_EX(3), nameW, 14, &sNormal, 'l', STYLE_INK, 2);
     /* The game's own contest category icon (the one the summary's CONTEST page draws). */
     if (sRes.typeTiles)
     {
@@ -204,21 +204,21 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
         u8 pal = gMonIconPaletteIndices[iconSpecies];
 
         if (tiles && pal < ARRAY_COUNT(sRes.monIconPal))
-            DrawSprite(tiles, 4, 4, 14, oy + 1, sRes.monIconPal[pal].c);
+            DrawSprite(tiles, 4, 4, 14, oy + 1 + VIEW_EX(2), sRes.monIconPal[pal].c);
     }
-    TextIn(v->nick, 48, oy + 2, 180, 14, &sNormal, 'l', STYLE_WHITE, 0);
-    TextIn(ContestWhichMove(), 48, oy + 16, 190, 12, &sSmall, 'l', STYLE_SOFT, 0);
+    TextIn(v->nick, 48, oy + 2 + VIEW_EX(2), 180, 14, &sNormal, 'l', STYLE_WHITE, 0);
+    TextIn(ContestWhichMove(), 48, oy + 16 + VIEW_EX(2), 190, 12, &sSmall, 'l', STYLE_SOFT, 0);
     ConvertIntToDecimalStringN(label, v->round, STR_CONV_MODE_LEFT_ALIGN, 1);
     StringAppend(label, Ascii("/"));
     ConvertIntToDecimalStringN(label + StringLength(label), v->rounds, STR_CONV_MODE_LEFT_ALIGN, 1);
-    TextIn(label, 240, oy + 2, 64, 28, &sNormal, 'r', STYLE_WHITE, 0);
+    TextIn(label, 240, oy + 2, 64, 28 + VIEW_EX(4), &sNormal, 'r', STYLE_WHITE, 0);
 
     for (int i = 0; i < v->count; ++i)
         DrawContestMove(s, v, i);
 
     /* What the chosen one does. */
     oy = ContestChoicePlate(CONTEST_PLATE_DESC, PLATE_STATE_NORMAL);
-    TextLines(v->effect, 18, oy + 4, 284, 12, 2, &sSmall, STYLE_INK, TRUE);
+    TextLines(v->effect, 18, oy + 4 + VIEW_EX(4), 284, 12, 2, &sSmall, STYLE_INK, TRUE);
 
     oy = ContestChoicePlate(CONTEST_PLATE_CANCEL, s->pressed == HIT_CANCEL ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     TextIn(gText_Cancel2, 8, oy, 90, CONTEST_BTN_H, &sNormal, 'c', STYLE_INK, 4);
@@ -256,26 +256,26 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
  */
 #define CB_X 8
 #define CB_W 304
-#define CB_H 44
+#define CB_H (44 + VIEW_EX(10))
 #define CB_Y0 17
-#define CB_STEP 52
+#define CB_STEP (52 + VIEW_EX(9))
 #define CB_CREAM 40
 #define CB_SLOPE 36
 /* On a box, from its top left. */
 #define CB_ICON_X 5
-#define CB_ICON_Y 5
+#define CB_ICON_Y (5 + VIEW_EX(5))
 #define CB_NAME_X 42
 #define CB_HEARTS_X 46
-#define CB_HEARTS_Y 19
+#define CB_HEARTS_Y (19 + VIEW_EX(5))
 #define CB_HEART_STEP 9
 #define CB_STARS_RIGHT 247
 #define CB_SYMBOL_X 254
-#define CB_SYMBOL_Y 15
+#define CB_SYMBOL_Y (15 + VIEW_EX(5))
 #define CB_TRACK_X0 46
 #define CB_TRACK_X1 230
-#define CB_TRACK_Y 33
+#define CB_TRACK_Y (33 + VIEW_EX(7))
 #define CB_BADGE_X 226
-#define CB_BADGE_Y 5
+#define CB_BADGE_Y (5 + VIEW_EX(3))
 #define CB_BADGE_FROM 80
 /* The curtain: the whole screen, strip included. Its emblem (4 x 4 tiles) in the middle. */
 #define CONTEST_CURTAIN_H H
@@ -619,10 +619,10 @@ static void DrawContestBox(const ViewState *s, int row)
         if (tiles && pal < ARRAY_COUNT(sRes.monIconPal))
             DrawSprite(tiles, 4, 4, x0 + CB_ICON_X, y0 + CB_ICON_Y, sRes.monIconPal[pal].c);
     }
-    end = TextIn(b->nick, x0 + CB_NAME_X, y0 + 1, 120, 16, &sNormal, 'l', STYLE_INK, 2);
+    end = TextIn(b->nick, x0 + CB_NAME_X, y0 + 1 + VIEW_EX(3), 120, 16, &sNormal, 'l', STYLE_INK, 2);
     label[0] = CHAR_SLASH;
     StringCopy(label + 1, b->trainer);
-    TextIn(label, end, y0 + 3, 90, 14, &sSmall, 'l', STYLE_GRAY, 0);
+    TextIn(label, end, y0 + 3 + VIEW_EX(3), 90, 14, &sSmall, 'l', STYLE_GRAY, 0);
     /* The appeal's hearts, the game's own tiles (palette of the first box,
      * as the game's are), the newest popping in. */
     for (int k = 0; k < CTR_CONTEST_BOX_HEARTS; ++k)

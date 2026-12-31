@@ -311,6 +311,7 @@ static u8 MainMenuCountAhead(void)
 
 static void WarmMenuDraw(const ViewState *v)
 {
+    sOY = VIEW_OY;      /* where Render draws it, which its measures go by (FM_Y); WarmWalk puts it back */
     DrawFieldMenu(v);
 }
 
