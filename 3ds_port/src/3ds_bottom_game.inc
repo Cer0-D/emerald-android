@@ -869,14 +869,21 @@ static void DrawSummarySkills(const ViewState *s, int x, int y, int w, int h)
     }
     else if (v->abilityName)
     {
-#if CTR_BOTTOM_EXTRA
-        /* Room for two lines: the name, and the whole description under it. */
-        TextIn(v->abilityName, x + 4, oy + 1, w - 8, 16, &sSmall, 'l', STYLE_GREEN, 6);
-        TextIn(v->abilityDesc, x + 4, oy + 15, w - 8, 16, FitFont(&sSmall, v->abilityDesc, w - 20), 'l', STYLE_INK, 6);
-#else
-        TextIn(v->abilityName, x + 4, oy, 80, 20, &sSmall, 'l', STYLE_GREEN, 6);
-        TextIn(v->abilityDesc, x + 84, oy, w - 92, 20, &sSmall, 'l', STYLE_INK, 2);
-#endif
+        if (abH >= 32)
+        {
+            /* Room for two lines: the name, and the whole description under it. */
+            TextIn(v->abilityName, x + 4, oy + 1, w - 8, 16, &sSmall, 'l', STYLE_GREEN, 6);
+            TextIn(v->abilityDesc, x + 4, oy + 15, w - 8, 16, FitFont(&sSmall, v->abilityDesc, w - 20), 'l', STYLE_INK, 6);
+        }
+        else
+        {
+            /* The name its own width where the description needs more than is left. */
+            int nw = LAY_FULL && StrWidth(&sSmall, v->abilityDesc) > w - 98 ? min(StrWidth(&sSmall, v->abilityName) + 12, 80) : 80;
+
+            TextIn(v->abilityName, x + 4, oy, nw, 20, &sSmall, 'l', STYLE_GREEN, 6);
+            TextIn(v->abilityDesc, x + 4 + nw, oy, w - 12 - nw, 20,
+                   LAY_FULL ? FitFont(&sSmall, v->abilityDesc, w - 18 - nw) : &sSmall, 'l', STYLE_INK, 2);
+        }
     }
 }
 
@@ -990,7 +997,7 @@ static void DrawSummaryMoveRows(const ViewState *s, int x, int y, int w, int h)
     const struct CtrSummaryView *v = &s->sv;
     int rows = v->movesMode == CTR_SUM_MOVES_REPLACE || v->movesMode == CTR_SUM_MOVES_HM ? 5 : 4;
     /* five rows (the new move too) are closer, so the details still fit under them */
-    int pitch = rows == 5 ? 18 + VIEW_EX(7) : 20 + VIEW_EX(11), rh = pitch - 2, dy, oy, ph, descLines;
+    int pitch = rows == 5 ? 18 + VIEW_LESS(7) + VIEW_PAST(6) : 20 + VIEW_LESS(11) + VIEW_PAST(8), rh = pitch - 2, dy, oy, ph, descLines;
     u16 cursorMove = v->firstMove < 5 ? v->moves[v->firstMove] : MOVE_NONE;
     u8 cursor = v->movesMode == CTR_SUM_MOVES_SWITCH ? v->secondMove : v->firstMove;
     u8 desc[256];
@@ -1117,14 +1124,14 @@ enum
     HIT_BAG_COUNT = HIT_ROW + 12,   /* -10, -1, +1, +10 */
     HIT_BAG_LIVE_ROW = HIT_ACTION,   /* + passive list row, never a GBA bag touch */
 };
-#define BAG_LEFT_W 104
+#define BAG_LEFT_W (104 + LAY_WIDE / 4)
 #define BAG_LIST_X (AREA_X + BAG_LEFT_W + 4)
 /* Right of the list, its scroll bar, as the Pokédex's. */
 #define BAG_LIST_W (AREA_W - BAG_LEFT_W - 4 - 12)
 #define BAG_BAR_X (BAG_LIST_X + BAG_LIST_W + 2)
-#define BAG_ROW_H 14
-/* The list as many rows as CTR_BAG_ROWS (ten on the Thor: the description
- * under it a little taller too). */
+/* The list as many rows as CtrBottom_BagRows (ten on the Thor: the description
+ * under it a little taller too), taller ones past the Thor's height. */
+#define BAG_ROW_H (LAY_EXTRA > 40 ? 14 + (LAY_EXTRA - 40) * 3 / 40 : 14)
 #define BAG_LIST_TOP (GV_Y + 3)
 #define BAG_LIST_H (CtrBottom_BagRows() * BAG_ROW_H + 6)
 #define BAG_FOOT_Y (GV_Y + BAG_LIST_H + 3)
@@ -1248,7 +1255,7 @@ static void DrawBagDesc(const ViewState *s)
     if (lines < 1)
         lines = 1;
     ty = oy + 2 + (BAG_FOOT_H - 4 - (3 * 13 + 2)) / 2 + (3 - lines) * 13 / 2;
-    if (ty < oy + 2 || (!LAY_EXTRA && !sMw))
+    if (ty < oy + 2 || (!LAY_FULL && !sMw))
         ty = oy + 2;
     DrawItemIcon(v->item != ITEM_NONE ? v->item : ITEM_LIST_END, AREA_X + 8, oy + (BAG_FOOT_H - 24) / 2);
     TextLinesFit(text, AREA_X + 40, ty, descW - 48, 13, 3, &sNormal, STYLE_INK, TRUE);
@@ -1769,10 +1776,13 @@ static int DrawDexDescription(const u8 *text, int x, int y, int w, bool8 draw)
     return TextLines(joined, x, y, w, 13, 3, &sNarrow, STYLE_INK, draw);
 }
 
+/* On a canvas as low as the 3DS's, a few rows of the entry's go to the description, which has three lines. */
+#define DEX_INFO_H (96 + VIEW_EX(16) - (LAY_FULL && LAY_EXTRA < 8 ? 4 : 0))
+
 static void DrawDexInfo(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
-    int y = DEX_PAGE_Y, left = 104 + VIEW_EX(16), x = AREA_X + left, w = AREA_W - left, h = 96 + VIEW_EX(16), oy;
+    int y = DEX_PAGE_Y, left = 104 + VIEW_EX(16), x = AREA_X + left, w = AREA_W - left, h = DEX_INFO_H, oy;
 
     DrawDexTabs(s);
     DrawLens(AREA_X + 50 + VIEW_EX(8), y + h / 2, 46 + VIEW_EX(8));
@@ -2037,8 +2047,12 @@ static void DrawDexArea(const ViewState *s)
 {
     const struct CtrDexView *v = &s->dx;
     /* The picture at the map section's own scale (RMAP_NUM / RMAP_DEN). */
-    int num = RMAP_NUM, den = RMAP_DEN, cell = 8 * num / den, wx = LAY_EXTRA ? 3 : MAP_WIN_X, pw0 = MAP_PIC_W * num / den;
-    int wy = DEX_PAGE_Y, wh = DEX_PAGE_H, ox = wx + 2, oy = wy + 2 - DEX_AREA_CROP * num / den;
+    int num = RMAP_NUM, den = RMAP_DEN, cell = 8 * num / den, wx = LAY_FULL ? RMAP_WIN_X : MAP_WIN_X;
+    int pw0 = LAY_FULL ? RMAP_FULL_W : MAP_PIC_W, wy = DEX_PAGE_Y, wh = DEX_PAGE_H, ox = wx + 2;
+    /* Its first column and row of the map: the sea beside it, and the rows left out over it, unless there is room. */
+    int sea = LAY_FULL ? RMAP_SEA_X : 0, seen = (wh - 4) * den / num;
+    int crop = !LAY_FULL || seen <= MAP_PIC_H - DEX_AREA_CROP ? DEX_AREA_CROP : seen <= MAP_PIC_H ? MAP_PIC_H - seen
+               : (MAP_PIC_H - seen) / 2;
     int saved[4];
     Rgb glow = {255, 208, 48}, edge = {232, 96, 32};
 
@@ -2047,11 +2061,11 @@ static void DrawDexArea(const ViewState *s)
     ClipPush(saved, ox, wy + 2, ox + pw0, wy + wh - 2);
     for (int y = 0; y < wh - 4; ++y)
         for (int x = 0; x < pw0; ++x)
-            Put(ox + x, wy + 2 + y, MapPixel(x * den / num, DEX_AREA_CROP + y * den / num));
+            Put(ox + x, wy + 2 + y, MapPixel(sea + x * den / num, crop + y * den / num));
     for (int cy = 0; cy < CTR_DEX_AREA_ROWS; ++cy)
         for (int cx = 0; cx < 32; ++cx)
         {
-            int px = ox + cx * cell, py = oy + cy * cell;
+            int px = ox + (cx * 8 - sea) * num / den, py = wy + 2 + (cy * 8 - crop) * num / den;
 
             if (!DexAreaCell(v, cx, cy))
                 continue;
@@ -2065,7 +2079,7 @@ static void DrawDexArea(const ViewState *s)
         }
     for (int i = 0; i < v->marks && i < CTR_DEX_AREA_MARKS; ++i)
     {
-        int cx = ox + v->markX[i] * cell + cell / 2, cy = oy + v->markY[i] * cell + cell / 2;
+        int cx = ox + (v->markX[i] * 8 - sea) * num / den + cell / 2, cy = wy + 2 + (v->markY[i] * 8 - crop) * num / den + cell / 2;
 
         for (int dy = -5; dy <= 5; ++dy)
             for (int dx = -5; dx <= 5; ++dx)
@@ -2189,8 +2203,8 @@ static void DrawDexSize(const ViewState *s)
     for (int gy = oy + 4; gy < oy + h - 30; gy += 12)
         FillRect(AREA_X + 6, gy, AREA_W - 12, 1, PackRgb(232, 222, 206));
     /* On a taller canvas both half as big again. */
-    big = 2 + VIEW_EX(1);
-    cy = LAY_EXTRA ? oy + 66 : oy + 4 + 48;
+    big = 2 + (LAY_EXTRA >= 40);
+    cy = big > 2 ? oy + 66 + (LAY_EXTRA - 40) / 2 : oy + 4 + 48 + LAY_EXTRA / 2;
     FillRect(AREA_X + 6, cy + 16 * big, AREA_W - 12, 2, PackRgb(176, 160, 136));
     if (sRes.trainerPic[v->gender ? 1 : 0])
         Silhouette(sRes.trainerPic[v->gender ? 1 : 0], tx, cy + v->trainerOffset * big / 2, v->trainerScale * 2 / big, 16 * big, ink);

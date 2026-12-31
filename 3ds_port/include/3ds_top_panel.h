@@ -27,6 +27,7 @@
  * taller bottom screen (Android's 280) the panel's 240 rows are the last
  * of each column. */
 #define CTR_TOP_PANEL_STRIDE CTR_BOTTOM_HEIGHT
+#define CTR_TOP_PANEL_STRIDE_MAX CTR_BOTTOM_HEIGHT_MAX
 
 /* The picture's buffer: drawn into, then CtrTopPanel_Show. What is shown is only taken from it inside the frame. */
 uint16_t *CtrTopPanel_Canvas(void);

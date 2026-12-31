@@ -241,7 +241,7 @@ static void PlaceChoiceList(const struct CtrFieldListView *v, CtrOverlayPicture 
 /* Every frame                                                              */
 /* ------------------------------------------------------------------------ */
 
-static u32 sOverlayPic[W * H];
+static u32 sOverlayPic[W_MAX * H_MAX];
 static bool8 ContestBoxesFrame(CtrOverlayPicture *p, bool8 *fresh, bool8 was);
 
 static void ChoicesFrame(void)

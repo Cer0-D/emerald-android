@@ -19,28 +19,38 @@
 #define MAP_PIC_W 248
 #define MAP_PIC_H 160
 /*
- * The map section's own window. On a taller canvas (CTR_BOTTOM_EXTRA, the
- * Thor's bottom display) the picture is drawn RMAP_NUM/RMAP_DEN its size, as
- * large as the content area between the header and the dock; on the 3DS it
- * is MAP_WIN_*, 1:1. MAP_PIC_W/H stay the picture's own size in map pixels;
- * RMAP_PIC_W/H are the screen's.
+ * The map section's own window. On Android it is the whole content area
+ * between the header and the dock, and the picture in it is drawn as large
+ * as fits (RMAP_NUM/RMAP_DEN its size: 5/4 on the Thor's 320x280), the sea
+ * going on round it (RMAP_SEA_*) where the canvas's shape is not the map's;
+ * on the 3DS it is MAP_WIN_*, 1:1. MAP_PIC_W/H stay the picture's own size
+ * in map pixels; RMAP_PIC_W/H are the screen's.
  */
-#if CTR_BOTTOM_EXTRA
-#define RMAP_NUM (sMw ? 1 : 5)
-#define RMAP_DEN (sMw ? 1 : 4)
+#ifdef PLATFORM_ANDROID
+#define RMAP_FULL_W (W - 10)
+#define RMAP_FULL_H (AREA_H - 4 + CTR_BOTTOM_EXTRA)
+#define RMAP_NUM (sMw ? 1 : min(RMAP_FULL_H, RMAP_FULL_W * MAP_PIC_H / MAP_PIC_W))
+#define RMAP_DEN (sMw ? 1 : MAP_PIC_H)
+/* The map pixel at the window's top left with the whole map shown: how much sea there is, less than 0. */
+#define RMAP_SEA_X (sMw ? 0 : (MAP_PIC_W - RMAP_PIC_W * RMAP_DEN / RMAP_NUM) / 2)
+#define RMAP_SEA_Y (sMw ? 0 : (MAP_PIC_H - RMAP_PIC_H * RMAP_DEN / RMAP_NUM) / 2)
 #define RMAP_WIN_X (!sMw ? 3 : sWinMap == WIN_MAP_ALONE ? MAP_WIN_X : AREA_X)
 #define RMAP_WIN_Y AREA_Y
 #else
 #define RMAP_NUM 1
 #define RMAP_DEN 1
+#define RMAP_SEA_X 0
+#define RMAP_SEA_Y 0
+#define RMAP_FULL_W MAP_PIC_W
+#define RMAP_FULL_H MAP_PIC_H
 #define RMAP_WIN_X MAP_WIN_X
 #define RMAP_WIN_Y MAP_WIN_Y
 #endif
 /* The menu window's is 1:1, with the wild Pokemon's column beside it, and
  * zoomed in as wide as the window. */
 #define WIN_ZOOM_W 284
-#define RMAP_PIC_W (sMw && sWinMap == WIN_MAP_ZOOM ? WIN_ZOOM_W : MAP_PIC_W * RMAP_NUM / RMAP_DEN)
-#define RMAP_PIC_H (MAP_PIC_H * RMAP_NUM / RMAP_DEN)
+#define RMAP_PIC_W (!sMw ? RMAP_FULL_W : sWinMap == WIN_MAP_ZOOM ? WIN_ZOOM_W : MAP_PIC_W)
+#define RMAP_PIC_H (!sMw ? RMAP_FULL_H : MAP_PIC_H)
 #define RMAP_WIN_W (RMAP_PIC_W + 4)
 #define RMAP_WIN_H (RMAP_PIC_H + 4)
 #define RMAP_ORIGIN_X (RMAP_WIN_X + 2)
@@ -69,6 +79,11 @@ static u16 MapPixel(int mx, int my)
     /* The map is a 64x64 affine map; the ocean around Hoenn is tile 0. */
     if (sRes.mapMap && mx >= 0 && my >= 0 && mx < 64 * 8 && my < 64 * 8)
         tile = sRes.mapMap[(my >> 3) * 64 + (mx >> 3)];
+#ifdef PLATFORM_ANDROID
+    /* Past the picture (RMAP_SEA_*), the sea of its corner goes on. */
+    if (sRes.mapMap && (mx < 0 || my < 0 || mx >= MAP_PIC_W || my >= MAP_PIC_H))
+        tile = sRes.mapMap[0];
+#endif
     if (tile >= sRes.mapTileCount)
         return sRes.mapPal[0];
     /* The map's colours are loaded at palette 7: indices 112 up. */
@@ -115,8 +130,8 @@ static void MapToScreen(const ViewState *s, int mx, int my, int *sx, int *sy)
     }
     else
     {
-        *sx = RMAP_ORIGIN_X + mx * RMAP_NUM / RMAP_DEN;
-        *sy = RMAP_ORIGIN_Y + my * RMAP_NUM / RMAP_DEN;
+        *sx = RMAP_ORIGIN_X + (mx - RMAP_SEA_X) * RMAP_NUM / RMAP_DEN;
+        *sy = RMAP_ORIGIN_Y + (my - RMAP_SEA_Y) * RMAP_NUM / RMAP_DEN;
     }
 }
 
@@ -145,7 +160,7 @@ static void BuildMapCache(bool8 zoom, int vx, int vy)
     sClipY1 = H;
     sOX = 0;
     sOY = 0;
-    memcpy(sCache[CACHE_MAP], sCache[sMw && sCache[CACHE_WINDOW] ? CACHE_WINDOW : CACHE_MENU], sizeof(sCanvas));
+    memcpy(sCache[CACHE_MAP], sCache[sMw && sCache[CACHE_WINDOW] ? CACHE_WINDOW : CACHE_MENU], CANVAS_BYTES);
     sDst = sCache[CACHE_MAP];
     DrawChamferFrame(RMAP_WIN_X, RMAP_WIN_Y, RMAP_WIN_W, RMAP_WIN_H, 4, 2);
     ClipToMapWindow(saved);
@@ -161,7 +176,8 @@ static void BuildMapCache(bool8 zoom, int vx, int vy)
     {
         for (int y = 0; y < RMAP_PIC_H; ++y)
             for (int x = 0; x < RMAP_PIC_W; ++x)
-                Put(RMAP_ORIGIN_X + x, RMAP_ORIGIN_Y + y, MapPixel(x * RMAP_DEN / RMAP_NUM, y * RMAP_DEN / RMAP_NUM));
+                Put(RMAP_ORIGIN_X + x, RMAP_ORIGIN_Y + y,
+                    MapPixel(RMAP_SEA_X + x * RMAP_DEN / RMAP_NUM, RMAP_SEA_Y + y * RMAP_DEN / RMAP_NUM));
     }
     RestoreClip(saved);
     sDst = dst;
@@ -532,12 +548,14 @@ static bool8 MapOverlayMeets(const ViewState *s, int x0, int y0, int x1, int y1)
 static void MapZoomTo(int cx, int cy, int panelW)
 {
     int pic = sMw ? WIN_ZOOM_W : RMAP_PIC_W, most = MAP_PIC_W - pic * RMAP_DEN / (2 * RMAP_NUM);
+    int tall = RMAP_PIC_H * RMAP_DEN / (2 * RMAP_NUM), low = MAP_PIC_H - tall;
     int free = pic - (panelW ? panelW + 8 : 0);
     int left = panelW && !MapPanelRight(cx) ? panelW + 8 : 0;
-    int vx = cx * 8 + 4 - (left + free / 2) * RMAP_DEN / (2 * RMAP_NUM), vy = cy * 8 + 4 - MAP_PIC_H / 4;
+    int vx = cx * 8 + 4 - (left + free / 2) * RMAP_DEN / (2 * RMAP_NUM), vy = cy * 8 + 4 - tall / 2;
 
-    sMapViewX = vx < 0 ? 0 : vx > most ? most : vx;
-    sMapViewY = vy < 0 ? 0 : vy > MAP_PIC_H / 2 ? MAP_PIC_H / 2 : vy;
+    /* A window that has the whole map across, or down: the map in its middle. */
+    sMapViewX = most < 0 ? most / 2 : vx < 0 ? 0 : vx > most ? most : vx;
+    sMapViewY = low < 0 ? low / 2 : vy < 0 ? 0 : vy > low ? low : vy;
 }
 
 /* How many landmarks a route's panel lists (PrintLandmarkNames). */
@@ -567,9 +585,9 @@ static int PickPanelWidth(u8 mapsec, u8 pos)
 static void PickMapCell(int x, int y)
 {
     int mx = sMapZoom ? sMapViewX + (x - RMAP_ORIGIN_X) * RMAP_DEN / (2 * RMAP_NUM)
-                      : (x - RMAP_ORIGIN_X) * RMAP_DEN / RMAP_NUM;
+                      : RMAP_SEA_X + (x - RMAP_ORIGIN_X) * RMAP_DEN / RMAP_NUM;
     int my = sMapZoom ? sMapViewY + (y - RMAP_ORIGIN_Y) * RMAP_DEN / (2 * RMAP_NUM)
-                      : (y - RMAP_ORIGIN_Y) * RMAP_DEN / RMAP_NUM;
+                      : RMAP_SEA_Y + (y - RMAP_ORIGIN_Y) * RMAP_DEN / RMAP_NUM;
     int cx = mx >> 3, cy = my >> 3;
     u16 mapsec = mx >= 0 && my >= 0 ? GetRegionMapSecIdAt(cx, cy) : MAPSEC_NONE;
 
@@ -633,21 +651,21 @@ static const char *const sSafariAreaName[SAFARI_AREAS] = {
  * with the page of how many, then a row a species - its icon, its name
  * ("???" not seen yet), its levels and its chance. */
 /* Where the map is, as wide and as tall as it (RMAP_WIN_*). */
-#define ENC_X (LAY_EXTRA ? RMAP_WIN_X + 1 : MAP_WIN_X)
-#define ENC_Y (LAY_EXTRA ? GV_Y : MAP_WIN_Y)
-#define ENC_W (LAY_EXTRA ? AREA_W : MAP_WIN_W)
-#define ENC_H (LAY_EXTRA ? GV_H : MAP_WIN_H)
+#define ENC_X (LAY_FULL ? AREA_X : MAP_WIN_X)
+#define ENC_Y (LAY_FULL ? GV_Y : MAP_WIN_Y)
+#define ENC_W (LAY_FULL ? AREA_W : MAP_WIN_W)
+#define ENC_H (LAY_FULL ? GV_H : MAP_WIN_H)
 #define ENC_TITLE_Y (ENC_Y + 4)
 #define ENC_TITLE_H 18
-#define ENC_FILTER_X (ENC_X + (ENC_W - ENC_FILTER_W) / 2 + (LAY_EXTRA ? 0 : 4))
+#define ENC_FILTER_X (ENC_X + (ENC_W - ENC_FILTER_W) / 2 + (LAY_FULL ? 0 : 4))
 #define ENC_FILTER_W 76
-#define ENC_ROW_Y (ENC_Y + 25 - VIEW_EX(1))
-/* Up to six species in roomier rows, seven and eight closer together. */
-#define ENC_ROW_H (!LAY_EXTRA ? 22 : s->encCount <= 6 ? 29 : 22)
-#define ENC_COL_CAUGHT (ENC_X + 38 + VIEW_EX(6))
-#define ENC_COL_NAME (ENC_X + 48 + VIEW_EX(10))
-#define ENC_COL_LEVEL (ENC_X + 150 + VIEW_EX(36))
-#define ENC_COL_PERCENT (ENC_X + ENC_W - 10 - VIEW_EX(4))
+#define ENC_ROW_Y (ENC_Y + 25 - VX(1))
+/* Up to six species in roomier rows, seven and more closer together. */
+#define ENC_ROW_H (!LAY_FULL ? 22 : (ENC_H - 28) / (s->encCount <= 6 ? 6 : ENC_SHOWN))
+#define ENC_COL_CAUGHT (ENC_X + 38 + VX(6))
+#define ENC_COL_NAME (ENC_X + 48 + VX(10))
+#define ENC_COL_LEVEL (ENC_X + 150 + VX(36) + LAY_WIDE / 2)
+#define ENC_COL_PERCENT (ENC_X + ENC_W - 10 - VX(4))
 
 static const u16 *CaughtBallPal(void);
 
@@ -737,9 +755,9 @@ static void DrawEncounters(const ViewState *s)
             u8 pal = gMonIconPaletteIndices[icon];
 
             /* The icon's rows 6 to 28, its body: the row holds them whole. */
-            ClipPush(saved, ENC_X + 6 + VIEW_EX(2), y, ENC_X + 6 + VIEW_EX(2) + 32, y + ENC_ROW_H);
+            ClipPush(saved, ENC_X + 6 + VX(2), y, ENC_X + 6 + VX(2) + 32, y + ENC_ROW_H);
             if (tiles && pal < ARRAY_COUNT(sRes.monIconPal))
-                DrawSprite(tiles, 4, 4, ENC_X + 6 + VIEW_EX(2), y - 6 + (ENC_ROW_H - 22) / 2, sRes.monIconPal[pal].c);
+                DrawSprite(tiles, 4, 4, ENC_X + 6 + VX(2), y - 6 + (ENC_ROW_H - 22) / 2, sRes.monIconPal[pal].c);
             ClipPop(saved);
         }
         /* The Pokedex list's own mark for a species caught. */
@@ -914,18 +932,19 @@ static void DrawPanelFly(const ViewState *s)
  * what the visit has caught and thrown. An area tapped opens its wild list.
  * The plates stand on the backdrop.
  */
-#define SZ_L (LAY_EXTRA ? AREA_X : MAP_WIN_X + 4)
+#define SZ_L (LAY_FULL ? AREA_X : MAP_WIN_X + 4)
 #define SZ_R (SZ_L + SZ_W + 4)
-#define SZ_W (120 + VIEW_EX(34))
-#define SZ_TOP_Y (LAY_EXTRA ? AREA_Y : MAP_WIN_Y + 4)
+#define SZ_W (LAY_FULL ? (AREA_W - 4) / 2 : 120)
+/* On a canvas as low as the 3DS's the zone's plates keep its rows; the taller, the more they have. */
+#define SZ_TOP_Y (LAY_EXTRA ? GV_Y + VIEW_OY : MAP_WIN_Y + 4)
 #define SZ_TOP_H (40 + VIEW_EX(6))
 #define SZ_MID_Y (SZ_TOP_Y + SZ_TOP_H + 4)
-#define SZ_MID_H (66 + VIEW_EX(34))
+#define SZ_MID_H (66 + VIEW_LESS(34) + VIEW_PAST(28))
 #define SZ_LOW_Y (SZ_MID_Y + SZ_MID_H + 4)
-#define SZ_LOW_H (42 + VIEW_EX(8))
-#define SZ_CELL_W (36 + VIEW_EX(10))
-#define SZ_CELL_H (22 + VIEW_EX(14))
-#define SZ_CELL_X(k) (SZ_L + 4 + VIEW_EX(1) + ((k) % 3) * (SZ_CELL_W + 2 + VIEW_EX(1)))
+#define SZ_LOW_H (42 + VIEW_LESS(8) + VIEW_PAST(6))
+#define SZ_CELL_W (LAY_FULL ? (SZ_W - 16) / 3 : 36)
+#define SZ_CELL_H (22 + VIEW_LESS(14) + VIEW_PAST(12))
+#define SZ_CELL_X(k) (SZ_L + 4 + VX(1) + ((k) % 3) * (SZ_CELL_W + 2 + VX(1)))
 #define SZ_CELL_Y(k) (SZ_MID_Y + 16 + VIEW_EX(2) + ((k) / 3) * (SZ_CELL_H + 2 + VIEW_EX(1)))
 #define SZ_FEED_ROW_H (16 + VIEW_EX(3))
 #define SZ_FEED_ROWS (3 + VIEW_EX(1))
@@ -1176,7 +1195,7 @@ static void DrawSafari(const ViewState *s)
 
 /* Over the map's top, until tapped: the saved clock could not be restored
  * and the 3DS's is in use. The game goes on; nothing is said of the save. */
-#define NOTICE_X (MAP_WIN_X + 6)
+#define NOTICE_X (sMw ? MAP_WIN_X + 6 : (W - NOTICE_W) / 2)
 #define NOTICE_Y (MAP_WIN_Y + 6)
 #define NOTICE_W (MAP_WIN_W - 12)
 #define NOTICE_H 32
@@ -1670,7 +1689,7 @@ static void DrawTrainerCard(const ViewState *s)
         for (int i = 0; i < NUM_BADGES; ++i)
         {
             const u16 *pal = (s->badges & (1 << i)) ? sRes.badgePal.c : dim;
-            int x = sMw ? AREA_X + 17 + i * 34 : AREA_X + 10 + i * 29, y = oy + 12 + VIEW_EX(5);
+            int x = sMw ? AREA_X + 17 + i * 34 : AREA_X + 10 + LAY_WIDE / 16 + i * (29 + LAY_WIDE / 8), y = oy + 12 + VIEW_EX(5);
 
             DrawTile(sRes.badgeTiles + (2 * i) * 32, x, y, pal, FALSE, FALSE);
             DrawTile(sRes.badgeTiles + (2 * i + 1) * 32, x + 8, y, pal, FALSE, FALSE);

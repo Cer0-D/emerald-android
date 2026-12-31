@@ -310,7 +310,7 @@ bool8 CtrBottom_MenuWindow(void)
 
 u8 CtrBottom_BagRows(void)
 {
-    return sMw ? 8 : CTR_BAG_ROWS;
+    return sMw ? 8 : LIVE_BAG_ROWS;
 }
 
 /* A menu or a question the window draws side by side, which the game goes

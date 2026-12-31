@@ -179,8 +179,8 @@ static bool8 BlenderDirty(const ViewState *now, const ViewState *shown, Rect *r)
         int arrow = a->arrow[i], x, y;
 
         if (memcmp(a->scores[i], b->scores[i], sizeof(a->scores[i])) != 0)
-            BlendApart(r, sBlendCard[arrow][0], sBlendCard[arrow][1] + BLEND_SCORE_Y,
-                    sBlendCard[arrow][0] + BLEND_CARD_W, sBlendCard[arrow][1] + BLEND_SCORE_Y + BLEND_SCORE_H);
+            BlendApart(r, BLEND_CARD_X(arrow), BLEND_CARD_Y(arrow) + BLEND_SCORE_Y,
+                    BLEND_CARD_X(arrow) + BLEND_CARD_W, BLEND_CARD_Y(arrow) + BLEND_SCORE_Y + BLEND_SCORE_H);
         if (now->ba.popAge[i] != shown->ba.popAge[i] || now->ba.popKind[i] != shown->ba.popKind[i])
         {
             BlendPopPlace(arrow, now->ba.popAge[i], &x, &y);
@@ -405,7 +405,7 @@ static bool8 DirtyRect(const ViewState *now, const ViewState *shown, Rect *r)
 /* Draws one part of the screen. The canvas outside it keeps what is shown. */
 static void RenderPart(const ViewState *s, int x0, int y0, int x1, int y1)
 {
-#if CTR_BOTTOM_EXTRA
+#ifdef PLATFORM_ANDROID
     /* A taller canvas's views are moved (sOY), and some parts are found in
      * the coordinates they were laid out in: the whole screen every time,
      * which a phone's CPU does without noticing. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Asks the running app for a capture of both screens and converts it to PNGs.
 #   android_port/tools/capture.sh [out-dir] [name]
-# Writes <out-dir>/<name>_top.png (the game's width x 240: 432 on the Thor) and <name>_bottom.png (320x280).
+# Writes <out-dir>/<name>_top.png (the game's width x 240: 432 on the Thor) and <name>_bottom.png (the bottom canvas: 320x280 on the Thor).
 # The app overwrites its two capture files each time (nothing accumulates).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,11 +25,12 @@ data = open(f"{out}/{name}.top.rgba", "rb").read()
 top = Image.frombytes("RGBA", (len(data) // (240 * 4), 240), data)
 top.convert("RGB").save(f"{out}/{name}_top.png")
 raw = open(f"{out}/{name}.bottom.raw", "rb").read()
-img = Image.new("RGB", (320, 280))
+w, h = raw[0] | raw[1] << 8, raw[2] | raw[3] << 8
+img = Image.new("RGB", (w, h))
 px = img.load()
-for x in range(320):
-    for y in range(280):
-        i = (x * 280 + 279 - y) * 2
+for x in range(w):
+    for y in range(h):
+        i = 4 + (x * h + h - 1 - y) * 2
         c = raw[i] | (raw[i + 1] << 8)
         px[x, y] = (((c >> 11) & 31) << 3, ((c >> 5) & 63) << 2, (c & 31) << 3)
 img.save(f"{out}/{name}_bottom.png")

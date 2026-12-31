@@ -29,6 +29,8 @@ enum
     BTA_TOP_RUN = 82,
     BTA_TOP_ICON_BAG = 84, BTA_TOP_ICON_RUN, BTA_TOP_ICON_NEAR, BTA_TOP_ICON_BLOCK, BTA_TOP_ICON_MON,
     BTA_TOP_MON = 89,
+    /* The bottom row's icons for the 3DS's lower plates, on a canvas lower than the Thor's (Android). */
+    BTA_LOW_ICON_BAG = 92, BTA_LOW_ICON_RUN, BTA_LOW_ICON_NEAR, BTA_LOW_ICON_BLOCK,
     BTA_COUNT = 96,
 };
 /* A plate's id plus its state. */

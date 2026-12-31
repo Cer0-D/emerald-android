@@ -21,7 +21,7 @@
 #define KEEP_FRAMES 3
 #define TEX_RETRY_FRAMES 120
 
-static uint16_t sPicture[PW * CTR_TOP_PANEL_STRIDE];
+static uint16_t sPicture[PW * CTR_TOP_PANEL_STRIDE_MAX];
 static bool sHas, sDirty, sTexAllocated, sTexFailLogged, sWhite;
 static unsigned sKeep, sTexRetry, sDark;
 static C3D_Tex sTex;

@@ -19,6 +19,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <android/native_window.h>
+#include <stdatomic.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,7 +98,7 @@ static bool sFieldVoxel;
 static uint32_t sTop[TOP_W_MAX * TOP_H];
 /* The bottom canvas in the 3DS framebuffer's layout: column-major, each
  * column bottom-to-top (3ds_bottom.h). Uploaded as a 240x320 texture. */
-static uint16_t sBottom[CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT];
+static uint16_t sBottom[CTR_BOTTOM_WIDTH_MAX * CTR_BOTTOM_HEIGHT_MAX];
 static const uint16_t *sBottomOverlay;   /* AndroidVideo_BottomOverlay */
 /* Where RenderPicture writes: sTop, or the 2D field under the swoop's
  * crossfade (sField2D). */
@@ -2323,7 +2324,7 @@ void AndroidVideo_BottomOverlay(const uint16_t *canvas)
 
 void CtrBottom_BlitDim(const uint16_t *canvas, int level)
 {
-    for (size_t i = 0; i < CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT; i++)
+    for (size_t i = 0; i < (size_t)CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT; i++)
     {
         uint16_t c = canvas[i];
         unsigned r = (c >> 11) * (unsigned)level / 4, g = ((c >> 5) & 63) * (unsigned)level / 4,
@@ -2342,6 +2343,7 @@ static EGLSurface sSurf[HOST_SCREENS] = { EGL_NO_SURFACE, EGL_NO_SURFACE };
 static ANativeWindow *sWin[HOST_SCREENS];
 static uint32_t sWinGen[HOST_SCREENS];
 static GLuint sProgram, sTopTex, sBottomTex, sVao;
+static int sBottomTexW, sBottomTexH;     /* the canvas sBottomTex holds */
 /* A whole-screen game picture over the bottom canvas (RenderBottomWhole). */
 static GLuint sWholeTex;
 static GLint sURect, sURotate, sUTex, sUColor;
@@ -2438,7 +2440,9 @@ bool CtrVideo_Init(void)
     sUColor = glGetUniformLocation(sProgram, "uColor");
     glGenVertexArrays(1, &sVao);
     sTopTex = Texture(TOP_W, TOP_H, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    sBottomTex = Texture(CTR_BOTTOM_HEIGHT, CTR_BOTTOM_WIDTH, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5);
+    sBottomTexW = CTR_BOTTOM_WIDTH;
+    sBottomTexH = CTR_BOTTOM_HEIGHT;
+    sBottomTex = Texture(sBottomTexH, sBottomTexW, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5);
     VoxelGlInit();
     clock_gettime(CLOCK_MONOTONIC, &sNextFrame);
     return true;
@@ -2494,6 +2498,8 @@ static void SyncWindows(void)
             }
             CtrLog_Write(CTR_LOG_VIDEO, "screen %d: %dx%d window", i,
                          ANativeWindow_getWidth(win), ANativeWindow_getHeight(win));
+            if (i == HOST_SCREEN_BOTTOM)
+                AndroidVideo_BottomDisplay(ANativeWindow_getWidth(win), ANativeWindow_getHeight(win), false);
         }
         sBottomDirty = true;
         AndroidHost_WindowDone(i, gen);
@@ -2518,11 +2524,61 @@ static void Cover(int w, int h, int pw, int ph, int *x, int *y, int *vw, int *vh
     *y = (h - *vh) / 2;
 }
 
-/* The bottom picture is made in its display's own shape (320x280 on the
- * Thor): it covers it, a few pixels cut at most. */
+/* The largest rectangle of the picture's aspect inside the view, centred. */
+static void Fit(int w, int h, int pw, int ph, int *x, int *y, int *vw, int *vh)
+{
+    if ((long)w * ph >= (long)h * pw)
+    {
+        *vh = h;
+        *vw = (int)((long)h * pw / ph);
+    }
+    else
+    {
+        *vw = w;
+        *vh = (int)((long)w * ph / pw);
+    }
+    *x = (w - *vw) / 2;
+    *y = (h - *vh) / 2;
+}
+
+/* The bottom display's size, and the one played as if it were (development),
+ * as width << 16 | height: set by the app's thread, read by the game's. */
+static atomic_uint sBottomDisplay, sBottomForced;
+
+void AndroidVideo_BottomDisplay(int w, int h, bool forced)
+{
+    unsigned size = w > 0 && h > 0 && w < 65536 && h < 65536 ? (unsigned)w << 16 | (unsigned)h : 0;
+
+    if (forced)
+        atomic_store(&sBottomForced, size);
+    else if (size)
+        atomic_store(&sBottomDisplay, size);
+}
+
+/* A single screen's window keeps the canvas its menus are laid out for. */
+void CtrVideo_BottomCanvas(int *w, int *h)
+{
+    unsigned size = atomic_load(&sBottomForced);
+
+    if (!size)
+        size = atomic_load(&sBottomDisplay);
+    if (sSingle)
+        size = 0;
+    CtrBottom_SizeFor((int)(size >> 16), (int)(size & 0xFFFF), w, h);
+}
+
+/*
+ * The bottom picture is made in its display's own shape (320x280 on the Thor,
+ * CtrBottom_SizeFor): it covers it, a pixel or two of the canvas past its
+ * edges. Whole with black bars where that would cut more - a shape past the
+ * canvas's largest - and always for a display that is not this one's.
+ */
 void AndroidVideo_BottomViewport(int w, int h, int *x, int *y, int *vw, int *vh)
 {
     Cover(w, h, CTR_BOTTOM_WIDTH, CTR_BOTTOM_HEIGHT, x, y, vw, vh);
+    if (atomic_load(&sBottomForced) || (long)(*vw - w) * CTR_BOTTOM_WIDTH > 5L * *vw
+        || (long)(*vh - h) * CTR_BOTTOM_HEIGHT > 5L * *vh)
+        Fit(w, h, CTR_BOTTOM_WIDTH, CTR_BOTTOM_HEIGHT, x, y, vw, vh);
 }
 
 /*
@@ -2594,20 +2650,7 @@ static void PlaceTop(int w, int h, int *x, int *y, int *vw, int *vh)
 {
     Cover(w, h, TOP_W, TOP_H, x, y, vw, vh);
     if ((long)(*vw - w) * TOP_W > 8L * *vw || (long)(*vh - h) * TOP_H > 8L * *vh)
-    {
-        if ((long)w * TOP_H >= (long)h * TOP_W)
-        {
-            *vh = h;
-            *vw = (int)((long)h * TOP_W / TOP_H);
-        }
-        else
-        {
-            *vw = w;
-            *vh = (int)((long)w * TOP_H / TOP_W);
-        }
-        *x = (w - *vw) / 2;
-        *y = (h - *vh) / 2;
-    }
+        Fit(w, h, TOP_W, TOP_H, x, y, vw, vh);
 }
 
 #ifndef CTR_SHOW_FPS
@@ -3228,7 +3271,7 @@ static bool DrawMenuWindow(int w, int h, float place[4])
 
 static void DrawLookDown(int w, int h, int x, int y, int vw, int vh, bool arrow);
 
-static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
+static void DrawScreen(int screen, GLuint tex, int rotate)
 {
     EGLint w = 0, h = 0;
     int x, y, vw, vh;
@@ -3250,7 +3293,7 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
     if (screen == HOST_SCREEN_TOP)
         PlaceTop(w, h, &x, &y, &vw, &vh);
     else
-        Cover(w, h, pw, ph, &x, &y, &vw, &vh);
+        AndroidVideo_BottomViewport(w, h, &x, &y, &vw, &vh);
     glUseProgram(sProgram);
     glBindVertexArray(sVao);
     glActiveTexture(GL_TEXTURE0);
@@ -3311,7 +3354,7 @@ static void DrawScreen(int screen, GLuint tex, int pw, int ph, int rotate)
     }
 #if CTR_SHOW_FPS
     if (screen == HOST_SCREEN_TOP && CtrSettings_ShowFps())
-        DrawFps(w, h, (float)x, (float)y, (float)vh / (float)ph);
+        DrawFps(w, h, (float)x, (float)y, (float)vh / (float)TOP_H);
 #endif
     eglSwapBuffers(sDpy, sSurf[screen]);
 }
@@ -3336,6 +3379,9 @@ static void Capture(void)
     snprintf(path, sizeof(path), "%s/capture_bottom.rgb565cm", AndroidHost_FilesDir());
     if ((f = fopen(path, "wb")))
     {
+        uint16_t size[2] = {(uint16_t)CTR_BOTTOM_WIDTH, (uint16_t)CTR_BOTTOM_HEIGHT};
+
+        fwrite(size, 2, 2, f);
         fwrite(sBottomOverlay ? sBottomOverlay : sBottom, 2, CTR_BOTTOM_WIDTH * CTR_BOTTOM_HEIGHT, f);
         fclose(f);
     }
@@ -5999,6 +6045,13 @@ void CtrVideo_Present(void)
         {
             glBindTexture(GL_TEXTURE_2D, sBottomTex);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+            if (sBottomTexW != CTR_BOTTOM_WIDTH || sBottomTexH != CTR_BOTTOM_HEIGHT)
+            {
+                sBottomTexW = CTR_BOTTOM_WIDTH;
+                sBottomTexH = CTR_BOTTOM_HEIGHT;
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB565, sBottomTexH, sBottomTexW, 0, GL_RGB,
+                             GL_UNSIGNED_SHORT_5_6_5, NULL);
+            }
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CTR_BOTTOM_HEIGHT, CTR_BOTTOM_WIDTH, GL_RGB,
                             GL_UNSIGNED_SHORT_5_6_5, sBottomOverlay ? sBottomOverlay : sBottom);
             sBottomDirty = false;
@@ -6022,10 +6075,10 @@ void CtrVideo_Present(void)
         /* Up to here: the update and the world's and screens' draws issued. */
         sLatePart[LATE_DRAW] = CtrPlatform_TickMs(screenStart - frameStart) - sLatePart[LATE_UPDATE];
         sPanelShown = sSingle && CtrBottom_PanelShown();
-        DrawScreen(HOST_SCREEN_TOP, topTex, TOP_W, TOP_H, 0);
+        DrawScreen(HOST_SCREEN_TOP, topTex, 0);
         LateSpan(LATE_TOP, screenStart);
         screenStart = svcGetSystemTick();
-        DrawScreen(HOST_SCREEN_BOTTOM, sBottomTex, CTR_BOTTOM_WIDTH, CTR_BOTTOM_HEIGHT, 1);
+        DrawScreen(HOST_SCREEN_BOTTOM, sBottomTex, 1);
         LateSpan(LATE_BOTTOM, screenStart);
     }
     else if (AndroidHost_TakeCaptureRequest())

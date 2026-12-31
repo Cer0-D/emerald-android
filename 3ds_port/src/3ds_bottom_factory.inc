@@ -21,17 +21,17 @@ enum
 
 /* In the single screen's menu window (sMw) the same, closer together. */
 #define FAC_X (sMw ? 6 : 8)
-#define FAC_W (sMw ? 288 : 304)
+#define FAC_W (sMw ? 288 : 304 + LAY_WIDE)
 #define FAC_HEAD_Y (sMw ? HEAD_Y : 14)
 #define FAC_HEAD_H (sMw ? HEAD_H : 26 + VIEW_EX(4))
 #define FAC_MON_Y (sMw ? 38 : 44 + VIEW_EX(6))
-#define FAC_MON_W (sMw ? 94 : 98)
+#define FAC_MON_W (sMw ? 94 : 98 + LAY_WIDE / 3)
 #define FAC_MON_H (sMw ? 68 : 72 + VIEW_EX(14))
-#define FAC_MON_STEP_X (sMw ? 97 : 102)
+#define FAC_MON_STEP_X (sMw ? 97 : 102 + LAY_WIDE / 3)
 #define FAC_MON_STEP_Y (sMw ? 70 : 76 + VIEW_EX(16))
 #define FAC_BUTTON_Y (sMw ? 180 : 200 + VIEW_EX(34))
 #define FAC_BUTTON_H (22 + VIEW_EX(4))
-#define FAC_ASK_X (sMw ? 30 : 40)
+#define FAC_ASK_X (sMw ? 30 : (W - 240) / 2)
 #define FAC_ASK_Y (sMw ? 58 : 70 + VIEW_EX(18))
 
 /* The front picture of a Pokemon: an UNOWN's letter is its own picture. */

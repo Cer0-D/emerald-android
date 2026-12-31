@@ -85,7 +85,7 @@ static void OpenAsked(u8 mode)
                 unsigned scroll = position > offset ? position - offset : 0;
                 /* The native list also has a Close Bag entry and shows up
                  * to eight rows, even when the live list has fewer. */
-                unsigned maxScroll = total + 1 > CTR_BAG_ROWS ? total + 1 - CTR_BAG_ROWS : 0;
+                unsigned maxScroll = total + 1 > LIVE_BAG_ROWS ? total + 1 - LIVE_BAG_ROWS : 0;
 
                 if (scroll > maxScroll)
                     scroll = maxScroll;
@@ -196,7 +196,7 @@ static void LiveBagTap(u8 id)
         sLiveBagPocket = (sLiveBagPocket + (id == HIT_BAG_PREV ? POCKETS_COUNT - 1 : 1)) % POCKETS_COUNT;
         PlaySE(SE_SELECT);
     }
-    else if (id >= HIT_BAG_LIVE_ROW && id < HIT_BAG_LIVE_ROW + CTR_BAG_ROWS)
+    else if (id >= HIT_BAG_LIVE_ROW && id < HIT_BAG_LIVE_ROW + LIVE_BAG_ROWS)
     {
         unsigned row = id - HIT_BAG_LIVE_ROW;
         if (row < sShown.bv.numRows)
@@ -720,7 +720,7 @@ static void TouchReleased(u8 mode)
 
         if (shift == 0)
             return;
-        maxScroll = sShown.bv.total > CTR_BAG_ROWS ? sShown.bv.total - CTR_BAG_ROWS : 0;
+        maxScroll = sShown.bv.total > LIVE_BAG_ROWS ? sShown.bv.total - LIVE_BAG_ROWS : 0;
         scroll = sLiveBagScroll[sLiveBagPocket] + shift;
 
         if (scroll < 0) scroll = 0;
@@ -730,8 +730,8 @@ static void TouchReleased(u8 mode)
             sLiveBagScroll[sLiveBagPocket] = scroll;
             if (sLiveBagCursor[sLiveBagPocket] < scroll)
                 sLiveBagCursor[sLiveBagPocket] = scroll;
-            if (sLiveBagCursor[sLiveBagPocket] >= scroll + CTR_BAG_ROWS)
-                sLiveBagCursor[sLiveBagPocket] = scroll + CTR_BAG_ROWS - 1;
+            if (sLiveBagCursor[sLiveBagPocket] >= scroll + LIVE_BAG_ROWS)
+                sLiveBagCursor[sLiveBagPocket] = scroll + LIVE_BAG_ROWS - 1;
         }
         return;
     }

@@ -347,7 +347,7 @@ static void SetWindowLayout(bool8 in)
         return;
     sMw = in;
 #ifdef PLATFORM_ANDROID
-    gCtrBottomWinX = in ? MW_GAME_X : 40;
+    gCtrBottomWinX = in ? MW_GAME_X : WIN_X_CENTRED;
     gCtrBottomWinScreenY = in ? MW_GAME_Y : CTR_BOTTOM_WIN_Y + CTR_BOTTOM_EXTRA / 2;
 #endif
     sForceRedraw = TRUE;

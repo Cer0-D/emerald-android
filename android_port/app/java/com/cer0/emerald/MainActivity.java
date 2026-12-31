@@ -42,6 +42,9 @@ public class MainActivity extends Activity {
     // No second display: the bottom screen is a window on the top one,
     // shown with START, and its touches come from the top (nativeTouchTop).
     static native void nativeSetSingleScreen(boolean single);
+    // The bottom display's size, which its menus are laid out for; forced
+    // (development): as if it were w x h (AndroidVideo_BottomDisplay).
+    static native void nativeBottomDisplay(int w, int h, boolean forced);
     static native void nativeTouchTop(int action, float x, float y, int w, int h);
     static native void nativeCapture();
     static native void nativeMenu(String name);
@@ -257,9 +260,16 @@ public class MainActivity extends Activity {
         int forced = Languages.isDev(this) ? getIntent().getIntExtra("width", 0) : 0;
         mForceSingle = Languages.isDev(this) && getIntent().getBooleanExtra("single", false);
         if (forced > 0) { topW = forced * 4; topH = 960; }
+        Display bottom = bottomDisplay();
+        if (bottom != null) {
+            android.graphics.Point size = new android.graphics.Point();
+            bottom.getRealSize(size);
+            nativeBottomDisplay(size.x, size.y, false);
+        }
+        forceBottom(getIntent());
+        nativeSetSingleScreen(bottom == null);
         nativeInit(Languages.root(this, code).getAbsolutePath(), Setup.ENGINE_DIR, topW, topH);
         handleIntent(getIntent());
-        nativeSetSingleScreen(bottomDisplay() == null);
         SurfaceView top = new SurfaceView(this);
         top.getHolder().addCallback(new ScreenCallback(SCREEN_TOP));
         // Touches the on-screen controls do not take (or all of them, with a
@@ -332,6 +342,19 @@ public class MainActivity extends Activity {
         // (3ds_bottom_devmenu.inc has the names).
         String menu = mStarted && i != null && Languages.isDev(this) ? i.getStringExtra("menu") : null;
         if (menu != null) nativeMenu(menu);
+        forceBottom(i);
+    }
+
+    /* Development: `--es bottom 1280x960` lays the bottom screen out as on a
+     * display of that size (or shape: 4x3), whole inside this one with black
+     * bars; at launch or while playing, `--es bottom off` to go back. */
+    private void forceBottom(android.content.Intent i) {
+        String s = mStarted && i != null && Languages.isDev(this) ? i.getStringExtra("bottom") : null;
+        if (s == null) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,5})[x:](\\d{1,5})").matcher(s);
+        boolean size = m.matches();
+        nativeBottomDisplay(size ? Integer.parseInt(m.group(1)) : 0, size ? Integer.parseInt(m.group(2)) : 0, true);
+        Log.i(TAG, "bottom screen as " + (size ? s : "the display's own"));
     }
 
     @Override protected void onNewIntent(android.content.Intent i) {

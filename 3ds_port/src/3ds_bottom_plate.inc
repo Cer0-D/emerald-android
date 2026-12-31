@@ -48,6 +48,10 @@ typedef struct
 
 static const Rgb sPlateInk = {22, 28, 38};
 static const Rgb sPlateRing = {248, 104, 48};
+/* The focus ring being drawn: the battle menus' own two on a canvas their art is not for. */
+static Rgb sRingNow = {248, 104, 48};
+/* The faint Poké Ball in the cream end: its centre from the plate's corner, radius, opacity. */
+static struct { float x, y, r, a; } sFaintNow = {13.0f, 16.0f, 12.0f, 0.85f};
 
 /* The normal distribution's integral, Phi(z), at z = i / 16 - 4. */
 #define PHI_STEPS 129
@@ -138,7 +142,7 @@ static inline void Paint(Px *p, Rgbf c, float a)
 static float FaintBall(float dx, float dy, float r)
 {
     float d = sqrtf(dx * dx + dy * dy);
-    float ring = Cover(d - r) - Cover(d - (r - 2.5f));
+    float ring = Cover(d - r) - Cover(d - (r - (r > 13.0f ? r * 0.2f : 2.5f)));
     float band = Clamp01(0.5f - (fabsf(dy) - r * 0.11f)) * Cover(fabsf(dx) - r);
     float disc = Cover(d - r * 0.42f);
     float hole = Cover(d - r * 0.24f);
@@ -158,7 +162,7 @@ static float FaintBall(float dx, float dy, float r)
 static void RenderPlateRows(const PlateSpec *s, u8 *outT, u16 *outC, bool8 oddRow, int j0, int j1)
 {
     static const Rgbf white = {255, 255, 255}, black = {0, 0, 0};
-    const Rgbf base = Fl(s->base), ink = Fl(sPlateInk), ring = Fl(sPlateRing);
+    const Rgbf base = Fl(s->base), ink = Fl(sPlateInk), ring = Fl(sRingNow);
     const Rgbf creamTop = {252, 245, 234}, creamLow = {236, 224, 208}, creamBall = {222, 204, 188};
     const Rgbf shadowColour = {10, 50, 44};
     bool8 pressed = s->state == PLATE_STATE_PRESSED, focus = s->state == PLATE_STATE_FOCUS;
@@ -238,7 +242,7 @@ static void RenderPlateRows(const PlateSpec *s, u8 *outT, u16 *outC, bool8 oddRo
 
                             Paint(&p, white, stripes[k][2] * cov * covI);
                         }
-                        Paint(&p, creamBall, 0.85f * creamCover * FaintBall(u - 13.0f, v - (oy + 16.0f), 12.0f));
+                        Paint(&p, creamBall, sFaintNow.a * creamCover * FaintBall(u - sFaintNow.x, v - (oy + sFaintNow.y), sFaintNow.r));
                     }
                     if (s->head)
                     {
@@ -287,8 +291,9 @@ static void RenderPlateRows(const PlateSpec *s, u8 *outT, u16 *outC, bool8 oddRo
  * kept for it (col), then the kept columns' c and their t, ph each. A
  * column is kept when it differs from the one before it.
  */
-#define PLATE_MAX_W 400
-#define PLATE_MAX_H 300
+/* The largest canvas's whole width and height, with their room. */
+#define PLATE_MAX_W (W_MAX > 380 ? W_MAX + 20 : 400)
+#define PLATE_MAX_H (H_MAX > 280 ? H_MAX + 20 : 300)
 
 static size_t PlateBlockBytes(int pw, int ph, int cols)
 {

@@ -242,6 +242,11 @@ bool8 CtrBottom_NativeMenus(void);
 
 #define W CTR_BOTTOM_WIDTH
 #define H CTR_BOTTOM_HEIGHT
+#define W_MAX CTR_BOTTOM_WIDTH_MAX
+#define H_MAX CTR_BOTTOM_HEIGHT_MAX
+/* The canvas as it is, and the most it takes (Android's changes with the display). */
+#define CANVAS_BYTES ((size_t)W * H * sizeof(u16))
+#define CANVAS_BYTES_MAX ((size_t)W_MAX * H_MAX * sizeof(u16))
 /* The game's picture, 240 wide: centred on the whole screen in a battle. */
 
 #include "3ds_bottom_canvas.inc"
@@ -419,7 +424,7 @@ typedef struct
 } EncRow;
 
 /* The wild list's rows a page. */
-#define ENC_SHOWN (6 + VIEW_EX(2))
+#define ENC_SHOWN min(6 + VIEW_EX(2), ENC_ROWS)
 /* ... and in the menu window: a whole method at once. */
 #define ENC_PAGE_ROWS (sMw ? ENC_ROWS : ENC_SHOWN)
 
@@ -974,14 +979,90 @@ bool8 CtrPlayer_RunAlways(void)
     return CtrSettings_RunAlways();
 }
 
+#ifdef PLATFORM_ANDROID
+/* The canvas for a display w by h: the smallest with its shape and room for
+ * the 3DS's 320x240, to the nearest 4 pixels (what is off is a pixel or so
+ * past its edges); no larger than _MAX, the rest of the display black. */
+void CtrBottom_SizeFor(int w, int h, int *canvasW, int *canvasH)
+{
+    *canvasW = 320;
+    *canvasH = 240;
+    if (w < 1 || h < 1)
+        *canvasH = CTR_BOTTOM_HEIGHT_START;
+    else if ((s64)w * 240 > (s64)h * 320)
+        *canvasW = (int)(((s64)w * 240 + h * 2) / ((s64)h * 4)) * 4;
+    else
+        *canvasH = (int)(((s64)h * 320 + w * 2) / ((s64)w * 4)) * 4;
+    if (*canvasW > CTR_BOTTOM_WIDTH_MAX)
+        *canvasW = CTR_BOTTOM_WIDTH_MAX;
+    if (*canvasH > CTR_BOTTOM_HEIGHT_MAX)
+        *canvasH = CTR_BOTTOM_HEIGHT_MAX;
+}
+
+static void BuildForSize(void)
+{
+    BuildBackgroundCaches();
+    BattleArtSize();
+}
+
+/* Another display's shape: all that is kept at the canvas's size made again. */
+void CtrBottom_SetSize(int w, int h)
+{
+    if (w == W && h == H)
+        return;
+    gCtrBottomW = w;
+    gCtrBottomH = h;
+    sMw = FALSE;        /* SetWindowLayout puts it back */
+    sDst = sCanvas;
+    sOX = sOY = 0;
+    sClipX0 = sClipY0 = 0;
+    sClipX1 = W;
+    sClipY1 = H;
+    gCtrBottomWinX = WIN_X_CENTRED;
+    gCtrBottomWinScreenY = CTR_BOTTOM_WIN_Y + CTR_BOTTOM_EXTRA / 2;
+    sHitCount = 0;
+    sMapCache.valid = FALSE;
+    sMapShotOk = FALSE;
+    /* Their pictures are made for the canvas's size: made again when next drawn. */
+    BlenderFreeArt();
+    ContestFreeArt();
+    sTouch.active = sTouch.dragged = sTouch.bag = FALSE;
+    sTouch.pressed = HIT_NONE;
+    sForceRedraw = TRUE;
+    if (sRes.ready)
+        BuildForSize();
+}
+#endif
+
+#ifdef PLATFORM_ANDROID
+/* The canvas follows the display: at boot, and when another takes its place. */
+static void FollowDisplay(void)
+{
+    int w, h;
+
+    CtrVideo_BottomCanvas(&w, &h);
+    if (w == W && h == H)
+        return;
+    CtrBottom_SetSize(w, h);
+    CtrLog_Write(CTR_LOG_VIDEO, "bottom canvas %dx%d", w, h);
+}
+#endif
+
 void CtrBottom_Init(void)
 {
     uint64_t start = CtrPlatform_Ticks();
 
+#ifdef PLATFORM_ANDROID
+    FollowDisplay();
+#endif
     LoadResources();
     if (sRes.ready)
     {
+#ifdef PLATFORM_ANDROID
+        BuildForSize();
+#else
         BuildBackgroundCaches();
+#endif
         PlateDiskOpen();
     }
     sShown.mode = 0xFF;
@@ -1381,6 +1462,9 @@ void CtrBottom_Frame(void)
 
     if (!sRes.ready)
         return;
+#ifdef PLATFORM_ANDROID
+    FollowDisplay();
+#endif
     /* The plates the SD card's worker has read, into the cache: every frame,
      * before this one draws, so a frame that draws (a whole redraw, a part, an
      * animation's) neither leaves them waiting nor stops the worker, whose

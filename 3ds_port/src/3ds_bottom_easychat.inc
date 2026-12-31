@@ -32,7 +32,7 @@ enum
 /* In the single screen's menu window (sMw) the same, closer together, over
  * the window's foot. */
 #define EC_X (sMw ? 6 : 8)
-#define EC_W (sMw ? 288 : 304)
+#define EC_W (sMw ? 288 : 304 + LAY_WIDE)
 #define EC_PHRASE_Y (sMw ? HEAD_Y : 16)
 #define EC_FOOT_Y (sMw ? 182 : 202 + VIEW_EX(34))
 #define EC_FOOT_H (20 + VIEW_EX(4))
@@ -168,10 +168,10 @@ static void DrawEcGroups(const ViewState *s, int y0)
     /* The ringed one last, over its neighbours: so for all three pages. */
     for (int k = 0; k < count; ++k)
     {
-        int i = (at + 1 + k) % count, x = EC_X + (i & 3) * (sMw ? 73 : 77), y = y0 + (i >> 2) * step;
+        int i = (at + 1 + k) % count, w = (EC_W - 12) / 4, x = EC_X + (i & 3) * (w + 4), y = y0 + (i >> 2) * step;
         bool8 here = i == at;
 
-        EcButton(s, x, y, sMw ? 69 : 73, h, EC_HIT_GROUP + i, sCreamPlate, v->group[i], here);
+        EcButton(s, x, y, w, h, EC_HIT_GROUP + i, sCreamPlate, v->group[i], here);
     }
 }
 
@@ -190,7 +190,7 @@ static void DrawEcAlphabet(const ViewState *s, int y0)
             {
                 /* Seven columns; the first row's last is "others", out to the plates' edge. */
                 bool8 others = c == 6 && r == 0, here = v->keyColumn == c && v->keyRow == r;
-                int x = EC_X + c * (sMw ? 41 : 43), w = others ? EC_X + EC_W - x : sMw ? 37 : 40;
+                int x = EC_X + c * ((sMw ? 41 : 43) + LAY_WIDE / 7), w = others ? EC_X + EC_W - x : (sMw ? 37 : 40) + LAY_WIDE / 7;
 
                 if (here == pass)
                     EcButton(s, x, y0 + r * step, w, h, EC_HIT_LETTER + r * 8 + c, sCreamPlate, tokens[c], here);
@@ -208,7 +208,7 @@ static void EcArrow(int x, int y, int w, bool8 down)
 static void DrawEcWords(const ViewState *s, int y0)
 {
     const struct CtrEasyChatView *v = &s->ec;
-    int cursor = v->wordRow * 2 + v->wordColumn, first = v->first, shown, at, oy, w = sMw ? 162 : 172;
+    int cursor = v->wordRow * 2 + v->wordColumn, first = v->first, shown, at, oy, w = sMw ? 162 : 172 + LAY_WIDE * 3 / 5;
     u8 text[CTR_EC_TEXT];
     int avail = EC_FOOT_Y - 4 - (y0 + EC_BAR_H + 4), most = 24 + VIEW_EX(12), step = avail / 4 > most ? most : avail / 4;
 
@@ -222,7 +222,7 @@ static void DrawEcWords(const ViewState *s, int y0)
         TextIn(v->groupOpen, EC_X, oy, w, EC_BAR_H, &sSmall, 'c', STYLE_WHITE, 3);
     for (int down = 0; down < 2; ++down)
     {
-        int x = EC_X + w + 4 + down * (sMw ? 62 : 64), aw = down ? EC_X + EC_W - x : 60;
+        int x = EC_X + w + 4 + down * ((sMw ? 62 : 64) + LAY_WIDE / 5), aw = down ? EC_X + EC_W - x : 60 + LAY_WIDE / 5;
         u8 hit = down ? EC_HIT_PAGE_DOWN : EC_HIT_PAGE_UP;
 
         oy = Plate(x, y0, aw, EC_BAR_H, sCreamPlate, EcState(s, hit, FALSE));
@@ -231,10 +231,10 @@ static void DrawEcWords(const ViewState *s, int y0)
     }
     for (int k = 0; k < shown; ++k)
     {
-        int i = (at + 1 + k) % shown, x = EC_X + (i % EC_WORD_COLS) * (sMw ? 97 : 102), y = y0 + EC_BAR_H + 4 + (i / EC_WORD_COLS) * step;
+        int i = (at + 1 + k) % shown, ww = (EC_W - 8) / EC_WORD_COLS, x = EC_X + (i % EC_WORD_COLS) * (ww + 4), y = y0 + EC_BAR_H + 4 + (i / EC_WORD_COLS) * step;
 
         CtrEasyChat_WordText(first + i, text);
-        EcButton(s, x, y, sMw ? 93 : 98, step - 3, EC_HIT_WORD + i, sCreamPlate, text, i == at);
+        EcButton(s, x, y, ww, step - 3, EC_HIT_WORD + i, sCreamPlate, text, i == at);
     }
 }
 
@@ -253,8 +253,8 @@ static void DrawEasyChat(const ViewState *s)
 
         if (v->title)
             TextIn(v->title, EC_X, oy + VIEW_EX(5), EC_W, 18, &sNormal, 'c', STYLE_WHITE, 6);
-        EcButton(s, EC_X, EC_FOOT_Y, sMw ? 142 : 146, EC_FOOT_H, EC_HIT_BACK, cream, gText_Cancel5, FALSE);
-        EcButton(s, sMw ? 152 : 158, EC_FOOT_Y, sMw ? 142 : 154, EC_FOOT_H, EC_HIT_MESSAGE, green, gText_Answer, FALSE);
+        EcButton(s, EC_X, EC_FOOT_Y, sMw ? 142 : WW8(8, 146), EC_FOOT_H, EC_HIT_BACK, cream, gText_Cancel5, FALSE);
+        EcButton(s, sMw ? 152 : WX8(158), EC_FOOT_Y, sMw ? 142 : WW8(158, 154), EC_FOOT_H, EC_HIT_MESSAGE, green, gText_Answer, FALSE);
     }
     else if (v->state == CTR_EC_MAIN)
     {
@@ -277,12 +277,12 @@ static void DrawEasyChat(const ViewState *s)
             DrawEcAlphabet(s, y0);
         else
             DrawEcGroups(s, y0);
-        EcButton(s, EC_X, EC_FOOT_Y, sMw ? 81 : 86, EC_FOOT_H, EC_HIT_DELETE, red,
+        EcButton(s, EC_X, EC_FOOT_Y, sMw ? 81 : WW8(8, 86), EC_FOOT_H, EC_HIT_DELETE, red,
                  Ascii(CTR_TEXT("DELETE", "BORRAR", "EFFACER", "CANCELLA", "APAGAR", "LÖSCHEN", "けす")), v->keyColumn == -1 && v->keyRow == 1);
-        EcButton(s, sMw ? 91 : 98, EC_FOOT_Y, sMw ? 81 : 86, EC_FOOT_H, EC_HIT_MODE, cream,
+        EcButton(s, sMw ? 91 : WX8(98), EC_FOOT_Y, sMw ? 81 : WW8(98, 86), EC_FOOT_H, EC_HIT_MODE, cream,
                  v->alphabet ? Ascii(CTR_TEXT("GROUPS", "GRUPOS", "GROUPES", "GRUPPI", "GRUPOS", "GRUPPEN", "グループ"))
                              : Ascii("A-Z"), v->keyColumn == -1 && v->keyRow == 0);
-        EcButton(s, sMw ? 176 : 188, EC_FOOT_Y, sMw ? 118 : 124, EC_FOOT_H, EC_HIT_BACK, green, gText_Cancel2, v->keyColumn == -1 && v->keyRow == 2);
+        EcButton(s, sMw ? 176 : WX8(188), EC_FOOT_Y, sMw ? 118 : WW8(188, 124), EC_FOOT_H, EC_HIT_BACK, green, gText_Cancel2, v->keyColumn == -1 && v->keyRow == 2);
     }
     else if (v->state == CTR_EC_WORDS_PAGE)
     {

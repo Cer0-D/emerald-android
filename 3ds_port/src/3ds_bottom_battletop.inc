@@ -91,7 +91,7 @@ typedef bool8 (*OverlayDraw)(const void *v);
  */
 static bool8 OverlayPicture(OverlayDraw draw, const void *v, u32 *pic, int w, int h)
 {
-    static u16 canvas[W * H];
+    static u16 canvas[W_MAX * H_MAX];
     u16 *dst = sDst;
     int ox = sOX, oy = sOY, cx0 = sClipX0, cy0 = sClipY0, cx1 = sClipX1, cy1 = sClipY1;
     bool8 whole = TRUE;

@@ -57,7 +57,6 @@ enum
 
 void AndroidHost_GetInput(AndroidHostInput *out);
 
-/* Where the 320x240 bottom picture sits in a w x h bottom view (android_video.c). */
 /* The top picture's width for a w x h window (DISPLAY_WIDTH), set before the
  * game starts. */
 void AndroidVideo_ChooseWidth(int w, int h);
@@ -70,6 +69,11 @@ void AndroidVideo_PanelRect(int w, int h, int *x, int *y, int *vw, int *vh);
  * more transparent. Two rectangles - its plates, the one in the other corner -
  * as left, top, right and bottom, parts of the top view; empty: not shown. */
 void AndroidHost_MenuPlaced(const float place[8]);
+/* The bottom display's size, before its window is up; `forced` (development):
+ * the bottom screen as on a display w x h, whatever this one is, whole inside
+ * it with black bars; 0 x 0 forced goes back to the display's own. */
+void AndroidVideo_BottomDisplay(int w, int h, bool forced);
+/* Where the bottom picture sits in a w x h bottom view (android_video.c). */
 void AndroidVideo_BottomViewport(int w, int h, int *x, int *y, int *vw, int *vh);
 void AndroidVideo_WholeTouch(float *x, float *y);
 

@@ -38,6 +38,10 @@ extern unsigned short gDisplayWidth;
  * the top one (CtrBottom_PanelShown), and the PC's boxes are on the top
  * screen as on the GBA. Never on a 3DS. */
 int CtrVideo_SingleScreen(void);
+#ifdef PLATFORM_ANDROID
+/* The bottom canvas's size for the display it is shown on now (CtrBottom_SizeFor). */
+void CtrVideo_BottomCanvas(int *w, int *h);
+#endif
 /*
  * The single screen's start menu (3ds_bottom_startmenu.inc): its picture and
  * the plate beside it (the Safari Balls left), RGBA rows from the top with

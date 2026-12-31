@@ -12,7 +12,7 @@
  * Views draw in content coordinates; sOX moves them (battle menus centre the
  * 240-wide views in the whole screen).
  */
-static u16 sCanvas[W * H] __attribute__((aligned(32)));
+static u16 sCanvas[W_MAX * H_MAX] __attribute__((aligned(32)));
 static u16 *sDst = sCanvas;
 static int sOX;
 /*
@@ -44,6 +44,33 @@ enum { WIN_NUZ_STATUS, WIN_NUZ_SLOT = 3, WIN_NUZ_FALLEN = 9, WIN_NUZ_FAINTED, WI
 /* n of a taller canvas's 40 extra rows (none on the 3DS): how much a view
  * laid out for 240 rows grows, or moves, to use all its room. */
 #define VIEW_EX(n) ((n) * LAY_EXTRA / 40)
+/* The same, no more than on the Thor's canvas - for what gives way there, a
+ * gap or a line's room, which another canvas's rows would take too far - and
+ * the part of it past the Thor's. */
+#define VIEW_LESS(n) ((n) * min(LAY_EXTRA, 40) / 40)
+#define VIEW_PAST(n) (LAY_EXTRA > 40 ? (n) * (LAY_EXTRA - 40) / 40 : 0)
+/* The canvas's columns over the 3DS's 320 that the views have: none in the
+ * window. WX(x) is where column x of a view laid out for 320 goes on a wider
+ * canvas, its edges (4 and 316) as far from the screen's; WW the width there
+ * of what is w wide at x. Both change nothing on a canvas 320 wide. */
+#define LAY_WIDE (sMw ? 0 : CTR_BOTTOM_WIDE)
+#define WX(x) ((x) + ((x) - 4) * LAY_WIDE / 312)
+#define WW(x, w) (WX((x) + (w)) - WX(x))
+/* The same for the views with no dock, whose edges are 8 and 312. */
+#define WX8(x) ((x) + ((x) - 8) * LAY_WIDE / 304)
+#define WW8(x, w) (WX8((x) + (w)) - WX8(x))
+/* A view over the content area's whole width, as Android's bottom screens
+ * have them all: not in the 3DS's frame, nor in the window. VX(n): n more
+ * pixels across there. */
+#ifdef PLATFORM_ANDROID
+#define LAY_FULL (!sMw)
+/* The bag's rows on it: the game's eight on the 3DS's height, ten on the Thor's. */
+#define LIVE_BAG_ROWS min(8 + CTR_BOTTOM_EXTRA / 20, CTR_BAG_ROWS)
+#else
+#define LAY_FULL 0
+#define LIVE_BAG_ROWS CTR_BAG_ROWS
+#endif
+#define VX(n) (LAY_FULL ? (n) : 0)
 
 /* The menu's backdrop; the party menu's background, under a battle without
  * its art; the backdrop with the map's window; with the game's window; and
@@ -59,7 +86,7 @@ static u16 *sCache[CACHE_COUNT];
  * is copied in only for it, and only it is sent to the screen. The whole
  * screen is the default.
  */
-static int sClipX0, sClipY0, sClipX1 = W, sClipY1 = H;
+static int sClipX0, sClipY0, sClipX1 = CTR_BOTTOM_WIDTH_START, sClipY1 = CTR_BOTTOM_HEIGHT_START;
 
 static bool8 ClipIsFull(void)
 {
@@ -71,9 +98,9 @@ static void CopyCache(int which)
     if (ClipIsFull())
     {
         if (sCache[which])
-            memcpy(sCanvas, sCache[which], sizeof(sCanvas));
+            memcpy(sCanvas, sCache[which], CANVAS_BYTES);
         else
-            memset(sCanvas, 0, sizeof(sCanvas));
+            memset(sCanvas, 0, CANVAS_BYTES);
         return;
     }
     /* Whole columns side by side are one run: a single copy (a page of the

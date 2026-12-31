@@ -18,19 +18,19 @@
  * owns everything round it.
  */
 
-/* The header row. */
+/* The header row: a wider canvas's columns go to the title. */
 #define HEAD_Y (sMw ? 11 : 12)
 #define HEAD_H 24
 #define HEAD_Y_X 2
 #define HEAD_Y_W 30
 #define TITLE_X (sMw ? AREA_X : 34)
-#define TITLE_W 118
+#define TITLE_W (118 + LAY_WIDE)
 #define TITLE_GRASS_W 26
-#define REPEL_X 154
+#define REPEL_X (154 + LAY_WIDE)
 #define REPEL_W 46
-#define CLOCK_X (sMw ? AREA_X + AREA_W - CLOCK_W : 202)
+#define CLOCK_X (sMw ? AREA_X + AREA_W - CLOCK_W : 202 + LAY_WIDE)
 #define CLOCK_W 84
-#define RUN_X 288
+#define RUN_X (288 + LAY_WIDE)
 #define RUN_W 30
 /* Without the Repel's plate (REPEL STEPS off) the title takes its room. */
 #define TITLE_WIDE_W (CLOCK_X - 2 - TITLE_X)
@@ -44,7 +44,7 @@
 /* The content area. */
 #define AREA_X (sMw ? 6 : 4)
 #define AREA_Y 38
-#define AREA_W (sMw ? 288 : 312)
+#define AREA_W (sMw ? 288 : 312 + LAY_WIDE)
 #define AREA_H 164
 /*
  * A view's whole room. Views are drawn moved down by half a taller canvas's
@@ -189,10 +189,10 @@ static int DockCount(const ViewState *s)
     return (s->enabled >> SCR_NUZLOCKE) & 1 ? SCR_COUNT : SCR_NUZLOCKE;
 }
 
-/* Button i's left edge and width: n buttons gap 2 apart, centred in 316px. */
+/* Button i's left edge and width: n buttons gap 2 apart, centred, 2px from the sides. */
 static void DockButton(const ViewState *s, int i, int *x, int *w)
 {
-    int n = DockCount(s), bw = (316 - (n - 1) * DOCK_GAP) / n;
+    int n = DockCount(s), bw = (W - 4 - (n - 1) * DOCK_GAP) / n;
 
     *w = bw;
     *x = (W - (n * bw + (n - 1) * DOCK_GAP)) / 2 + i * (bw + DOCK_GAP);
@@ -474,7 +474,8 @@ static void ClockRect(int *x0, int *y0, int *x1, int *y1)
  */
 #define MENU_BAND_Y (DOCK_Y - 8)
 #define MENU_BAND_ROWS (H - MENU_BAND_Y)
-static u16 sMenuBand[W * MENU_BAND_ROWS];
+#define MENU_BAND_ROWS_MAX 44
+static u16 sMenuBand[W_MAX * MENU_BAND_ROWS_MAX];
 
 /* An element's header: id, ink, then x, y, w and h, 16-bit little-endian. */
 static bool8 MenuElem(const u8 *e, int x, int y, int w, int h)
@@ -483,8 +484,21 @@ static bool8 MenuElem(const u8 *e, int x, int y, int w, int h)
         && (e[6] | (e[7] << 8)) == w && (e[8] | (e[9] << 8)) == h;
 }
 
+#ifdef PLATFORM_ANDROID
+#include "3ds_bottom_backdrop.inc"
+#endif
+
 static bool8 LoadMenuBackdrop(u16 *dst)
 {
+#ifdef PLATFORM_ANDROID
+    /* The file has the Thor's size: on another it is drawn here. */
+    if (W != CTR_BOTTOM_WIDTH_START || H != CTR_BOTTOM_HEIGHT_START)
+    {
+        DrawMenuBackdrop(dst, 0, H, TRUE);
+        DrawMenuBackdrop(sMenuBand, MENU_BAND_Y, MENU_BAND_ROWS, FALSE);
+        return TRUE;
+    }
+#endif
     FILE *f = fopen("romfs:/bottom/menu.bin", "rb");
     long size = 0;
     u8 *data = NULL;

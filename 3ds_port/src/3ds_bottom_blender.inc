@@ -25,24 +25,24 @@
  */
 /* In the single screen's menu window (sMw): the same machine, closer together
  * over the window's 300 columns and the rows above its foot. */
-#define BLEND_CX (sMw ? 150 : 160)
+#define BLEND_CX (sMw ? 150 : W / 2)
 #define BLEND_CY (sMw ? 98 : 124 + VIEW_EX(16))
-#define BLEND_R_OUT (54 + VIEW_EX(7))
-#define BLEND_R_IN (40 + VIEW_EX(5))
-#define BLEND_R_DISC (37 + VIEW_EX(5))
+#define BLEND_R_OUT (54 + VIEW_LESS(7))
+#define BLEND_R_IN (40 + VIEW_LESS(5))
+#define BLEND_R_DISC (37 + VIEW_LESS(5))
 #define BLEND_RING (2 * BLEND_R_OUT + 2)
 #define BLEND_RING_X (BLEND_CX - BLEND_R_OUT - 1)
 #define BLEND_RING_Y (BLEND_CY - BLEND_R_OUT - 1)
-#define BLEND_CARD_W (sMw ? 80 : 90 - VIEW_EX(6))           /* ends left of x 93, where the arrows start */
+#define BLEND_CARD_W (sMw ? 80 : 90 - VIEW_LESS(6))           /* ends left of x 93, where the arrows start */
 #define BLEND_CARD_H 72
 #define BLEND_SCORE_Y 31         /* the score symbols' row in a card; their counts under them */
 #define BLEND_SCORE_H 32
-#define BLEND_TUBE_X (sMw ? 102 : 112 - VIEW_EX(10))
-#define BLEND_TUBE_W (96 + VIEW_EX(20))
+#define BLEND_TUBE_X (sMw ? 102 : 112 - VIEW_LESS(10) + LAY_WIDE / 2)
+#define BLEND_TUBE_W (96 + VIEW_LESS(20))
 #define BLEND_TUBE_Y (sMw ? 13 : 4 + VIEW_EX(10))
-#define BLEND_RPM_X (sMw ? 102 : 112 - VIEW_EX(6))
+#define BLEND_RPM_X (sMw ? 102 : 112 - VIEW_LESS(6) + LAY_WIDE / 2)
 #define BLEND_RPM_Y (sMw ? 164 : 184 + VIEW_EX(40))
-#define BLEND_RPM_W (96 + VIEW_EX(12))
+#define BLEND_RPM_W (96 + VIEW_LESS(12))
 #define BLEND_RPM_H (sMw ? 37 : 34 + VIEW_EX(12))
 #define BLEND_BAND_Y (sMw ? 77 : 103 + VIEW_EX(16))
 #define BLEND_BAND_H 42
@@ -51,10 +51,8 @@
 #define BLEND_CLEAR 0x0020      /* a pixel of the machine's picture left out: no colour the game gives */
 
 /* The cards, by arrow: in the screen's corners, clear of the arrows. */
-static const u8 sBlendCards[3][CTR_BLENDER_PLAYERS][2] = {{{2, 2}, {228, 2}, {2, 166}, {228, 166}},
-                                                          {{5, 10}, {215, 10}, {5, 126}, {215, 126}},
-                                                          {{2, 2}, {234, 2}, {2, 206}, {234, 206}}};
-#define sBlendCard sBlendCards[sMw ? 1 : LAY_EXTRA ? 2 : 0]
+#define BLEND_CARD_X(a) ((a) & 1 ? (sMw ? 215 : W - 2 - BLEND_CARD_W) : sMw ? 5 : 2)
+#define BLEND_CARD_Y(a) ((a) & 2 ? (sMw ? 126 : H - 2 - BLEND_CARD_H) : sMw ? 10 : 2)
 /* Where each arrow's zone starts (sArrowHitRangeStart), its middle on the track. */
 static const u8 sBlendZone[CTR_BLENDER_PLAYERS] = {32, 224, 96, 160};
 /* The arrows' flips, as the game's (sAnim_PlayerArrow_*): the picture points up-left. */
@@ -462,7 +460,7 @@ static void BlenderBuildBack(u32 used, int own)
     }
     BlendTubeFrame();
     for (int a = 0; a < CTR_BLENDER_PLAYERS; ++a)
-        BlendPlate(sBlendCard[a][0], sBlendCard[a][1], BLEND_CARD_W, BLEND_CARD_H, !(used & (1u << a)), BLEND_BODY);
+        BlendPlate(BLEND_CARD_X(a), BLEND_CARD_Y(a), BLEND_CARD_W, BLEND_CARD_H, !(used & (1u << a)), BLEND_BODY);
     BlendPlate(BLEND_RPM_X, BLEND_RPM_Y, BLEND_RPM_W, BLEND_RPM_H, FALSE, 0);
     BlendRingPixels(BlendBaseColour, &base);
     ClipPop(saved);
@@ -522,7 +520,7 @@ static bool8 BlendInClip(int x0, int y0, int x1, int y1)
 
 static void DrawBlenderCard(const struct CtrBlenderView *v, int player)
 {
-    int a = v->arrow[player], x = sBlendCard[a][0], y = sBlendCard[a][1];
+    int a = v->arrow[player], x = BLEND_CARD_X(a), y = BLEND_CARD_Y(a);
     bool8 own = player == v->own;
     u8 berry = ItemIdToBerryType(v->items[player]);
 

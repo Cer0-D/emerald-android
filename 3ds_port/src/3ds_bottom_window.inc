@@ -46,7 +46,10 @@
 #define MW_GAME_Y 40
 
 #ifdef PLATFORM_ANDROID
-int gCtrBottomWinX = 40, gCtrBottomWinScreenY = CTR_BOTTOM_WIN_Y + CTR_BOTTOM_EXTRA / 2;
+int gCtrBottomW = CTR_BOTTOM_WIDTH_START, gCtrBottomH = CTR_BOTTOM_HEIGHT_START;
+/* The game's picture on the bottom screen: in its middle. */
+#define WIN_X_CENTRED ((W - 240) / 2)
+int gCtrBottomWinX = 40, gCtrBottomWinScreenY = CTR_BOTTOM_WIN_Y + (CTR_BOTTOM_HEIGHT_START - 240) / 2;
 #endif
 
 /* The window's inside, romfs/bottom/window.bin (scripts/gen_menu_art.py
@@ -61,12 +64,12 @@ static void BuildWindowCaches(void)
     static u16 column[MW_IN_H];
 
     if (!dst)
-        dst = sCache[CACHE_WINDOW] = malloc(sizeof(sCanvas));
+        dst = sCache[CACHE_WINDOW] = malloc(CANVAS_BYTES_MAX);
     if (!sCache[CACHE_WINDOW_GAME])
-        sCache[CACHE_WINDOW_GAME] = malloc(sizeof(sCanvas));
+        sCache[CACHE_WINDOW_GAME] = malloc(CANVAS_BYTES_MAX);
     if (!dst)
         return;
-    memcpy(dst, sCache[CACHE_MENU], sizeof(sCanvas));
+    memcpy(dst, sCache[CACHE_MENU], CANVAS_BYTES);
     f = fopen("romfs:/bottom/window.bin", "rb");
     if (f)
     {
@@ -89,7 +92,7 @@ static void BuildWindowCaches(void)
     }
     if (sCache[CACHE_WINDOW_GAME])
     {
-        memcpy(sCache[CACHE_WINDOW_GAME], dst, sizeof(sCanvas));
+        memcpy(sCache[CACHE_WINDOW_GAME], dst, CANVAS_BYTES);
         sDst = sCache[CACHE_WINDOW_GAME];
         DrawChamferFrame(MW_GAME_X - 2, MW_GAME_Y - 2, 240 + 4, 160 + 4, 4, 2);
         FillRect(MW_GAME_X, MW_GAME_Y, 240, 160, 0);

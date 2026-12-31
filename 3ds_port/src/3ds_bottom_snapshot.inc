@@ -295,21 +295,21 @@ static void SnapshotLiveBag(ViewState *s)
         for (unsigned slot = 0; slot < items->capacity; ++slot)
             if (items->itemSlots[slot].itemId != ITEM_NONE)
                 occupied[total++] = slot;
-    maxScroll = total > CTR_BAG_ROWS ? total - CTR_BAG_ROWS : 0;
+    maxScroll = total > LIVE_BAG_ROWS ? total - LIVE_BAG_ROWS : 0;
     selected = total && sLiveBagCursor[pocket] < total ? sLiveBagCursor[pocket] : 0;
     scroll = sLiveBagScroll[pocket];
     if (scroll > maxScroll)
         scroll = maxScroll;
     if (selected < scroll)
         scroll = selected;
-    if (total && selected >= scroll + CTR_BAG_ROWS)
-        scroll = selected - CTR_BAG_ROWS + 1;
+    if (total && selected >= scroll + LIVE_BAG_ROWS)
+        scroll = selected - LIVE_BAG_ROWS + 1;
     sLiveBagCursor[pocket] = selected;
     sLiveBagScroll[pocket] = scroll;
 
     v->scroll = scroll;
     v->total = total;
-    v->numRows = total - scroll < CTR_BAG_ROWS ? total - scroll : CTR_BAG_ROWS;
+    v->numRows = total - scroll < LIVE_BAG_ROWS ? total - scroll : LIVE_BAG_ROWS;
     v->cursor = selected - scroll;
     v->swapRow = -1;
     v->item = ITEM_NONE;

@@ -182,6 +182,11 @@ TOP_CLIPS = {"top_fight_f": 80, "top_fight_w": 81}
 TOP_ICONS = {"bag": (84, "top_bag", -18, 6, 15), "run": (85, "top_run", -22, 5, 18), "near": (86, "top_mon", -19, 6, 15),
              "block": (87, "top_bag", -18, 6, 15)}
 ID_TOP_MON = 88
+# The bottom row's icons again for the 3DS's lower plates (its SHAPES and
+# ICON_AT): what a canvas lower than the Thor's draws, its plates made at run
+# time (BattleArtSize).
+LOW_ICONS = {"bag": 92, "run": 93, "near": 94, "block": 95}
+LOW_SHAPE = (0, 100, 72, 7, 24, 0.36, 0)
 THOR_ICON_AT = {"bag": (-57, 9, 46), "run": (-63, 9, 54), "near": (-56, 7, 46), "block": (-56, 10, 44)}
 
 
@@ -450,6 +455,7 @@ def block_icon(pic, x, y, s, T, clip):
 
 ICON_AT = {"bag": (bag_icon, -47, 7, 38), "run": (runner_icon, -52, 7, 44), "near": (steps_icon, -46, 6, 38),
            "block": (block_icon, -46, 8, 36)}
+LOW_ICON_AT = dict(ICON_AT)
 
 
 def party_ball(pic, cx, cy, state, T, r=5.5):
@@ -554,14 +560,19 @@ def build():
         px = [(a[i, j], 0, 0, (0, 0, 0)) for j in range(pic.h) for i in range(pic.w)]
         parts.append(element(eid, px, pic.w, pic.h, ml, mt, alpha_only=True))
     # the bottom row's icons, over the plate's colour area
-    _, bw, bh, *_ = SHAPES["bottom"]
-    for name, eid in ICONS.items():
-        fn, dx, dy, s = ICON_AT[name]
+    rows = [("bottom", ICONS, ICON_AT)]
+    if "top_mon" in SHAPES:
+        SHAPES["low"] = LOW_SHAPE
+        rows.append(("low", LOW_ICONS, LOW_ICON_AT))
+    for under, ids, at in rows:
+        _, bw, bh, *_ = SHAPES[under]
+        for name, eid in ids.items():
+            fn, dx, dy, s = at[name]
 
-        def draw(pic, base, F, fn=fn, dx=dx, dy=dy, s=s):
-            colour, _, _ = plate(pic, ml, mt, "bottom", "normal", base, F, paint=False)
-            fn(pic, ml + bw + dx, mt + dy, s, tones(base), colour)
-        parts.append(element(eid, decompose(draw, (bw + ml + mr, bh + mt + mb)), bw + ml + mr, bh + mt + mb, ml, mt))
+            def draw(pic, base, F, fn=fn, under=under, bw=bw, dx=dx, dy=dy, s=s):
+                colour, _, _ = plate(pic, ml, mt, under, "normal", base, F, paint=False)
+                fn(pic, ml + bw + dx, mt + dy, s, tones(base), colour)
+            parts.append(element(eid, decompose(draw, (bw + ml + mr, bh + mt + mb)), bw + ml + mr, bh + mt + mb, ml, mt))
     if "top_mon" in SHAPES:
         for name, (eid, under, dx, dy, s) in TOP_ICONS.items():
             fn = ICON_AT[name][0]

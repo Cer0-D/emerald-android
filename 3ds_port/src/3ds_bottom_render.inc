@@ -13,11 +13,11 @@ static void BuildBackgroundCaches(void)
      * art keeps the party menu's background. */
     LoadMenuBackdrop(sCache[CACHE_MENU]);
     sDst = sCache[CACHE_WIDE];
-    DrawPartyBackground(W / 8, H / 8);
+    DrawPartyBackground((W + 7) / 8, (H + 7) / 8);
     BuildMapCache(FALSE, 0, 0);
     if (sCache[CACHE_GAME])
     {
-        memcpy(sCache[CACHE_GAME], sCache[CACHE_MENU], sizeof(sCanvas));
+        memcpy(sCache[CACHE_GAME], sCache[CACHE_MENU], CANVAS_BYTES);
         sDst = sCache[CACHE_GAME];
         sOY = CTR_BOTTOM_EXTRA / 2;
         DrawChamferFrame(GAME_WIN_X, GAME_WIN_Y, GAME_WIN_W, GAME_WIN_H, 4, 2);
@@ -181,7 +181,7 @@ static struct
 {
     bool8 valid;
     ViewState state;
-    u16 canvas[W * H];
+    u16 canvas[W_MAX * H_MAX];
     Hit hits[ARRAY_COUNT(sHits)];
     u8 hitCount;
 } sMapCache;
@@ -204,7 +204,7 @@ static void MapCacheTake(void)
     if (!sMapShotOk || !MapCacheable(&sShown) || sRefineLabels || sForceRedraw)
         return;
     sMapCache.state = sShown;
-    memcpy(sMapCache.canvas, sCanvas, sizeof(sCanvas));
+    memcpy(sMapCache.canvas, sCanvas, CANVAS_BYTES);
     memcpy(sMapCache.hits, sHits, sizeof(sHits));
     sMapCache.hitCount = sHitCount;
     sMapCache.valid = TRUE;
@@ -230,7 +230,7 @@ static void Render(const ViewState *s)
     if (cacheable && sMapCache.valid && memcmp(&sMapCache.state, s, sizeof(*s)) == 0)
     {
 #ifdef CTR_BOTTOM_CACHE_AUDIT
-        static u16 kept[W * H];
+        static u16 kept[W_MAX * H_MAX];
         static Hit keptHits[ARRAY_COUNT(sHits)];
         u8 keptCount = sMapCache.hitCount;
         static unsigned hits;
@@ -246,7 +246,7 @@ static void Render(const ViewState *s)
             CtrLog_Write(CTR_LOG_VIDEO, "bottom map cache: same as a redraw (%u)", ++hits);
         return;
 #else
-        memcpy(sCanvas, sMapCache.canvas, sizeof(sCanvas));
+        memcpy(sCanvas, sMapCache.canvas, CANVAS_BYTES);
         memcpy(sHits, sMapCache.hits, sizeof(sHits));
         sHitCount = sMapCache.hitCount;
         sDst = sCanvas;
@@ -312,7 +312,7 @@ static void Render(const ViewState *s)
     }
     else if (s->mode == MODE_OFF)
     {
-        memset(sCanvas, 0, sizeof(sCanvas));
+        memset(sCanvas, 0, CANVAS_BYTES);
         phase[1] = CtrPlatform_Ticks();
         if (s->title)
             DrawTitleCredit();

@@ -38,17 +38,19 @@ _Static_assert(CTR_NAMING_ROWS * NAME_KEY_COLS <= HIT_NAME_TAB, "naming key hits
 #define NAME_PORTRAIT_W NAME_BY(70, 76)
 #define NAME_PORTRAIT_H NAME_BY(82, 76 + VIEW_EX(10))
 #define NAME_TITLE_X NAME_BY(AREA_X, 90)
-#define NAME_TITLE_W NAME_BY(212, 222)
+#define NAME_TITLE_W NAME_BY(212, 222 + LAY_WIDE)
 #define NAME_TITLE_H NAME_BY(HEAD_H, 26 + VIEW_EX(2))
 #define NAME_ENTRY_Y (NAME_PORTRAIT_Y + NAME_TITLE_H + NAME_BY(4, 6))
 #define NAME_ENTRY_H NAME_BY(32, NAME_PORTRAIT_Y + NAME_PORTRAIT_H - NAME_ENTRY_Y)
 #define NAME_TABS_X NAME_BY(AREA_X, 8)
-#define NAME_TABS_W NAME_BY(212, 304)
+#define NAME_TABS_W NAME_BY(212, 304 + LAY_WIDE)
 #define NAME_TABS_Y NAME_BY(75, NAME_PORTRAIT_Y + NAME_PORTRAIT_H + 6)
 #define NAME_TABS_H NAME_BY(18, 18 + VIEW_EX(4))
 #define NAME_KEYS_Y (NAME_TABS_Y + NAME_TABS_H + NAME_BY(5, 5 + VIEW_EX(1)))
 /* The keys are squares, as far apart across as down: this size, or what fits
- * the room when a page has more than eight across. */
+ * the room when a page has more than eight across. A wider canvas has no more
+ * rows for larger squares: its keys are wider than tall, by up to a half. */
+#define NAME_KEY_MORE min(LAY_WIDE / 9, NAME_KEY_S / 2)
 #define NAME_KEY_S NAME_BY(23, 23 + VIEW_EX(5))
 #define NAME_KEY_GAP NAME_BY(4, 3 + VIEW_EX(1))
 #define NAME_KEYS_H (CTR_NAMING_ROWS * (NAME_KEY_S + NAME_KEY_GAP) - NAME_KEY_GAP)
@@ -57,12 +59,12 @@ _Static_assert(CTR_NAMING_ROWS * NAME_KEY_COLS <= HIT_NAME_TAB, "naming key hits
 #define DOCKLESS_FOOT_H 16
 #define NAME_FOOT_H (16 - VIEW_EX(8))
 #define NAME_KEYS_X NAME_BY(AREA_X, 8)
-#define NAME_KEYS_W NAME_BY(212, 252)
-#define NAME_BUTTONS_X NAME_BY(NAME_PORTRAIT_X, 266)
-#define NAME_BUTTONS_W NAME_BY(NAME_PORTRAIT_W, 46)
+#define NAME_KEYS_W NAME_BY(212, 252 + LAY_WIDE * 3 / 4)
+#define NAME_BUTTONS_X NAME_BY(NAME_PORTRAIT_X, 266 + LAY_WIDE * 3 / 4)
+#define NAME_BUTTONS_W NAME_BY(NAME_PORTRAIT_W, 312 + LAY_WIDE - NAME_BUTTONS_X)
 #define NAME_BUTTON_H ((NAME_KEYS_H - NAME_KEY_GAP) / 2)
 #define NAME_MSG_X NAME_BY(AREA_X, 8)
-#define NAME_MSG_W NAME_BY(AREA_W, 304)
+#define NAME_MSG_W NAME_BY(AREA_W, 304 + LAY_WIDE)
 /* The line under a character, from the entry's foot. */
 #define NAME_LINE_UP NAME_BY(9, 14)
 
@@ -182,8 +184,8 @@ static void DrawNameEntry(const ViewState *s, bool8 hit)
     int cw = (NAME_TITLE_W - 16) / (max ? max : 1), x0;
     u16 line = PackRgb(150, 140, 126), caret = PackRgb(255, 120, 40);
 
-    if (cw > 26)
-        cw = 26;
+    if (cw > 26 + LAY_WIDE / 16)
+        cw = 26 + LAY_WIDE / 16;
     x0 = NAME_TITLE_X + (NAME_TITLE_W - cw * max) / 2;
     for (int i = 0; i < max; ++i)
     {
@@ -243,8 +245,8 @@ static void DrawNameKeys(const ViewState *s, bool8 live, bool8 hit)
     struct CtrNamingKeys keys;
     int h, y0;
 
-    CtrNaming_LayoutKeys(v->spacer, 0, cols, NAME_KEYS_X, NAME_KEYS_W, kana ? 2 : NAME_KEY_GAP, NAME_KEY_S, &keys);
-    h = kana ? NAME_KEY_S : keys.width;
+    CtrNaming_LayoutKeys(v->spacer, 0, cols, NAME_KEYS_X, NAME_KEYS_W, kana ? 2 : NAME_KEY_GAP, NAME_KEY_S + NAME_KEY_MORE, &keys);
+    h = kana ? NAME_KEY_S : min(keys.width, NAME_KEY_S);
     y0 = NAME_KEYS_Y + (NAME_KEYS_H - (CTR_NAMING_ROWS * (h + NAME_KEY_GAP) - NAME_KEY_GAP)) / 2;
     for (int r = 0; r < CTR_NAMING_ROWS; ++r)
     {

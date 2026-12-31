@@ -11,7 +11,7 @@
 #define CONTEST_HEAD_H (34 + VIEW_EX(4))
 /* Closer together in the menu window (3ds_bottom_contestwin.inc). */
 #define CONTEST_MOVE_Y (sMw ? 52 : 56 + VIEW_EX(4))
-#define CONTEST_MOVE_W (sMw ? 142 : 150)
+#define CONTEST_MOVE_W (sMw ? 142 : 150 + LAY_WIDE / 2)
 #define CONTEST_MOVE_H (44 + VIEW_EX(8))
 #define CONTEST_MOVE_STEP_Y (sMw ? 48 : 50 + VIEW_EX(8))
 #define CONTEST_DESC_Y (158 + VIEW_EX(20))
@@ -108,7 +108,7 @@ static int ContestLighter(int v)
  */
 static int ContestMoveX(int i)
 {
-    return sMw ? 6 + (i & 1) * 146 : 8 + (i & 1) * 154;
+    return sMw ? 6 + (i & 1) * 146 : 8 + (i & 1) * (154 + LAY_WIDE / 2);
 }
 
 static int ContestMoveY(int i)
@@ -128,13 +128,13 @@ static int ContestChoicePlate(u8 which, u8 state)
     switch (which)
     {
     case CONTEST_PLATE_HEAD:
-        return Plate(8, CONTEST_HEAD_Y, 304, CONTEST_HEAD_H, sEmerald, state);
+        return Plate(8, CONTEST_HEAD_Y, 304 + LAY_WIDE, CONTEST_HEAD_H, sEmerald, state);
     case CONTEST_PLATE_DESC:
-        return Plate(8, CONTEST_DESC_Y, 304, CONTEST_DESC_H, sCreamPlate, state);
+        return Plate(8, CONTEST_DESC_Y, 304 + LAY_WIDE, CONTEST_DESC_H, sCreamPlate, state);
     case CONTEST_PLATE_CANCEL:
-        return Plate(8, CONTEST_BTN_Y, 90, CONTEST_BTN_H, sCreamPlate, state);
+        return Plate(8, CONTEST_BTN_Y, WW8(8, 90), CONTEST_BTN_H, sCreamPlate, state);
     default:
-        return Plate(104, CONTEST_BTN_Y, 208, CONTEST_BTN_H, sEmerald, state);
+        return Plate(WX8(104), CONTEST_BTN_Y, WW8(104, 208), CONTEST_BTN_H, sEmerald, state);
     }
 }
 
@@ -211,23 +211,23 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
     ConvertIntToDecimalStringN(label, v->round, STR_CONV_MODE_LEFT_ALIGN, 1);
     StringAppend(label, Ascii("/"));
     ConvertIntToDecimalStringN(label + StringLength(label), v->rounds, STR_CONV_MODE_LEFT_ALIGN, 1);
-    TextIn(label, 240, oy + 2, 64, 28 + VIEW_EX(4), &sNormal, 'r', STYLE_WHITE, 0);
+    TextIn(label, 240 + LAY_WIDE, oy + 2, 64, 28 + VIEW_EX(4), &sNormal, 'r', STYLE_WHITE, 0);
 
     for (int i = 0; i < v->count; ++i)
         DrawContestMove(s, v, i);
 
     /* What the chosen one does. */
     oy = ContestChoicePlate(CONTEST_PLATE_DESC, PLATE_STATE_NORMAL);
-    TextLines(v->effect, 18, oy + 4 + VIEW_EX(4), 284, 12, 2, &sSmall, STYLE_INK, TRUE);
+    TextLines(v->effect, 18, oy + 4 + VIEW_EX(4), 284 + LAY_WIDE, 12, 2, &sSmall, STYLE_INK, TRUE);
 
     oy = ContestChoicePlate(CONTEST_PLATE_CANCEL, s->pressed == HIT_CANCEL ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-    TextIn(gText_Cancel2, 8, oy, 90, CONTEST_BTN_H, &sNormal, 'c', STYLE_INK, 4);
-    AddHit(8, CONTEST_BTN_Y, 90, CONTEST_BTN_H, HIT_CANCEL);
+    TextIn(gText_Cancel2, 8, oy, WW8(8, 90), CONTEST_BTN_H, &sNormal, 'c', STYLE_INK, 4);
+    AddHit(8, CONTEST_BTN_Y, WW8(8, 90), CONTEST_BTN_H, HIT_CANCEL);
     oy = ContestChoicePlate(CONTEST_PLATE_OK, s->pressed == HIT_OK ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
     StringCopy(label, Ascii(CTR_TEXT("USE ", "USAR ", "UTILISER ", "USA ", "USAR ", "EINSETZEN: ", "つかう: ")));
     StringAppend(label, gMoveNames[v->moves[v->selected]]);
-    TextIn(label, 104, oy, 208, CONTEST_BTN_H, &sNormal, 'c', STYLE_WHITE, 4);
-    AddHit(104, CONTEST_BTN_Y, 208, CONTEST_BTN_H, HIT_OK);
+    TextIn(label, WX8(104), oy, WW8(104, 208), CONTEST_BTN_H, &sNormal, 'c', STYLE_WHITE, 4);
+    AddHit(WX8(104), CONTEST_BTN_Y, WW8(104, 208), CONTEST_BTN_H, HIT_OK);
     /* The strip the boxes have, under the choice too. */
     if (s->cb.state)
         DrawContestStrip(s);
@@ -255,7 +255,7 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
  * nothing moves.
  */
 #define CB_X 8
-#define CB_W 304
+#define CB_W (304 + LAY_WIDE)
 #define CB_H (44 + VIEW_EX(10))
 #define CB_Y0 17
 #define CB_STEP (52 + VIEW_EX(9))
@@ -268,19 +268,19 @@ static void DrawContestMoves(const ViewState *s, const struct CtrContestView *v)
 #define CB_HEARTS_X 46
 #define CB_HEARTS_Y (19 + VIEW_EX(5))
 #define CB_HEART_STEP 9
-#define CB_STARS_RIGHT 247
-#define CB_SYMBOL_X 254
+#define CB_STARS_RIGHT (247 + LAY_WIDE)
+#define CB_SYMBOL_X (254 + LAY_WIDE)
 #define CB_SYMBOL_Y (15 + VIEW_EX(5))
 #define CB_TRACK_X0 46
-#define CB_TRACK_X1 230
+#define CB_TRACK_X1 (230 + LAY_WIDE)
 #define CB_TRACK_Y (33 + VIEW_EX(7))
-#define CB_BADGE_X 226
+#define CB_BADGE_X (226 + LAY_WIDE)
 #define CB_BADGE_Y (5 + VIEW_EX(3))
 #define CB_BADGE_FROM 80
 /* The curtain: the whole screen, strip included. Its emblem (4 x 4 tiles) in the middle. */
 #define CONTEST_CURTAIN_H H
-#define CB_CURTAIN_COLS (W / 8)
-#define CB_CURTAIN_ROWS (CONTEST_CURTAIN_H / 8)
+#define CB_CURTAIN_COLS ((W + 7) / 8)
+#define CB_CURTAIN_ROWS ((CONTEST_CURTAIN_H + 7) / 8)
 #define CB_EMBLEM_ROW ((CB_CURTAIN_ROWS - 2 - 4) / 2)
 /* A pixel of the curtain left out (its soft edges): never an RGB565 the
  * game's colours give (Rgb565 repeats green's top bit at its bottom). */

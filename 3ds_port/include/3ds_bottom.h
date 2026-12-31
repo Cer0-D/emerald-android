@@ -14,14 +14,37 @@
  * only when what it shows changes. There is no GPU pass, no texture and no
  * VRAM: on an Old 3DS the compositor and the voxel overworld need all of it.
  */
-#define CTR_BOTTOM_WIDTH 320
 #ifdef PLATFORM_ANDROID
-/* The Ayn Thor's bottom display is 1240x1080: 320x280 covers it. */
-#define CTR_BOTTOM_HEIGHT 280
+/*
+ * As large as the second display's shape asks for (CtrBottom_SizeFor): never
+ * less than the 3DS's 320x240, wider or taller than it, so a pixel is square
+ * on any screen. 320x280 on the Ayn Thor's 1240x1080, 320x240 on a 4:3
+ * display, 428x240 on a 16:9 one. A display past the largest canvas (_MAX)
+ * has black bars. It changes between frames, with the display
+ * (CtrBottom_SetSize); a single screen's menu window is laid out on 320x280.
+ */
+extern int gCtrBottomW, gCtrBottomH;
+#define CTR_BOTTOM_WIDTH gCtrBottomW
+#define CTR_BOTTOM_HEIGHT gCtrBottomH
+#define CTR_BOTTOM_WIDTH_MAX 560
+#define CTR_BOTTOM_HEIGHT_MAX 400
+#define CTR_BOTTOM_WIDTH_START 320
+#define CTR_BOTTOM_HEIGHT_START 280
+/* The canvas for a display of w x h pixels. */
+void CtrBottom_SizeFor(int w, int h, int *canvasW, int *canvasH);
+/* On the game's thread, between frames. */
+void CtrBottom_SetSize(int w, int h);
 #else
+#define CTR_BOTTOM_WIDTH 320
 #define CTR_BOTTOM_HEIGHT 240
+#define CTR_BOTTOM_WIDTH_MAX CTR_BOTTOM_WIDTH
+#define CTR_BOTTOM_HEIGHT_MAX CTR_BOTTOM_HEIGHT
+#define CTR_BOTTOM_WIDTH_START CTR_BOTTOM_WIDTH
+#define CTR_BOTTOM_HEIGHT_START CTR_BOTTOM_HEIGHT
 #endif
-/* Rows over the 3DS's 240: the views laid out for 240 sit centred in them. */
+/* Columns and rows over the 3DS's 320x240: the views spread over them, those
+ * that keep to 240 rows centred. */
+#define CTR_BOTTOM_WIDE (CTR_BOTTOM_WIDTH - 320)
 #define CTR_BOTTOM_EXTRA (CTR_BOTTOM_HEIGHT - 240)
 
 /* Native side (libctru): copy columns [x0, x1) of the canvas to the screen. */

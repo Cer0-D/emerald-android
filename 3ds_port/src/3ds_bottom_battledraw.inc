@@ -92,9 +92,10 @@ static void ActionRowBody(const ViewState *s, int k)
         for (int b = 0; b < PARTY_SIZE; ++b)
             DrawBta(BTA_PARTY_OK + s->partyBalls[b], x + ROW_BALLS_X + b * 14, oy + ROW_BALLS_Y, hues[k], hues[k]);
     else if (s->safari)
-        DrawBta(k == 0 ? BTA_ICON_BLOCK : k == 1 ? BTA_ICON_NEAR : BTA_ICON_RUN, x, oy, hues[k], hues[k]);
+        DrawBta(ROW_ICON(k == 0 ? BTA_ICON_BLOCK : k == 1 ? BTA_ICON_NEAR : BTA_ICON_RUN), x + ROW_ICON_DX, oy + ROW_ICON_DY,
+                hues[k], hues[k]);
     else
-        DrawBta(k == 0 ? BTA_ICON_BAG : BTA_ICON_RUN, x, oy, hues[k], hues[k]);
+        DrawBta(ROW_ICON(k == 0 ? BTA_ICON_BAG : BTA_ICON_RUN), x + ROW_ICON_DX, oy + ROW_ICON_DY, hues[k], hues[k]);
     DrawSmoothStr(&sNormal, label, x + 9, oy + ROW_H - 28, 6, PLATE_DARK(hues[k]), sCream, NULL);
 }
 

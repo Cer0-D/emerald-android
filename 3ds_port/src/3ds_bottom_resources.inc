@@ -310,7 +310,7 @@ static void LoadResources(void)
     BuildRayquaza();
 
     for (int i = 0; i < CACHE_BATTLE; ++i)
-        sCache[i] = malloc(sizeof(sCanvas));
+        sCache[i] = malloc(CANVAS_BYTES_MAX);
     sRes.ready = sRes.partyTiles && sCache[CACHE_MENU] && sCache[CACHE_WIDE];
     if (!sRes.ready)
         CtrLog_Write(CTR_LOG_ERROR, "bottom: party menu graphics or canvas caches missing, screen stays off");

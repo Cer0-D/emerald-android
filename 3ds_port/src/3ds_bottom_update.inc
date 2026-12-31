@@ -24,8 +24,8 @@
 
 #include "android_update.h"
 
-#define UPD_X 16
-#define UPD_W (W - 2 * UPD_X)
+#define UPD_W (320 - 2 * 16)
+#define UPD_X ((W - UPD_W) / 2)
 #define UPD_H 164
 #define UPD_Y ((H - UPD_H) / 2)
 #define UPD_TITLE_H 20
@@ -40,7 +40,7 @@
 
 enum { UPD_BUTTON_NONE = -1, UPD_BUTTON_LEFT, UPD_BUTTON_RIGHT };
 
-static u16 sUpdCanvas[W * H] __attribute__((aligned(32)));
+static u16 sUpdCanvas[W_MAX * H_MAX] __attribute__((aligned(32)));
 static CtrUpdateView sUpd;
 static u8 sUpdSel;           /* the marked button: UPD_BUTTON_LEFT or _RIGHT */
 static s8 sUpdPress = UPD_BUTTON_NONE;

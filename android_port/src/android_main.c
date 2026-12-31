@@ -282,6 +282,12 @@ JNIEXPORT void JNICALL FN(nativeTouch)(JNIEnv *env, jclass cls, jint action, jfl
     pthread_mutex_unlock(&sLock);
 }
 
+JNIEXPORT void JNICALL FN(nativeBottomDisplay)(JNIEnv *env, jclass cls, jint w, jint h, jboolean forced)
+{
+    (void)env; (void)cls;
+    AndroidVideo_BottomDisplay(w, h, forced);
+}
+
 JNIEXPORT void JNICALL FN(nativeSetSingleScreen)(JNIEnv *env, jclass cls, jboolean single)
 {
     (void)env; (void)cls;
@@ -375,6 +381,7 @@ JNIEXPORT jint AndroidMain_OnLoad(JavaVM *vm, JNIEnv *env)
         {"nativeInit", "(Ljava/lang/String;Ljava/lang/String;II)V", (void *)FN(nativeInit)},
         {"nativeSurface", "(ILjava/lang/Object;)V", (void *)FN(nativeSurface)},
         {"nativeSetSingleScreen", "(Z)V", (void *)FN(nativeSetSingleScreen)},
+        {"nativeBottomDisplay", "(IIZ)V", (void *)FN(nativeBottomDisplay)},
         {"nativeTouchTop", "(IFFII)V", (void *)FN(nativeTouchTop)},
         {"nativeKey", "(IZ)V", (void *)FN(nativeKey)},
         {"nativeAxis", "(FF)V", (void *)FN(nativeAxis)},

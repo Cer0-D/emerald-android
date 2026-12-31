@@ -22,17 +22,22 @@ enum
 
 /* On a taller canvas the keys are square and as far apart across as down. */
 #define CHAT_LOG_Y (16 - VIEW_EX(22))
-#define CHAT_LOG_H (52 - VIEW_EX(2))
-#define CHAT_ENTRY_Y (72 - VIEW_EX(25))
+#define CHAT_LOG_H (52 - VIEW_LESS(2) + VIEW_PAST(3))
+#define CHAT_ENTRY_Y (CHAT_LOG_Y + CHAT_LOG_H + 4 - VIEW_LESS(1))
 #define CHAT_ENTRY_H 22
-#define CHAT_TABS_Y (98 - VIEW_EX(26))
-#define CHAT_KEYS_Y (120 - VIEW_EX(27))
-#define CHAT_KEY_H (18 + VIEW_EX(10))
-#define CHAT_KEY_GAP (3 - VIEW_EX(1))
-#define CHAT_KEY_W 28
+#define CHAT_TABS_Y (CHAT_ENTRY_Y + CHAT_ENTRY_H + 4 - VIEW_LESS(1))
+#define CHAT_KEYS_Y (CHAT_TABS_Y + 22 - VIEW_LESS(1))
+#define CHAT_KEY_H (18 + VIEW_LESS(10) + VIEW_PAST(7))
+#define CHAT_KEY_GAP (3 - VIEW_LESS(1))
+#define CHAT_KEY_W (28 + LAY_WIDE / 12)
 #define CHAT_KEY_GAP_X 2
-#define CHAT_GROUP_GAP (6 - VIEW_EX(4))
-#define CHAT_DIALOG_H (102 + VIEW_EX(48))
+#define CHAT_GROUP_GAP (6 - VIEW_LESS(4))
+#define CHAT_DIALOG_H (102 + VIEW_LESS(48) + VIEW_PAST(35))
+/* Across: from 8 to 8 off the other side; what the text leaves the three buttons. */
+#define CHAT_W (304 + LAY_WIDE)
+#define CHAT_TEXT_W (WX8(170) - 8)
+#define CHAT_REG_W ((CHAT_W - 4) / 2)
+#define CHAT_ITEM_X (W / 2 - 100)
 
 static const u8 *ChatSendLabel(void)
 {
@@ -50,47 +55,47 @@ static u8 ChatLineStyle(u8 colour)
 static void DrawChatLog(const ViewState *s)
 {
     const struct CtrChatView *v = &s->ch;
-    int oy = Plate(8, CHAT_LOG_Y, 304, CHAT_LOG_H, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(8, CHAT_LOG_Y, CHAT_W, CHAT_LOG_H, sCreamPlate, PLATE_STATE_NORMAL);
 
     if (v->state == CTR_CHAT_VIEW_PICK)
     {
         /* "Register text where?" in place of what was said. */
-        TextLines(v->prompt, 18, oy + 8, 284, 14, 3, &sNormal, STYLE_INK, TRUE);
+        TextLines(v->prompt, 18, oy + 8, CHAT_W - 20, 14, 3, &sNormal, STYLE_INK, TRUE);
         return;
     }
     for (int i = 0; i < v->numLines; ++i)
-        TextIn(v->lines[i], 8, oy + 3 - VIEW_EX(1) + i * (12 - VIEW_EX(1)), 304, 12, &sSmall, 'l', ChatLineStyle(v->lineColor[i]), 8);
+        TextIn(v->lines[i], 8, oy + 3 - VX(1) + i * (12 - VX(1) + VIEW_PAST(1)), CHAT_W, 12, &sSmall, 'l', ChatLineStyle(v->lineColor[i]), 8);
 }
 
 static void DrawChatEntry(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrChatView *v = &s->ch;
-    int oy = Plate(8, CHAT_ENTRY_Y, 162, CHAT_ENTRY_H, sCreamPlate, PLATE_STATE_NORMAL), end;
+    int oy = Plate(8, CHAT_ENTRY_Y, CHAT_TEXT_W, CHAT_ENTRY_H, sCreamPlate, PLATE_STATE_NORMAL), end;
     u16 caret = PackRgb(255, 120, 40);
 
-    end = TextIn(v->text, 8, oy, 162, CHAT_ENTRY_H, &sNormal, 'l', STYLE_INK, 6);
+    end = TextIn(v->text, 8, oy, CHAT_TEXT_W, CHAT_ENTRY_H, &sNormal, 'l', STYLE_INK, 6);
     if (v->length < CTR_CHAT_MAX)
         FillRect(end + 1, oy + CHAT_ENTRY_H - 7, 8, 2, caret);
 
-    oy = Plate(174, CHAT_ENTRY_Y, 56, CHAT_ENTRY_H, sRedPlate, live && s->pressed == HIT_CHAT_BACK ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-    TextIn(Ascii(CTR_TEXT("DEL", "BORRAR", "EFFACER", "CANC.", "APAGAR", "LÖSCHEN", "けす")), 174, oy, 56, CHAT_ENTRY_H,
+    oy = Plate(WX8(174), CHAT_ENTRY_Y, WW8(174, 56), CHAT_ENTRY_H, sRedPlate, live && s->pressed == HIT_CHAT_BACK ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+    TextIn(Ascii(CTR_TEXT("DEL", "BORRAR", "EFFACER", "CANC.", "APAGAR", "LÖSCHEN", "けす")), WX8(174), oy, WW8(174, 56), CHAT_ENTRY_H,
            &sSmall, 'c', STYLE_WHITE, 2);
-    oy = Plate(234, CHAT_ENTRY_Y, 32, CHAT_ENTRY_H, sSlate, live && s->pressed == HIT_CHAT_CASE ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-    TextIn(Ascii("Aa"), 234, oy, 32, CHAT_ENTRY_H, &sSmall, 'c', STYLE_WHITE, 2);
-    oy = Plate(270, CHAT_ENTRY_Y, 42, CHAT_ENTRY_H, sEmerald, live && s->pressed == HIT_CHAT_SEND ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
-    TextIn(ChatSendLabel(), 270, oy, 42, CHAT_ENTRY_H, &sSmall, 'c', STYLE_WHITE, 2);
+    oy = Plate(WX8(234), CHAT_ENTRY_Y, WW8(234, 32), CHAT_ENTRY_H, sSlate, live && s->pressed == HIT_CHAT_CASE ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+    TextIn(Ascii("Aa"), WX8(234), oy, WW8(234, 32), CHAT_ENTRY_H, &sSmall, 'c', STYLE_WHITE, 2);
+    oy = Plate(WX8(270), CHAT_ENTRY_Y, WW8(270, 42), CHAT_ENTRY_H, sEmerald, live && s->pressed == HIT_CHAT_SEND ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL);
+    TextIn(ChatSendLabel(), WX8(270), oy, WW8(270, 42), CHAT_ENTRY_H, &sSmall, 'c', STYLE_WHITE, 2);
     if (hit)
     {
-        AddHit(174, CHAT_ENTRY_Y, 56, CHAT_ENTRY_H, HIT_CHAT_BACK);
-        AddHit(234, CHAT_ENTRY_Y, 32, CHAT_ENTRY_H, HIT_CHAT_CASE);
-        AddHit(270, CHAT_ENTRY_Y, 42, CHAT_ENTRY_H, HIT_CHAT_SEND);
+        AddHit(WX8(174), CHAT_ENTRY_Y, WW8(174, 56), CHAT_ENTRY_H, HIT_CHAT_BACK);
+        AddHit(WX8(234), CHAT_ENTRY_Y, WW8(234, 32), CHAT_ENTRY_H, HIT_CHAT_CASE);
+        AddHit(WX8(270), CHAT_ENTRY_Y, WW8(270, 42), CHAT_ENTRY_H, HIT_CHAT_SEND);
     }
 }
 
 static void DrawChatTabs(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrChatView *v = &s->ch;
-    int gap = 4, w = (304 - 3 * gap) / 4;
+    int gap = 4, w = (CHAT_W - 3 * gap) / 4;
 
     for (int i = 0; i < 4; ++i)
     {
@@ -110,7 +115,7 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
 {
     const struct CtrChatView *v = &s->ch;
     bool8 registered = v->page == CTR_CHAT_PAGE_REGISTER;
-    int x0 = 8 + (304 - (10 * CHAT_KEY_W + 8 * CHAT_KEY_GAP_X + CHAT_GROUP_GAP)) / 2;
+    int x0 = 8 + (CHAT_W - (10 * CHAT_KEY_W + 8 * CHAT_KEY_GAP_X + CHAT_GROUP_GAP)) / 2;
 
     for (int sr = 0; sr < CTR_CHAT_ROWS / 2; ++sr)
     {
@@ -122,15 +127,15 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
 
             if (registered)
             {
-                int x = 8 + half * 154, oy;
+                int x = 8 + half * (CHAT_REG_W + 4), oy;
                 u8 id = HIT_CHAT_KEY + row * CTR_CHAT_COLS;
                 bool8 pressed = live && s->pressed == id, focus = live && v->row == row;
 
-                oy = Plate(x, y, 150, CHAT_KEY_H, pressed ? sEmerald : sCreamPlate,
+                oy = Plate(x, y, CHAT_REG_W, CHAT_KEY_H, pressed ? sEmerald : sCreamPlate,
                            pressed ? PLATE_STATE_PRESSED : focus ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
-                TextIn(v->registered[row], x, oy, 150, CHAT_KEY_H, &sSmall, 'l', pressed ? STYLE_WHITE : STYLE_INK, 6);
+                TextIn(v->registered[row], x, oy, CHAT_REG_W, CHAT_KEY_H, &sSmall, 'l', pressed ? STYLE_WHITE : STYLE_INK, 6);
                 if (hit)
-                    AddHit(x, y, 150, CHAT_KEY_H, id);
+                    AddHit(x, y, CHAT_REG_W, CHAT_KEY_H, id);
                 continue;
             }
             for (int col = 0; col < CTR_CHAT_COLS; ++col)
@@ -156,7 +161,7 @@ static void DrawChatKeys(const ViewState *s, bool8 live, bool8 hit)
 static void DrawChatDialog(const ViewState *s)
 {
     const struct CtrChatView *v = &s->ch;
-    int oy = Plate(8, CHAT_KEYS_Y - 2, 304, CHAT_DIALOG_H, sCreamPlate, PLATE_STATE_NORMAL);
+    int oy = Plate(8, CHAT_KEYS_Y - 2, CHAT_W, CHAT_DIALOG_H, sCreamPlate, PLATE_STATE_NORMAL);
 
     if (v->state == CTR_CHAT_VIEW_MENU)
     {
@@ -164,20 +169,20 @@ static void DrawChatDialog(const ViewState *s)
         {
             int y = oy + 4 + VIEW_EX(2) + i * (19 + VIEW_EX(7));
             bool8 pressed = s->pressed == HIT_CHAT_ITEM + i;
-            int by = Plate(60, y, 200, 16 + VIEW_EX(6), pressed ? sEmerald : sLight,
+            int by = Plate(CHAT_ITEM_X, y, 200, 16 + VIEW_EX(6), pressed ? sEmerald : sLight,
                            pressed ? PLATE_STATE_PRESSED : v->itemCursor == i ? PLATE_STATE_FOCUS : PLATE_STATE_NORMAL);
 
-            TextIn(v->items[i], 60, by, 200, 16 + VIEW_EX(6), &sSmall, 'c', pressed ? STYLE_WHITE : STYLE_INK, 4);
-            AddHit(60, y, 200, 16 + VIEW_EX(6), HIT_CHAT_ITEM + i);
+            TextIn(v->items[i], CHAT_ITEM_X, by, 200, 16 + VIEW_EX(6), &sSmall, 'c', pressed ? STYLE_WHITE : STYLE_INK, 4);
+            AddHit(CHAT_ITEM_X, y, 200, 16 + VIEW_EX(6), HIT_CHAT_ITEM + i);
         }
         return;
     }
-    TextLines(v->prompt, 20, oy + 10, 280, 16, 3, &sNormal, STYLE_INK, TRUE);
+    TextLines(v->prompt, 20, oy + 10, CHAT_W - 24, 16, 3, &sNormal, STYLE_INK, TRUE);
     if (v->state == CTR_CHAT_VIEW_YESNO)
     {
         for (int k = 0; k < 2; ++k)
         {
-            int x = 70 + k * 100, by;
+            int x = W / 2 - 90 + k * 100, by;
             u8 id = k ? HIT_CHAT_NO : HIT_CHAT_YES;
             bool8 pressed = s->pressed == id;
 
@@ -188,7 +193,7 @@ static void DrawChatDialog(const ViewState *s)
         }
     }
     else
-        AddHit(8, CHAT_KEYS_Y - 2, 304, CHAT_DIALOG_H, HIT_CHAT_MSG);
+        AddHit(8, CHAT_KEYS_Y - 2, CHAT_W, CHAT_DIALOG_H, HIT_CHAT_MSG);
 }
 
 /*

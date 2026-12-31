@@ -1,42 +1,65 @@
 /* Part of 3ds_bottom_ui.c: the battle plates: tints, the pictures kept of each plate. */
 
 /*
- * The battle menus' layout. The 3DS's for its 320x240; the Ayn Thor's for
- * its 320x280 (Android), fixed as the screen is: one grid 10 pixels in from
- * the screen's sides, the action menu's plates square (90) and 15 apart, the
- * moves' 15 apart down and 16 across. A focused plate's ring (6 past its
- * edge) and the shadow under one (7) so keep clear of the next plate's
- * picture (DrawCached copies each with what lies under it).
- * The sizes match scripts/gen_battle_art.py's (THOR_SHAPES on a 280 canvas).
+ * The battle menus' layout: the 3DS's for its 320x240 and, on Android, the
+ * Ayn Thor's for its 320x280: one grid 10 pixels in from the screen's sides,
+ * the action menu's plates square (90) and 15 apart, the moves' 15 apart down
+ * and 16 across. A focused plate's ring (6 past its edge) and the shadow
+ * under one (7) so keep clear of the next plate's picture (DrawCached copies
+ * each with what lies under it).
+ * Any other canvas has what lies between those two for its rows (the Thor's
+ * scaled past 280) and the plates as much wider as the canvas is
+ * (WX): BattleArtSize makes their pictures. At the two sizes they match
+ * scripts/gen_battle_art.py's (SHAPES, and THOR_SHAPES on a 280 canvas).
  * Rows are the view's own: the canvas's less the CTR_BOTTOM_EXTRA / 2 the
  * battle menus are drawn under (sOY).
  */
 #ifdef PLATFORM_ANDROID
-#define BATTLE_ROW(y) ((y) - CTR_BOTTOM_EXTRA / 2)
-#define ACT_Y BATTLE_ROW(42)
-#define ACT_H 90
-#define FIGHT_X_WIDE 10         /* over BAG and POKéMON */
-#define FIGHT_W_WIDE 195
-#define FIGHT_X_FULL 10
-#define FIGHT_W_FULL 300
-#define BALL_X 220              /* over RUN */
-#define BALL_W 90
-#define ROW_Y BATTLE_ROW(156)
-#define ROW_X(k) (10 + (k) * 105)
-#define ROW_W 90
-#define ROW_H 90
+/* A row (or a height) that is a on the 3DS's canvas and b on the Thor's. */
+static int BattleV(int a, int b)
+{
+    return CTR_BOTTOM_EXTRA > 40 ? b * H / 280 : a + (b - a) * CTR_BOTTOM_EXTRA / 40;
+}
+
+/* A column, the same way, then where a wider canvas has it. */
+static int BattleH(int a, int b)
+{
+    int x = CTR_BOTTOM_EXTRA > 40 ? b : a + (b - a) * CTR_BOTTOM_EXTRA / 40;
+
+    return x + (x - 4) * CTR_BOTTOM_WIDE / 312;
+}
+
+#define BATTLE_ROW(a, b) (BattleV(a, b) - CTR_BOTTOM_EXTRA / 2)
+#define ACT_Y BATTLE_ROW(32, 42)
+#define ACT_H BattleV(74, 90)
+#define FIGHT_X_WIDE BattleH(6, 10)         /* over BAG and POKéMON */
+#define FIGHT_W_WIDE (BattleH(230, 205) - FIGHT_X_WIDE)
+#define FIGHT_X_FULL BattleH(18, 10)
+#define FIGHT_W_FULL (BattleH(302, 310) - FIGHT_X_FULL)
+#define BALL_X BattleH(236, 220)            /* over RUN */
+#define BALL_W (BattleH(314, 310) - BALL_X)
+#define ROW_Y BATTLE_ROW(138, 156)
+#define ROW_X(k) BattleH(6 + (k) * 104, 10 + (k) * 105)
+#define ROW_W (BattleH(106, 100) - ROW_X(0))
+#define ROW_H BattleV(72, 90)
 /* The POKéMON plate's party balls (centres, 14 apart): across the plate's
- * middle, halfway between its top and its label, clear of its Poké Ball. */
-#define ROW_BALLS_X ((ROW_W - 5 * 14) / 2)
-#define ROW_BALLS_Y 34
-#define MOVE_X(i) ((i) & 1 ? 168 : 10)
-#define MOVE_Y(i) ((i) & 2 ? BATTLE_ROW(125) : BATTLE_ROW(24))
-#define MOVE_W 142
-#define MOVE_H 86
-#define MOVE_MID 2              /* a move's or target's middle line, lower */
-#define MOVE_LOW 5              /* and its bottom one */
-#define CANCEL_X 84
-#define CANCEL_Y BATTLE_ROW(226)
+ * middle, halfway between its top and its label, clear of its Poké Ball; on
+ * a plate too low for that at its top right, as the 3DS's. */
+#define ROW_TALL (ROW_H >= 84)
+#define ROW_BALLS_X (ROW_TALL ? (ROW_W - 5 * 14) / 2 : ROW_W - 82)
+#define ROW_BALLS_Y (ROW_TALL ? 34 + (ROW_H - 90) / 2 : 18)
+/* The row's icons are drawn for a plate 90x90 (100x72 on the 3DS), against its right. */
+#define ROW_ICON_DX (ROW_W - (ROW_TALL ? 90 : 100))
+#define ROW_ICON_DY (ROW_TALL ? (ROW_H - 90) / 2 : (ROW_H - 72) / 2)
+#define ROW_ICON(id) ((id) + (ROW_TALL ? 0 : BTA_LOW_ICON_BAG - BTA_ICON_BAG))
+#define MOVE_X(i) ((i) & 1 ? BattleH(164, 168) : BattleH(6, 10))
+#define MOVE_Y(i) ((i) & 2 ? BATTLE_ROW(106, 125) : BATTLE_ROW(20, 24))
+#define MOVE_W (BattleH(156, 152) - MOVE_X(0))
+#define MOVE_H BattleV(80, 86)
+#define MOVE_MID ((MOVE_H - 80) / 3)        /* a move's or target's middle line, lower */
+#define MOVE_LOW ((MOVE_H - 80) * 5 / 6)    /* and its bottom one */
+#define CANCEL_X ((W - CANCEL_W) / 2)
+#define CANCEL_Y BATTLE_ROW(192, 226)
 #else
 #define ACT_Y 32
 #define ACT_H 74
@@ -52,6 +75,9 @@
 #define ROW_H 72
 #define ROW_BALLS_X (ROW_W - 82)
 #define ROW_BALLS_Y 18
+#define ROW_ICON_DX 0
+#define ROW_ICON_DY 0
+#define ROW_ICON(id) (id)
 #define MOVE_X(i) ((i) & 1 ? 164 : 6)
 #define MOVE_Y(i) ((i) & 2 ? 106 : 20)
 #define MOVE_W 150
@@ -163,6 +189,142 @@ static bool8 SameRgb(Rgb a, Rgb b)
     return a.r == b.r && a.g == b.g && a.b == b.b;
 }
 
+#ifdef PLATFORM_ANDROID
+/* The plates' pictures are made here, not the art's: the canvas is not the Thor's. */
+static bool8 sBattleDrawn;
+
+/* FIGHT's watermark over a pixel, its body and lines covering cb and cl. */
+static int RayOver(int v, int body, int cb, int lines, int cl)
+{
+    return Div255(Div255(v * (255 - cb) + body * cb) * (255 - cl) + lines * cl);
+}
+
+/* A plate of the battle menus at the canvas's own size, as the script has it. */
+static bool8 BuildDrawnTint(Tint *t, u8 id, Rgb colour, Rgb ring)
+{
+    int shape = BTA_FIGHT_WIDE + (id - BTA_FIGHT_WIDE) / 3 * 3, state = id - shape;
+    bool8 fight = shape == BTA_FIGHT_WIDE || shape == BTA_FIGHT_FULL;
+    PlateSpec s = {.cut = 7, .slope = 50, .base = colour,
+                   .state = state == BTA_FOCUS ? PLATE_STATE_FOCUS : state == BTA_PRESSED ? PLATE_STATE_PRESSED : PLATE_STATE_NORMAL};
+    const BtaElem *e = &sBta.e[id];
+    int pw = e->w, ph = e->h, sink = state == BTA_PRESSED ? BTA_SINK : 0;
+    const Rgb body = Shade(sHueFight, 82), lines = Shade(sHueFight, 66);
+    u8 *left;
+    u16 *add;
+
+    s.w = pw - PLATE_ML - PLATE_MR;
+    s.h = ph - PLATE_MT - PLATE_MB;
+    sFaintNow.a = 0.85f;
+    if (fight)
+    {
+        s.cut = s.h * 36 / 100;
+        s.cream = 60;
+        sFaintNow.x = 31;
+        sFaintNow.y = (s.h - sink) * 0.5f - 1;
+        sFaintNow.r = 21;
+        sFaintNow.a = 0.9f;
+    }
+    else if (shape == BTA_BALL)
+    {
+        s.cream = 34;
+        sFaintNow.x = 15;
+        sFaintNow.y = (s.h - sink) * 0.5f;
+        sFaintNow.r = 13;
+        sFaintNow.a = 0.8f;
+    }
+    else if (shape == BTA_BOTTOM)
+    {
+        s.cream = 24;
+        s.slope = 36;
+    }
+    else if (shape == BTA_MOVE)
+        s.head = 24;
+
+    free(t->p);
+    t->p = malloc((size_t)pw * ph * 3 + pw * 2);
+    left = malloc((size_t)pw * ph * 3);
+    if (t->p && left)
+    {
+        add = (u16 *)left;
+        left += (size_t)pw * ph * 2;
+        t->a = (u8 *)(t->p + pw * ph);
+        t->run = t->a + pw * ph;
+        t->id = id;
+        t->colour = colour;
+        t->ring = ring;
+        t->x = e->x;
+        t->y = e->y;
+        t->w = pw;
+        t->h = ph;
+        sRingNow = ring;
+        RenderPlateRows(&s, left, add, FALSE, 0, ph);
+        for (int i = 0; i < pw; ++i)
+        {
+            int best0 = 0, best1 = 0, start = -1;
+
+            for (int k = 0; k <= ph; ++k)
+            {
+                int al = 0;
+
+                if (k < ph)
+                {
+                    int j = ph - 1 - k, q = i * ph + j;
+                    u16 c = add[q];
+
+                    al = 255 - left[q];
+                    if (fight)
+                    {
+                        int px = i - PLATE_ML, py = j - PLATE_MT, rx = px - (s.w - 84), ry = py - (sink - 1) - FIGHT_RAY_DY;
+
+                        if (rx >= 0 && ry >= 0 && rx < RAY_SIZE && ry < RAY_SIZE)
+                        {
+                            float hh = s.h - sink, v = py + 0.5f - sink, u = px + 0.5f;
+                            int in = (int)(255 * Cover(ChamferDist(u, v, 0, 0, s.w, hh, s.cut) + 1.2f)
+                                           * (1.0f - Clamp01(s.cream + (hh * 0.5f - v) * 0.5f - u + 0.5f)));
+                            int cb = Div255(Div255(sRayBody[ry * RAY_SIZE + rx] * in) * 217);
+                            int cl = Div255(Div255(sRayLines[ry * RAY_SIZE + rx] * in) * 153);
+                            Rgb was = RgbOf(c);
+
+                            c = PackRgb(RayOver(was.r, body.r, cb, lines.r, cl), RayOver(was.g, body.g, cb, lines.g, cl),
+                                        RayOver(was.b, body.b, cb, lines.b, cl));
+                        }
+                    }
+                    t->p[i * ph + k] = c;
+                    t->a[i * ph + k] = al;
+                }
+                if (k < ph && al == 255)
+                {
+                    if (start < 0)
+                        start = k;
+                }
+                else if (start >= 0)
+                {
+                    if (k - start > best1 - best0)
+                        best0 = start, best1 = k;
+                    start = -1;
+                }
+            }
+            t->run[i * 2] = best0;
+            t->run[i * 2 + 1] = best1;
+        }
+        t->done = pw;
+        free(add);
+    }
+    else
+    {
+        free(t->p);
+        free(left);
+        t->p = NULL;
+    }
+    sRingNow = sPlateRing;
+    sFaintNow.x = 13;
+    sFaintNow.y = 16;
+    sFaintNow.r = 12;
+    sFaintNow.a = 0.85f;
+    return t->p != NULL;
+}
+#endif
+
 /* 0: failed, 1: built, 2: more columns to go (the slice was over). */
 static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
 {
@@ -176,6 +338,10 @@ static int BuildTint(Tint *t, u8 id, Rgb colour, Rgb ring, bool8 resume)
     int rayDy = top ? (TOP_PLATE_H - 74) / 2 : FIGHT_RAY_DY;
     const Rgb body = Shade(sHueFight, 82), lines = Shade(sHueFight, 66);
 
+#ifdef PLATFORM_ANDROID
+    if (sBattleDrawn && id < BTA_CLIP_FIGHT_WIDE)
+        return BuildDrawnTint(t, id, colour, ring);
+#endif
     if (!resume)
     {
         free(t->p);
@@ -462,6 +628,52 @@ static void FreeComps(void)
             memset(&sComps[i][k], 0, sizeof(sComps[i][k]));
         }
 }
+
+#ifdef PLATFORM_ANDROID
+/*
+ * The battle menus' art for the canvas's size: the file's at the Thor's,
+ * else the backdrop drawn here and the plates as tall and wide as the layout
+ * has them, their pictures made as they are first drawn (BuildDrawnTint).
+ * Everything made for the size before is given up.
+ */
+static void BattleArtSize(void)
+{
+    static const BtaElem *art;
+    static u16 *back;
+    static BtaElem kept[BTA_CLIP_FIGHT_WIDE];
+    static const u8 some;
+    bool8 thor = W == CTR_BOTTOM_WIDTH_START && H == CTR_BOTTOM_HEIGHT_START;
+
+    if (!art)
+    {
+        memcpy(kept, sBta.e, sizeof(kept));
+        art = kept;
+    }
+    for (int i = 0; i < TINT_SLOTS; ++i)
+    {
+        free(sTints[i].p);
+        memset(&sTints[i], 0, sizeof(sTints[i]));
+    }
+    FreeComps();
+    sCompAny = FALSE;
+    memcpy(sBta.e, art, sizeof(kept));
+    sBattleDrawn = !thor && sBta.file && (back || (back = malloc(CANVAS_BYTES_MAX)));
+    sCache[CACHE_BATTLE] = thor ? (u16 *)art[BTA_BACKDROP].c : sBattleDrawn ? back : NULL;
+    if (!sBattleDrawn)
+        return;
+    DrawBattleBackdrop(back);
+    for (int id = BTA_FIGHT_WIDE; id < BTA_CLIP_FIGHT_WIDE; ++id)
+    {
+        int shape = (id - BTA_FIGHT_WIDE) / 3;
+        const int sizes[][2] = {{FIGHT_W_WIDE, ACT_H}, {FIGHT_W_FULL, ACT_H}, {BALL_W, ACT_H}, {ROW_W, ROW_H},
+                                {MOVE_W, MOVE_H}, {CANCEL_W, CANCEL_H}, {MOVE_W, MOVE_H}, {MOVE_W, MOVE_H}};
+
+        sBta.e[id] = (BtaElem){.x = -PLATE_ML, .y = -PLATE_MT, .w = sizes[shape][0] + PLATE_ML + PLATE_MR,
+                               .h = sizes[shape][1] + PLATE_MT + PLATE_MB, .alpha = &some, .a = &some, .c = &some,
+                               .r = (id - BTA_FIGHT_WIDE) % 3 == BTA_FOCUS ? &some : NULL};
+    }
+}
+#endif
 
 /* The picture over the canvas, inside the clip. */
 static void CompCopy(const Comp *c)

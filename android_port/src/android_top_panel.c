@@ -19,7 +19,7 @@
 
 /* Columns of CTR_TOP_PANEL_STRIDE: the bottom canvas helpers paint it. */
 #define STRIDE CTR_TOP_PANEL_STRIDE
-static uint16_t sPicture[PW * STRIDE];
+static uint16_t sPicture[PW * CTR_TOP_PANEL_STRIDE_MAX];
 static bool sHas, sWhite;
 static unsigned sKeep, sDark;
 
