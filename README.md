@@ -24,8 +24,8 @@ Emerald 3DS 0.6.1, ported to Android, plus menus that fit more devices.
 - **Emerald 3DS 0.6.1.** Upstream's bug-fix release. See Emerald 3DS's
   [changelog](CHANGELOG.md) for everything.
 - **The bottom screen adapts to any screen size.** It takes the shape of the
-  device's second display, such as the Retroid Pocket Duo's 4:3, and every
-  menu now fits its buttons, lists and text to it.
+  device's second display, such as the Retroid Pocket Duo's 4:3, and the touch
+  interface's menus fit their buttons, lists and text to it.
 - **New menus for single-screen devices**, made for one screen and for playing
   with buttons, to improve the experience on phones and single-screen
   handhelds.
@@ -41,8 +41,8 @@ download it and install it over the old one. Your save is kept.
 The goal is to **port everything Emerald 3DS does to Android**. Every feature
 of Emerald 3DS is meant to come over in time. Alongside that, this project may
 add **features of its own** that exist only in the Android version (for
-example **3D SPRITES**, below). So: every Emerald 3DS feature, ported as
-faithfully as possible, plus a few extras.
+example **co-op multiplayer** and **3D SPRITES**, below). So: every Emerald
+3DS feature, ported as faithfully as possible, plus a few extras.
 
 ## Getting started
 
@@ -94,18 +94,22 @@ turn off OPTION → GENERAL → SYSTEM → **CHECK UPDATES AT START** and use
   devices than the Thor, such as the Retroid Pocket Duo, should work but are
   untested.
 - **Single-screen devices** (phones, single-screen handhelds) are supported
-  **experimentally**: on-screen controls, a start menu of their own (START or
-  X) and every one of its sections in a window beside it. In battle, FIGHT,
-  BAG, POKéMON, RUN, the quick ball, the moves and the targets are the bottom
-  screen's buttons beside the text box; the bag, the party and a summary
-  opened from it, and a caught Pokémon's page, have the same window over the
-  battle, and so has the naming screen wherever it opens; the PC is as on the
-  original game. These menus are the bottom
-  screen's own, laid out for the buttons: they take no touch, like a 3DS's
-  top screen, their foot says what each button does, and the on-screen
-  controls over them turn more transparent. With GENERAL → MENUS → NEW SINGLE-SCREEN MENUS off, START
+  **experimentally**, with on-screen controls and menus of their own, made
+  for the buttons:
+  - START or X opens a start menu, with each of its sections in a window
+    beside it.
+  - Battles have new menus too: the actions, the moves, the targets and the
+    quick ball are buttons beside the text box. The bag, the party and a caught Pokémon's
+    page open in a window over the battle.
+  - The shop, trades, the PC's items and Mailbox, the naming screen, Easy
+    Chat, contests and the Battle Factory have the new look too. The PC's
+    boxes, the PokéNav and the Berry Blender keep the original game's picture,
+    inside the window.
+
+  These menus take no touch; the on-screen controls over them turn more
+  transparent. With GENERAL → MENUS → **NEW SINGLE-SCREEN MENUS** off, START
   opens the whole bottom screen in a window over the game, which can be
-  touched, and battles have the original menus.
+  touched.
 
 ### Supported cartridges
 
@@ -132,14 +136,16 @@ ROM hacks are not supported.
 | **Native Android** | The game code runs natively on the device's ARM CPU, drawn with OpenGL ES 3 and played through AAudio. No emulator. |
 | **Two screens, one adventure** | The game on the top screen, the touch interface on the bottom screen. The bottom interface adapts to the display's size and shape: a taller screen like the Thor's gets bigger buttons, a longer bag list and larger settings rows. |
 | **Built on the device** | First launch turns your own ROM into the game's data inside the app. |
-| **Optional voxel overworld** | Modelled buildings, trees, signposts and terrain relief from Emerald 3DS, rendered at the screen's full resolution, with adjustable camera angle and zoom. |
-| **Full-screen presentation** | The intro, title, menus, naming screen, clock and other full-screen scenes fill the whole top screen. |
+| **Optional voxel overworld** | Modelled buildings, interiors, trees and terrain relief from Emerald 3DS, with real-time shadows and moonlit nights, rendered at the screen's full resolution, with adjustable camera angle and zoom. |
+| **Full-screen presentation** | The intro, title, clock and other full-screen scenes fill the whole top screen. The naming keyboard is on the bottom screen, while the top one keeps showing the scene. |
 | **HD battle interface** | Battles laid out for the wide screen, with an HD text box and info boxes, and optional 3D battles over the voxel world. |
 | **Follower Pokémon** | Your lead Pokémon walks behind you on its HeartGold/SoulSilver sprite, and speaks when you talk to it, as in Emerald 3DS. |
 | **Five languages** | English, French, Italian, German and Spanish cartridges: the app recognizes your ROM and plays the game in its language. |
 | **Day/night lighting** | Optional outdoor lighting, lit windows and street lamps, and a faster clock, as in Emerald 3DS. |
+| **Event legendaries** | Jirachi, Deoxys, Celebi, Mew, Latias and Latios, Lugia and Ho-Oh can be met in the game itself, as in Emerald 3DS. |
+| **Game modes** | Optional Nuzlocke tracker, and a randomizer for wild Pokémon, starters and trainers (OPTION → GAME). |
 | **Co-op multiplayer** | Up to four players nearby see each other on the map over Bluetooth LE, trade, battle, and team up against trainers in co-op double battles. The Pokémon Center's link rooms work too. No router, no internet. |
-| **Enhancements** | Physical/special split, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible wild Pokémon, fast-forward (ZR/ZL) and more, all optional. |
+| **Enhancements** | Physical/special split, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible wild Pokémon, enhanced flying, fast-forward (ZR/ZL) and more, all optional. |
 | **3D SPRITES** *(Android only)* | People and Pokémon in the voxel world drawn 1 to 3 voxels deep instead of flat (OPTION → 3D → PICTURE). |
 
 ### A new perspective on Hoenn
@@ -148,9 +154,10 @@ The voxel overworld is **off by default**. Open **OPTION** on the bottom
 screen and enable **VOXEL 3D** (3D → CAMERA), then adjust **3D ANGLE** and
 **3D ZOOM**. **3D SPRITES** (3D → PICTURE) gives the characters depth.
 
-> **3D mode is a work in progress** in Emerald 3DS itself: many towns and
-> routes have modelled buildings and relief, but large parts of the map and
-> most interiors are still flat.
+> **3D mode is a work in progress** in Emerald 3DS itself: many towns, routes,
+> caves and interiors are modelled, but some are unfinished or have faults,
+> and others are still flat. See the [voxel status](docs/VOXEL_STATUS.md) for
+> each map's state.
 
 ### Follower Pokémon
 
@@ -221,9 +228,9 @@ What works and what does not yet, compared with Emerald 3DS:
 | Japanese, Brazilian Portuguese | Not ported yet (a Japanese ROM is recognized and reported as not supported) |
 | Follower Pokémon (HeartGold/SoulSilver sprites) | Working: downloaded by the app |
 | Visible wild Pokémon | Working |
-| The PC and other full-screen bottom menus | Working, scaled to the bottom screen |
+| The PC's boxes, the shop, trades and the PokéNav | Working, with the original game's picture on the bottom screen |
 | Co-op multiplayer (Bluetooth) | Working: up to four players on the map, co-op battles against trainers, link rooms. Trades, battles between players and minigames not fully tested |
-| Single-screen devices | Experimental: on-screen controls, menus of their own for the buttons (START or X; GENERAL → MENUS → NEW SINGLE-SCREEN MENUS), battles included; the PC as on the GBA. Tested on a Galaxy Z Flip7 only |
+| Single-screen devices | Experimental: on-screen controls, menus of their own for the buttons (GENERAL → MENUS → NEW SINGLE-SCREEN MENUS), battles included. Tested on a Galaxy Z Flip7 |
 | Stereoscopic 3D | Not applicable (New 3DS only) |
 
 Report problems in this repository's issues, with your device, the app
@@ -263,7 +270,10 @@ language and builds that language's game data from it
 Android SDK and NDK (`ANDROID_HOME`, default `~/Android/Sdk`), a Python with
 Pillow in `build/venv`, libclang's Python bindings for the system `python3`
 (the arm64 build's layout check, `android_port/tools/check_overlays.py`) and
-podman (the voxel programs). It reports each step and its time as it goes.
+podman (the voxel programs). English also needs the original game's ELF, built
+from the pinned decompilation (`build/gba-elf/pokeemerald/pokeemerald.elf`, or
+`GBA_ELF`), and the other languages `arm-none-eabi-as` (devkitARM's is found
+by itself). It reports each step and its time as it goes.
 
 The development app (`com.cer0.emerald.dev`, "Emerald Dev") plays the ROMs
 pushed with `dev_rom.sh` and keeps them, rebuilding a language's data by
@@ -287,7 +297,8 @@ by Zallax and contributors**, and would not exist without it: the touch
 interface, the voxel overworld, the enhancements, the data builder and the
 recipe system are their work. This fork ports it to Android: a new
 Android backend (video, audio, input, two-screen shell), an in-app data
-builder, layouts for the Thor's screens, and Android-only features.
+builder, layouts for other screen sizes and for a single screen, and
+Android-only features.
 
 The French, Italian and German versions of the app are the work of
 **[@andyst-dev](https://github.com/andyst-dev)** (pull requests #1 to #3).
