@@ -630,13 +630,13 @@ static bool8 TouchToGamePicture(const CtrInput *in, u8 mode)
     /* The bag drawn here: a touch on its list's rows goes to the bag's own
      * list touch, at the same row of its list, as it goes. */
     if ((in->touchDown && BagShown(mode) && sShown.native == NATIVE_BAG
-         && BagListTouch(&sShown, BAG_TOUCH_DOWN, in->touchX, in->touchY - VIEW_OY, TRUE))
+         && BagListTouch(&sShown, BAG_TOUCH_DOWN, in->touchX, in->touchY, TRUE))
      || (sTouch.bag && sTouch.active && BagShown(mode) && sShown.native == NATIVE_BAG))
     {
         if (in->touchDown)
             sTouch.active = sTouch.bag = TRUE;
         else if (in->touchActive)
-            BagListTouch(&sShown, BAG_TOUCH_MOVE, in->touchX, in->touchY - VIEW_OY, FALSE);
+            BagListTouch(&sShown, BAG_TOUCH_MOVE, in->touchX, in->touchY, FALSE);
         else
         {
             sTouch.active = sTouch.bag = FALSE;
@@ -669,13 +669,13 @@ static bool8 TouchToGamePicture(const CtrInput *in, u8 mode)
     /* The Pokédex drawn here: a touch on its list or over an entry goes to
      * its own touch, at the same place of its picture, as it goes. */
     if ((in->touchDown && DexShown(mode) && sShown.native == NATIVE_DEX
-         && DexTouch(&sShown, BAG_TOUCH_DOWN, in->touchX, in->touchY - VIEW_OY, TRUE))
+         && DexTouch(&sShown, BAG_TOUCH_DOWN, in->touchX, in->touchY, TRUE))
      || (sTouch.bag && sTouch.active && DexShown(mode) && sShown.native == NATIVE_DEX))
     {
         if (in->touchDown)
             sTouch.active = sTouch.bag = TRUE;
         else if (in->touchActive)
-            DexTouch(&sShown, BAG_TOUCH_MOVE, in->touchX, in->touchY - VIEW_OY, FALSE);
+            DexTouch(&sShown, BAG_TOUCH_MOVE, in->touchX, in->touchY, FALSE);
         else
         {
             sTouch.active = sTouch.bag = FALSE;
